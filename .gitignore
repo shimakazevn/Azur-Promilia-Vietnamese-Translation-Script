@@ -24,3 +24,4 @@ android-installer/build/
 android-installer/.gradle/
 android-installer/app/build/
 android-installer/local.properties
+scratch/

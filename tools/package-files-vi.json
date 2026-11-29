@@ -11,14 +11,14 @@
   ],
   "files": [
     {
-      "path": "payload-vi/jp_deblur/.res/default_package/BundleFiles/35uofy8njbg1s8dfdjtvq.r",
-      "size": 4744961,
-      "sha256": "cf3048e1cf461425bc2481bcbe887aaab219dc0cc4945e642b27559c48626b34"
+      "path": "payload-vi/jp_deblur/.res/default_package/BundleFiles/15kdsaqrzof45fr2ipa.r",
+      "size": 5195912,
+      "sha256": "02106ddb1134dfbf9e096b2dbcbd90dcb05abe04b603ef3de8504345fde02cfe"
     },
     {
-      "path": "payload-vi/jp_deblur/.res/default_package/BundleFiles/7uawq1k6nfczmxtdtothxg.r",
-      "size": 5195939,
-      "sha256": "2934328cf14a5fe3a66d061f55024bf96acb06e3e97e01b6d513738137ccdbf1"
+      "path": "payload-vi/jp_deblur/.res/default_package/BundleFiles/xpj4j4aqq9v4hmtc4s6svg.r",
+      "size": 4744954,
+      "sha256": "a2d539c3a7e8c0b2aad3ca44fbbb03d2ef502ac9480df8307b37c783606a8e5d"
     },
     {
       "path": "payload-vi/jp_deblur/StreamingAssets/.res/default_package/6ffhq8vxxcxhajv2smenba.r",
@@ -36,9 +36,9 @@
       "sha256": "0114ad665f64052168c7e5a733179cb80976aafb86f6f520f130773dc4232fac"
     },
     {
-      "path": "payload-vi/jp_game/.res/default_package/BundleFiles/h3y7ujukwn9qbhoqhzkkg.r",
-      "size": 4993822,
-      "sha256": "678dd31bba7471025131b18c874320b8b1fbc91a3bf9346901fc28cbea381973"
+      "path": "payload-vi/jp_game/.res/default_package/BundleFiles/l6id5lhgpsnucovamff5a.r",
+      "size": 5060018,
+      "sha256": "975c32c8507b477db348e123a4cf0541f785e10474a561d6b6fe4b8021f1628d"
     },
     {
       "path": "payload-vi/jp_game/.res/raw_base_package/BundleFiles/heqmts9lcjdvbupu0x2wpg.r",
@@ -137,18 +137,18 @@
     },
     {
       "path": "tools/jp-deblur-deployment.json",
-      "size": 1997,
-      "sha256": "7d065a6f6b9c55b9b264a904174320970fc6b1c35e2e7ccbb7b9f98b24b234c6"
+      "size": 1953,
+      "sha256": "0adf818794d98ad3fdf8c3a86df80361e63357d9654a35a607a1c377a4d2240c"
     },
     {
       "path": "tools/jp-deployment-vi.json",
-      "size": 56146,
-      "sha256": "567d57e1d340c6774a9d808419b35e9049224c3b96b027e031a19f76dee55f76"
+      "size": 54136,
+      "sha256": "dfc67186476c7ba45660c627020e5671ee95bf5fc528433abb8e9b89d9914556"
     },
     {
       "path": "tools/language.json",
       "size": 475,
-      "sha256": "eabe4d55a100887e1f974e597963ae0fd3942208d8119b5d5679663e55fb578b"
+      "sha256": "7fcc9e712572e84099a606be5d012dfde430f9655097eeabade40ccc89e96780"
     },
     {
       "path": "tools/launcher-deployment-vi.json",

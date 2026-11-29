@@ -1,9 +1,9 @@
 {
   "format": 1,
   "region": "jp",
-  "resource_version": "3273853",
+  "resource_version": "3283940",
   "builtin_version": "3075915",
-  "created_at": "2026-11-26T20:44:58.263165+08:00",
+  "created_at": "2026-11-29T15:51:42.963053+07:00",
   "files": [
     {
       "relative_path": ".res/raw_base_package/BundleFiles/heqmts9lcjdvbupu0x2wpg.r",
@@ -12,7 +12,7 @@
       "source_sha256": "60e09fa31ac7e43e2a74cb7e722cf19b3331a188817125a086a57a17a34987ee",
       "target_sha256": "dec3712b6382b9eb41449d4b32a5bc67e7348fd03641441915c4b99b35816b00",
       "crc32": 3690334330,
-      "manifest": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3273853.bytes",
+      "manifest": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3283940.bytes",
       "segments": [
         {
           "bundle_index": 12,
@@ -29,7 +29,7 @@
       "source_sha256": "4369839fd46cd2c821f33dc2b92c46cc87f4413a215be0abe17461ec743896c2",
       "target_sha256": "20fb182f60a6595a15a9472f63dd4783bddb1ff29ae84a34dfb9ae028c8d66c0",
       "crc32": 3029726429,
-      "manifest": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3273853.bytes",
+      "manifest": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3283940.bytes",
       "segments": [
         {
           "bundle_index": 0,
@@ -53,7 +53,7 @@
       "crc32": 2901399193,
       "segments": [
         {
-          "bundle_index": 369067,
+          "bundle_index": 369083,
           "offset": 0,
           "size": 4517899,
           "crc32": 2901399193
@@ -68,7 +68,7 @@
       "crc32": 1861723330,
       "segments": [
         {
-          "bundle_index": 369068,
+          "bundle_index": 369084,
           "offset": 0,
           "size": 4517927,
           "crc32": 1861723330
@@ -83,7 +83,7 @@
       "crc32": 262376656,
       "segments": [
         {
-          "bundle_index": 369069,
+          "bundle_index": 369085,
           "offset": 0,
           "size": 4550495,
           "crc32": 262376656
@@ -98,61 +98,61 @@
       "crc32": 829465887,
       "segments": [
         {
-          "bundle_index": 369070,
+          "bundle_index": 369086,
           "offset": 0,
           "size": 4550535,
           "crc32": 3578054267
         },
         {
-          "bundle_index": 369072,
+          "bundle_index": 369088,
           "offset": 4550535,
           "size": 2910,
           "crc32": 35630766
         },
         {
-          "bundle_index": 369073,
+          "bundle_index": 369089,
           "offset": 4553445,
           "size": 234204,
           "crc32": 2630849826
         },
         {
-          "bundle_index": 369074,
+          "bundle_index": 369090,
           "offset": 4787649,
           "size": 7172,
           "crc32": 1387478205
         },
         {
-          "bundle_index": 369075,
+          "bundle_index": 369091,
           "offset": 4794821,
           "size": 7184,
           "crc32": 695148100
         },
         {
-          "bundle_index": 369076,
+          "bundle_index": 369092,
           "offset": 4802005,
           "size": 6824,
           "crc32": 782062716
         },
         {
-          "bundle_index": 369077,
+          "bundle_index": 369093,
           "offset": 4808829,
           "size": 94388,
           "crc32": 3744148728
         },
         {
-          "bundle_index": 369079,
+          "bundle_index": 369095,
           "offset": 4903217,
           "size": 87117,
           "crc32": 3306215694
         },
         {
-          "bundle_index": 369081,
+          "bundle_index": 369097,
           "offset": 4990334,
           "size": 91982,
           "crc32": 4117504242
         },
         {
-          "bundle_index": 369083,
+          "bundle_index": 369099,
           "offset": 5082316,
           "size": 27069,
           "crc32": 3257508936
@@ -167,7 +167,7 @@
       "crc32": 2706430645,
       "segments": [
         {
-          "bundle_index": 369071,
+          "bundle_index": 369087,
           "offset": 0,
           "size": 11695789,
           "crc32": 2706430645
@@ -175,13 +175,13 @@
       ]
     },
     {
-      "relative_path": ".res/default_package/BundleFiles/h3y7ujukwn9qbhoqhzkkg.r",
+      "relative_path": ".res/default_package/BundleFiles/l6id5lhgpsnucovamff5a.r",
       "kind": "bundle_container",
-      "size": 4993822,
-      "source_sha256": "9771462bacb96c7ee544fe53d0d2a4e56e3576b1336d2a2ec6653bfef1a6a138",
-      "target_sha256": "678dd31bba7471025131b18c874320b8b1fbc91a3bf9346901fc28cbea381973",
-      "crc32": 196979209,
-      "manifest": ".res/default_package/ManifestFiles/0release_default_package_3273853.bytes",
+      "size": 5060018,
+      "source_sha256": "ead4a6131cc60adda486b413b487bdb1eea9fb95fa466bff4d364f9acd236ab5",
+      "target_sha256": "975c32c8507b477db348e123a4cf0541f785e10474a561d6b6fe4b8021f1628d",
+      "crc32": 302755571,
+      "manifest": ".res/default_package/ManifestFiles/0release_default_package_3283940.bytes",
       "segments": [
         {
           "bundle_index": 369100,
@@ -1020,122 +1020,130 @@
         {
           "bundle_index": 369239,
           "offset": 3972845,
-          "size": 49723,
-          "crc32": 496896582
+          "size": 115919,
+          "crc32": 4030494637
         },
         {
           "bundle_index": 369240,
-          "offset": 4022568,
+          "offset": 4088764,
           "size": 103213,
           "crc32": 2609615544
         },
         {
           "bundle_index": 369241,
-          "offset": 4125781,
+          "offset": 4191977,
           "size": 17801,
           "crc32": 981370222
         },
         {
           "bundle_index": 369242,
-          "offset": 4143582,
+          "offset": 4209778,
           "size": 157500,
           "crc32": 2474078849
         },
         {
           "bundle_index": 369243,
-          "offset": 4301082,
+          "offset": 4367278,
           "size": 17520,
           "crc32": 1950558286
         },
         {
           "bundle_index": 369244,
-          "offset": 4318602,
+          "offset": 4384798,
           "size": 54866,
           "crc32": 2077113900
         },
         {
           "bundle_index": 369245,
-          "offset": 4373468,
+          "offset": 4439664,
           "size": 14771,
           "crc32": 2824364232
         },
         {
           "bundle_index": 369246,
-          "offset": 4388239,
+          "offset": 4454435,
           "size": 31964,
           "crc32": 63442342
         },
         {
           "bundle_index": 369247,
-          "offset": 4420203,
+          "offset": 4486399,
           "size": 21250,
           "crc32": 423293349
         },
         {
           "bundle_index": 369248,
-          "offset": 4441453,
+          "offset": 4507649,
           "size": 23738,
           "crc32": 621174345
         },
         {
           "bundle_index": 369249,
-          "offset": 4465191,
+          "offset": 4531387,
           "size": 28099,
           "crc32": 273825093
         },
         {
           "bundle_index": 369250,
-          "offset": 4493290,
+          "offset": 4559486,
           "size": 30527,
           "crc32": 1475620053
         },
         {
           "bundle_index": 369251,
-          "offset": 4523817,
+          "offset": 4590013,
           "size": 26156,
           "crc32": 2304479242
         },
         {
           "bundle_index": 369252,
-          "offset": 4549973,
+          "offset": 4616169,
           "size": 104497,
           "crc32": 621533716
         },
         {
           "bundle_index": 369253,
-          "offset": 4654470,
+          "offset": 4720666,
           "size": 11876,
           "crc32": 3194472461
         },
         {
           "bundle_index": 369254,
-          "offset": 4666346,
+          "offset": 4732542,
           "size": 9691,
           "crc32": 796236737
         },
         {
           "bundle_index": 369255,
-          "offset": 4676037,
+          "offset": 4742233,
           "size": 38381,
           "crc32": 1558515947
         },
         {
           "bundle_index": 369256,
-          "offset": 4714418,
+          "offset": 4780614,
           "size": 83121,
           "crc32": 2512621331
         },
         {
           "bundle_index": 369257,
-          "offset": 4797539,
+          "offset": 4863735,
           "size": 83774,
           "crc32": 2853336574
         },
         {
           "bundle_index": 369258,
-          "offset": 4881313,
+          "offset": 4947509,
           "size": 112509,
           "crc32": 4167398875
+        }
+      ],
+      "patched_segments": [
+        {
+          "bundle_index": 369183,
+          "offset": 420062,
+          "size": 83081,
+          "crc32": 4085354981
         }
       ]
     },
@@ -2122,12 +2130,12 @@
   ],
   "readonly_files": [
     {
-      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3273853.bytes",
-      "sha256": "ce32d45f4efe6a3c165c8c2110999577690c4876cd9062efd182fb1fed2920a3"
+      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3283940.bytes",
+      "sha256": "a8ea52168e802b2ea3bea9b20ab2c18311e28df647b4c975612320c120255b3c"
     },
     {
-      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3273853.hash",
-      "sha256": "2d4b57042c217775c95416dcb1d612258ce3035af5f7867b0bf09850b590837a"
+      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3283940.hash",
+      "sha256": "c77f21d6614234cc8dd72e9349d9f4984e7bcb80f52b5961b37ba6b87f5ad590"
     },
     {
       "relative_path": ".res/raw_base_package/ManifestFiles/ApplicationFootPrint.bytes",
@@ -2138,12 +2146,12 @@
       "sha256": "9690e7beb474b475fd0fc78e96943ac3498b351ce0617be31d59fddc03163553"
     },
     {
-      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3273853.bytes",
-      "sha256": "51d0a73b27433e7970f90ae400d9c8763aa9872db3ce5c0c26822fbb41954e67"
+      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3283940.bytes",
+      "sha256": "54172d3e53a7a9730a4506baaa8f95eb46307360495b87234f52b296494a1e39"
     },
     {
-      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3273853.hash",
-      "sha256": "b4655d77ce69478b73486a89af844155b5c5dc5f508941e9b94a6110c7c7bb3b"
+      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3283940.hash",
+      "sha256": "7cc90db2c68c6cb506fcadab6144cca0c7f283957b159bbcf337a3f167d38f29"
     },
     {
       "relative_path": ".res/raw_streaming_package/ManifestFiles/ApplicationFootPrint.bytes",
@@ -2154,12 +2162,12 @@
       "sha256": "9690e7beb474b475fd0fc78e96943ac3498b351ce0617be31d59fddc03163553"
     },
     {
-      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_3273853.bytes",
-      "sha256": "eb011bfc46886ec1b313a9414a4ea19eab461431e17cb9b499520f05defeffb2"
+      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_3283940.bytes",
+      "sha256": "004c899d8961ce8c50d8fe95d9df583904b178e45d1ec6d4c44910c24ed4761b"
     },
     {
-      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_3273853.hash",
-      "sha256": "49effb70a2ce08e6ef801c6d6677d84eb265ae555c6ca86f263aabbd0fa367d1"
+      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_3283940.hash",
+      "sha256": "64e8d853649cf72b6e6ba2d18488222eac5790fa7f2aed6f86d2acba88880f62"
     },
     {
       "relative_path": ".res/default_package/ManifestFiles/ApplicationFootPrint.bytes",
@@ -2190,5 +2198,5 @@
   "language": "vi",
   "status": "ready",
   "payload_root": "payload-vi",
-  "target_note": "All 11 JP Vietnamese payload files are built and verified (exact size + CRC32 + segment CRC32)."
+  "target_note": "All 11 JP 3283940 Vietnamese payload files are built and verified (exact size + CRC32 + segment CRC32)."
 }

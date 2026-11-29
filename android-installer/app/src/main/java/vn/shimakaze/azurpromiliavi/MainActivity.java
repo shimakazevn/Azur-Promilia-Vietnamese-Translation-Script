@@ -1219,7 +1219,7 @@ public class MainActivity extends Activity {
                     out.put("version", tag);
                     out.put("notes", rel.optString("body", ""));
                     JSONObject an = new JSONObject();
-                    an.put("resource_version", "3273851");
+                    an.put("resource_version", "3283938");
                     an.put("filename", zipName);
                     an.put("size", zipSize);
                     an.put("sha256", "");
