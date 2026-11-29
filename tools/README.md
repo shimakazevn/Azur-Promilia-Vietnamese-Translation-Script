@@ -15,7 +15,19 @@
 | `tw-deployment-vi.json` / `jp-deployment-vi.json` / `launcher-deployment-vi.json` / `android-deployment-vi.json` | [fork] Bảng triển khai tiếng Việt (`vi`) cho JP PC (`3283940`), TW PC (`3273850`) & Android (`3283938`) |
 | `jp-deblur-deployment.json` / `tw-deblur-deployment.json` | 清单 bỏ làm mờ (Deblur) |
 | `package-files.json` / `package-files-vi.json` | 安装包文件校验清单 (`zhcn` / `vi`) |
+| `update_release_pipeline.py` | [fork] Pipeline 1 lệnh tự động kiểm tra, diff manifest, rebuild Deblur/AST, đóng gói & phát hành release |
 | `language.json` | [fork] Cấu hình ngôn ngữ cho chế độ tương tác |
 | `安装路径.json` | 手动指定安装位置 |
+
+## Ghi chú kỹ thuật & CDN (cho Dev / AI sau này)
+
+- **CDN tài nguyên gốc (không cần auth/chữ ký khi tải file trực tiếp):**
+  - **JP PC:** `https://pjs-static.azurpromilia.jp/project-3/jp/windows/<filename>` (ví dụ `0release_default_package_3283940.bytes`, `0release_raw_base_package_3283940.hash`, hoặc tên pack `.r`)
+  - **JP Android:** `https://pjs-static.azurpromilia.jp/project-3/jp/android/<filename>` (ví dụ `0release_default_package_3283938.bytes`, `bl4qr5d222ly6qorx34moa.r`)
+  - **Lưu ý:** Endpoint `https://version.azurpromilia.jp/version/client/v1_0/patch` và `getcdn` yêu cầu chữ ký riêng (`code 150002`), đồng thời bộ tải game trên PC bỏ qua Windows System Proxy. Dùng cờ `--fetch-cdn` trong `update_release_pipeline.py` (kèm `--pc-ver` / `--android-ver` nếu chưa mở game) để tải thẳng bản gốc sạch từ CDN.
+- **Lệnh cập nhật release tự động:**
+  - Kiểm tra thử: `python tools/update_release_pipeline.py --fetch-cdn --dry-run`
+  - Chạy cập nhật & xuất bản: `python tools/update_release_pipeline.py --fetch-cdn --version auto --publish`
+- **Lưu ý khi user update game đè lên bản Việt hóa cũ:** YooAsset có thể copy lại các segment trùng `(size, crc32)` (như `ast_staticTextKeyConfig`) từ gói đã mod sang gói mới. Vì vậy `source_sha256` phải lấy từ file gốc sạch trên CDN (hoặc ghép lại từ backup cũ), và `AzurPromilia-VI-Setup.exe` đã có sẵn popup `TryAutoRecoverMissingBackupRestore` tự xóa các file thiếu backup để game tải lại.
 
 使用时请下载 Releases 中的完整包，包含运行所需的全部 payload 替换资源。
