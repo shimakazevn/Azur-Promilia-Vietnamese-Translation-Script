@@ -156,6 +156,10 @@ def refresh_manifest(payload_root=None, language='zhcn'):
 
     if payload_root is not None:
         plen = len(prefix)
+        if language != 'zhcn':
+            # Rebuild jp_game and jp_deblur entries cleanly from active deployment plans so bundle renames never fail
+            for k in [rel for rel in by_path if rel.startswith(f'{prefix}jp_game/') or rel.startswith(f'{prefix}jp_deblur/')]:
+                del by_path[k]
         for rel in list(by_path.keys()):
             if rel.startswith(prefix):
                 src = child(payload_root, rel[plen:])
@@ -164,8 +168,22 @@ def refresh_manifest(payload_root=None, language='zhcn'):
                     'size': src.stat().st_size,
                     'sha256': sha256(src),
                 }
-        # For non-zhcn, also include verified jp_deblur payload if present in payload_root/jp_deblur
+        # For non-zhcn, include verified jp_game and jp_deblur payloads from deployment plans
         if language != 'zhcn':
+            jp_plan_path = ROOT / f'tools/jp-deployment-{language}.json'
+            if jp_plan_path.is_file() and (payload_root / 'jp_game').is_dir():
+                jplan = json.loads(jp_plan_path.read_text('utf-8-sig'))
+                for fitem in jplan['files']:
+                    jrel = fitem['relative_path']
+                    jsrc = child(payload_root / 'jp_game', jrel)
+                    if jsrc.stat().st_size != fitem['size'] or sha256(jsrc) != fitem['target_sha256']:
+                        raise ValueError(f'JP payload SHA mismatch: {jrel}')
+                    pack_rel = f'{prefix}jp_game/{jrel}'
+                    by_path[pack_rel] = {
+                        'path': pack_rel,
+                        'size': jsrc.stat().st_size,
+                        'sha256': sha256(jsrc),
+                    }
             deblur_plan = ROOT / 'tools/jp-deblur-deployment.json'
             deblur_dir = payload_root / 'jp_deblur'
             if deblur_plan.is_file() and deblur_dir.is_dir():
@@ -238,8 +256,9 @@ def main():
     args = parser.parse_args()
 
     if args.refresh_manifest:
-        total, updated = refresh_manifest(args.payload, 'zhcn')
-        vi_p = ROOT / 'payload-vi'
+        zh_payload = args.payload if args.language == 'zhcn' else (ROOT / 'payload' if (ROOT / 'payload').is_dir() and args.payload is None else None)
+        total, updated = refresh_manifest(zh_payload, 'zhcn')
+        vi_p = args.payload if (args.language == 'vi' and args.payload is not None) else (ROOT / 'payload-vi')
         vi_total = 0
         if (ROOT / 'tools/package-files-vi.json').is_file():
             vi_total, _ = refresh_manifest(vi_p if vi_p.is_dir() else None, 'vi')
@@ -482,7 +501,7 @@ def main():
 
             android_obj = {
                 'package_name': android_plan.get('package_name', 'com.Yostar.AzurpromiliaJP'),
-                'resource_version': android_plan.get('resource_version', '3273851'),
+                'resource_version': android_plan.get('resource_version', '3283938'),
                 'payload_hash': android_payload_hash,
                 'filename': az_zip.name,
                 'size': az_zip.stat().st_size,
@@ -517,14 +536,20 @@ def main():
                 android_obj['apk'] = apk_info
 
         deblur_included = any(name.startswith(f'{payload_prefix}jp_deblur/') for name in entries)
+        jp_plan_path = ROOT / 'tools' / 'jp-deployment-vi.json'
+        jp_plan = json.loads(jp_plan_path.read_text('utf-8-sig')) if jp_plan_path.is_file() else {}
+        jp_res_ver = str(jp_plan.get('resource_version', '3283940'))
+        jp_bi_ver = str(jp_plan.get('builtin_version', '3075915'))
+        an_res_ver = str(android_obj['resource_version']) if android_obj else '3283938'
+        tw_res_ver = str(tw_obj['resource_version']) if tw_obj else '3273850'
         latest = {
             'schema_version': 1,
             'language': 'vi',
             'version': args.version,
             'published_at': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             'repo': repo_slug,
-            'jp_resource_version': '3273853',
-            'jp_builtin_version': '3075915',
+            'jp_resource_version': jp_res_ver,
+            'jp_builtin_version': jp_bi_ver,
             'jp_launcher_version': '1.8.1',
             'deblur_supported': deblur_included,
             'full_package': {
@@ -539,7 +564,7 @@ def main():
                 'sha256': sha256(setup_exe) if setup_exe.is_file() else '',
                 'url': f'{base_dl}/AzurPromilia-VI-Setup.exe',
             },
-            'notes': f'{args.version}: Tích hợp Việt hóa PC Đài Loan TW (3273850) + Bỏ làm mờ TW (từ baseline v6.1 + font Việt hóa), bổ sung file thứ 5 Bỏ làm mờ PC Nhật (7uawq...), hỗ trợ chuyển Server JP/TW ngay trên AzurPromilia-VI-Setup.exe, giữ nguyên JP PC (3273853) & Android (3273851).',
+            'notes': f'{args.version}: Cập nhật Việt hóa JP PC ({jp_res_ver}) + Bỏ làm mờ JP ({jp_res_ver}) & Android ({an_res_ver}), giữ nguyên TW PC ({tw_res_ver}) + Mod Đồ Họa Mobile.',
         }
         if tw_obj:
             latest['tw_package'] = tw_obj

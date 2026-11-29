@@ -2,7 +2,7 @@
   "format": 1,
   "region": "jp_android",
   "package_name": "com.Yostar.AzurpromiliaJP",
-  "resource_version": "3273851",
+  "resource_version": "3283938",
   "builtin_version": "2929638",
   "language": "vi",
   "created_at": "2026-11-26T21:41:58.280478+08:00",
@@ -13,7 +13,7 @@
       "source_sha256": "9e42f9d84dc8dad88505dde5596d86a446805924fee4e58161bee3dbff05baf3",
       "target_sha256": "a8b9a616ad3d6f5a038242924a5c5383aeb44cd5cc1ea936a61ddeb20e7f64f2",
       "crc32": 3873242473,
-      "manifest": "raw_base_package/ManifestFiles/0release_raw_base_package_3273851.bytes",
+      "manifest": "raw_base_package/ManifestFiles/0release_raw_base_package_3283938.bytes",
       "segments": [
         {
           "bundle_index": 12,
@@ -29,7 +29,7 @@
       "source_sha256": "5084c7e411f06213e0c139d31aedb300726553ba3c77b35872d81e9f38422e9b",
       "target_sha256": "517f88b32057b938f4b54f9d1e30ad5c0045215896f32d2b62156d58e2bf354b",
       "crc32": 2966723308,
-      "manifest": "raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3273851.bytes",
+      "manifest": "raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3283938.bytes",
       "segments": [
         {
           "bundle_index": 0,
@@ -46,7 +46,7 @@
       "source_sha256": "e4bb26cf68214101c59f42afccfa5b8f77052ebc98e300423edd07e18ddc7d18",
       "target_sha256": "a9d50940cb8a4fc7863e926f8bcdc1553cddc36a8250b8aed708f06371236b4b",
       "crc32": 2503108291,
-      "manifest": "default_package/ManifestFiles/0release_default_package_3273851.bytes",
+      "manifest": "default_package/ManifestFiles/0release_default_package_3283938.bytes",
       "segments": [
         {
           "bundle_index": 363561,
@@ -62,7 +62,7 @@
       "source_sha256": "af50f87a8998becf0a17721c90552fd3cdb6d375cd94d0280dab39edc075acf2",
       "target_sha256": "d03fb1169649a13a820f3641475654dc5b748c30f59b834cea8d413afee6cd17",
       "crc32": 2951483062,
-      "manifest": "default_package/ManifestFiles/0release_default_package_3273851.bytes",
+      "manifest": "default_package/ManifestFiles/0release_default_package_3283938.bytes",
       "segments": [
         {
           "bundle_index": 363562,
@@ -78,7 +78,7 @@
       "source_sha256": "7a17a285723375157a910467cd0fbb7336731e54e85c10e3db2f29ba9a0031b1",
       "target_sha256": "62ed55bc96748b77600a16a5eb2c581dc98cff9bfcca572835f8df3ac5f0b74d",
       "crc32": 2718948055,
-      "manifest": "default_package/ManifestFiles/0release_default_package_3273851.bytes",
+      "manifest": "default_package/ManifestFiles/0release_default_package_3283938.bytes",
       "segments": [
         {
           "bundle_index": 363563,
@@ -94,7 +94,7 @@
       "source_sha256": "32ce241a8b8f1de62f47d5a83466dfd1d068f927d90dc84e3506882749df2b6f",
       "target_sha256": "2b29ff6fca9e606bf6d73aafcd79039f2ebd0d3e5ca029179b91fbfee25617a2",
       "crc32": 2913379943,
-      "manifest": "default_package/ManifestFiles/0release_default_package_3273851.bytes",
+      "manifest": "default_package/ManifestFiles/0release_default_package_3283938.bytes",
       "segments": [
         {
           "bundle_index": 363564,
@@ -134,7 +134,7 @@
       "source_sha256": "fc683cbc7f69aa15b4d660647b7aa7e5e91871a4ffd999ea2d26cf2a2ebe39c8",
       "target_sha256": "c3788a65611bf18783f025bb8d10e881c1e7aeb4de20a1f7ca31a1cac33055b9",
       "crc32": 2081633269,
-      "manifest": "default_package/ManifestFiles/0release_default_package_3273851.bytes",
+      "manifest": "default_package/ManifestFiles/0release_default_package_3283938.bytes",
       "segments": [
         {
           "bundle_index": 363576,
