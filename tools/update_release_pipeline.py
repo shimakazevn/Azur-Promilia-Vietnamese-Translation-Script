@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.request
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +28,7 @@ SCRATCH = TOOLS / "logs" / "pipeline_cache"
 DEFAULT_PC_GAME = Path(r"E:\YostarGames\AZUPRO_JP")
 ANDROID_PKG = "com.Yostar.AzurpromiliaJP"
 DEBLUR_KEY_HEX = b"z4l23bh5#35h&321".hex()
+CDN_BASE = "https://pjs-static.azurpromilia.jp/project-3/jp"
 
 sys.path.insert(0, str(ROOT / "CRC工具" / "crc"))
 sys.path.insert(0, str(ROOT / "CRC工具" / "jp_crc"))
@@ -51,6 +53,17 @@ def sha256_file(path: Path) -> str:
         while chunk := f.read(1048576):
             h.update(chunk)
     return h.hexdigest()
+
+
+def download_cdn_file(platform: str, filename: str, dest: Path) -> Path:
+    """Download a genuine original manifest or .r pack from Yostar CDN."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    url = f"{CDN_BASE}/{platform}/{filename}"
+    req = urllib.request.Request(url, headers={"User-Agent": "UnityPlayer/2022.3.62f3"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        data = r.read()
+    dest.write_bytes(data)
+    return dest
 
 
 def run_cmd(cmd: list[str], cwd: Path = ROOT, check: bool = True) -> subprocess.CompletedProcess:
@@ -548,6 +561,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--version", default="auto", help="Release tag (e.g. v1.0.17 or 'auto')")
     ap.add_argument("--pc-game", type=Path, default=DEFAULT_PC_GAME, help="Path to AZUPRO_JP folder")
+    ap.add_argument("--pc-ver", default=None, help="Explicit PC JP resource_version (used with --fetch-cdn)")
+    ap.add_argument("--android-ver", default=None, help="Explicit Android JP resource_version (used with --fetch-cdn)")
+    ap.add_argument("--fetch-cdn", action="store_true", help="Fetch clean original manifests/packs from Yostar CDN")
     ap.add_argument("--android-serial", default=None, help="ADB device serial (optional)")
     ap.add_argument("--skip-pc", action="store_true")
     ap.add_argument("--skip-android", action="store_true")
@@ -566,9 +582,16 @@ def main() -> None:
     pc_report = {"skipped": True}
     if not args.skip_pc:
         pc_data = args.pc_game / "AzurPromiliaJP_Data"
-        pc_ver = detect_latest_manifest_ver(pc_data / ".res/default_package/ManifestFiles", "default_package")
+        pc_ver = args.pc_ver or detect_latest_manifest_ver(pc_data / ".res/default_package/ManifestFiles", "default_package")
         if not pc_ver:
             raise FileNotFoundError(f"Could not detect PC JP manifest version under {pc_data}")
+        if args.fetch_cdn:
+            cdn_pc = SCRATCH / "cdn" / "windows" / pc_ver
+            for pkg in ("raw_base_package", "raw_streaming_package", "default_package"):
+                for ext in ("bytes", "hash"):
+                    fn = f"0release_{pkg}_{pc_ver}.{ext}"
+                    if not (cdn_pc / fn).is_file():
+                        download_cdn_file("windows", fn, cdn_pc / fn)
         pc_report = update_pc_deployment(args.pc_game, pc_ver, args.dry_run)
         jp_ver = pc_ver
     else:
@@ -577,7 +600,14 @@ def main() -> None:
     an_report = {"skipped": True}
     if not args.skip_android:
         serial, detected_an = detect_android_state(args.android_serial)
-        an_report = update_android_deployment(serial, detected_an, args.dry_run)
+        an_ver_target = args.android_ver or detected_an
+        if args.fetch_cdn and an_ver_target:
+            cdn_an = SCRATCH / "android" / an_ver_target / "manifests"
+            for pkg in ("raw_base_package", "raw_streaming_package", "default_package"):
+                fn = f"0release_{pkg}_{an_ver_target}.bytes"
+                if not (cdn_an / fn).is_file():
+                    download_cdn_file("android", fn, cdn_an / fn)
+        an_report = update_android_deployment(serial, an_ver_target, args.dry_run)
         an_ver = an_report["new_ver"]
     else:
         serial = None
