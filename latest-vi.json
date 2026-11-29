@@ -2,7 +2,7 @@
   "schema_version": 1,
   "language": "vi",
   "version": "v1.0.16",
-  "published_at": "2026-11-29T09:00:26Z",
+  "published_at": "2026-11-29T09:20:20Z",
   "repo": "shimakazevn/Azur-Promilia-Vietnamese-Translation-Script",
   "jp_resource_version": "3283940",
   "jp_builtin_version": "3075915",
@@ -10,14 +10,14 @@
   "deblur_supported": true,
   "full_package": {
     "filename": "AzurPromilia-Localization-Full-vi-v1.0.16.zip",
-    "size": 294573609,
-    "sha256": "63f45e7568c753444bb5ee1403965e78fd24512de3eb242c531af41bc8b4b2bc",
+    "size": 294575479,
+    "sha256": "88526f5eaf8efa636544f0417d5acca1af341650c1be4a7056f25f95297cb1f8",
     "url": "https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/releases/download/v1.0.16/AzurPromilia-Localization-Full-vi-v1.0.16.zip"
   },
   "installer": {
     "filename": "AzurPromilia-VI-Setup.exe",
-    "size": 5502976,
-    "sha256": "7d172e09c333d67d228bb34d98aad71f883a2a00ca48f5e029408370fa208b65",
+    "size": 5508608,
+    "sha256": "685f4b187e6968f8b24276844fec4e6b84706fd61d676cf185091306d45887eb",
     "url": "https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/releases/download/v1.0.16/AzurPromilia-VI-Setup.exe"
   },
   "notes": "v1.0.16: Cập nhật Việt hóa JP PC (3283940) + Bỏ làm mờ JP (3283940) & Android (3283938), giữ nguyên TW PC (3273850) + Mod Đồ Họa Mobile.",
@@ -26,8 +26,8 @@
     "resource_version": "3273850",
     "deblur_supported": true,
     "filename": "AzurPromilia-Localization-TW-vi-v1.0.16.zip",
-    "size": 308064336,
-    "sha256": "ab9dfed6384951654870bd39a4d06f9edf216738635ac1269d2fafedefd13541",
+    "size": 308066206,
+    "sha256": "2c84edf69f67ed790e1814440457367a0d2f559b22bcc27acc9bcd34777224d8",
     "url": "https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/releases/download/v1.0.16/AzurPromilia-Localization-TW-vi-v1.0.16.zip"
   },
   "android": {
