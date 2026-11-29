@@ -2527,9 +2527,16 @@ namespace AzurPromiliaVIInstaller
                                      (!string.IsNullOrEmpty(launcherDir) && !Helpers.CanWriteDir(Path.Combine(launcherDir, "resources")));
                     if (!string.IsNullOrEmpty(gameDir))
                     {
+                        var restoreLogs = new List<string>();
                         int rc = Helpers.RunPsScript(Path.Combine(_packRoot, "tools", applyScript),
-                            "-Action Restore -Language vi -Hint \"" + gameDir + "\"", Log, needAdmin && !Helpers.IsAdmin());
-                        if (rc != 0) throw new Exception("Restore Game lỗi mã " + rc);
+                            "-Action Restore -Language vi -Hint \"" + gameDir + "\"",
+                            line => { Log(line); lock (restoreLogs) restoreLogs.Add(line); },
+                            needAdmin && !Helpers.IsAdmin());
+                        if (rc != 0)
+                        {
+                            if (!TryAutoRecoverMissingBackupRestore(_packRoot, gameDir, tw, restoreLogs))
+                                throw new Exception("Restore Game lỗi mã " + rc);
+                        }
 
                         string deblurScript = Path.Combine(_packRoot, "tools", deblurScriptName);
                         if (File.Exists(deblurScript) && Helpers.CheckDeblurStatus(_packRoot, gameDir, tw).IndexOf("Đang TẮT") < 0)
@@ -2561,6 +2568,137 @@ namespace AzurPromiliaVIInstaller
                     RunOnUi(() => SetBusy(false, "Khôi phục lỗi."));
                 }
             });
+        }
+
+        private bool TryAutoRecoverMissingBackupRestore(string packRoot, string gameDir, bool tw, List<string> restoreLogs)
+        {
+            try
+            {
+                string dataDirName = tw ? "AzurPromilia_Data" : "AzurPromiliaJP_Data";
+                string planName = tw ? "tw-deployment-vi.json" : "jp-deployment-vi.json";
+                string defaultBk = tw ? ".vi-tw-3273850-backup" : ".vi-jp-crc-readonly-3219598-backup";
+                string planPath = Path.Combine(packRoot, "tools", planName);
+                if (!File.Exists(planPath)) return false;
+
+                var plan = Helpers.Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(planPath, Encoding.UTF8));
+                string dataRoot = Path.Combine(gameDir, dataDirName);
+                string backupDirName = plan.ContainsKey("backup_dir") && !string.IsNullOrWhiteSpace(Convert.ToString(plan["backup_dir"]))
+                    ? Convert.ToString(plan["backup_dir"])
+                    : defaultBk;
+                string backupRoot = Path.Combine(gameDir, backupDirName);
+
+                var files = (ICollection)plan["files"];
+                var toRestore = new List<string[]>(); // [bkPath, gamePath, rel]
+                var toDelete = new List<string[]>();  // [gamePath, rel]
+
+                foreach (Dictionary<string, object> f in files)
+                {
+                    string rel = Convert.ToString(f["relative_path"]);
+                    if (string.IsNullOrWhiteSpace(rel)) continue;
+                    string gamePath = Path.Combine(dataRoot, rel.Replace('/', '\\'));
+                    string bkPath = Path.Combine(backupRoot, rel.Replace('/', '\\'));
+                    if (!File.Exists(gamePath)) continue;
+
+                    string srcSha = f.ContainsKey("source_sha256") ? Convert.ToString(f["source_sha256"]) : "";
+                    if (!string.IsNullOrEmpty(srcSha) && string.Equals(Helpers.Sha256File(gamePath), srcSha, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    if (File.Exists(bkPath) && (string.IsNullOrEmpty(srcSha) || string.Equals(Helpers.Sha256File(bkPath), srcSha, StringComparison.OrdinalIgnoreCase)))
+                        toRestore.Add(new[] { bkPath, gamePath, rel });
+                    else
+                        toDelete.Add(new[] { gamePath, rel });
+                }
+
+                // Also detect missing backup paths explicitly mentioned in log lines (e.g. after a major manifest shift)
+                if (toDelete.Count == 0 && restoreLogs != null)
+                {
+                    foreach (string line in restoreLogs)
+                    {
+                        int idx = line.IndexOf(backupRoot, StringComparison.OrdinalIgnoreCase);
+                        if (idx >= 0)
+                        {
+                            string missingBk = line.Substring(idx).Trim().Trim('"', '\'');
+                            if (missingBk.StartsWith(backupRoot + "\\", StringComparison.OrdinalIgnoreCase))
+                            {
+                                string subRel = missingBk.Substring(backupRoot.Length + 1);
+                                string gp = Path.Combine(dataRoot, subRel);
+                                if (File.Exists(gp)) toDelete.Add(new[] { gp, subRel.Replace('\\', '/') });
+                            }
+                        }
+                    }
+                }
+
+                if (toDelete.Count == 0) return false;
+
+                var listPreview = new StringBuilder();
+                int shown = 0;
+                foreach (var item in toDelete)
+                {
+                    if (shown++ >= 8) { listPreview.AppendLine("• ... và " + (toDelete.Count - 8) + " file khác"); break; }
+                    listPreview.AppendLine("• " + item[1]);
+                }
+
+                string prompt = "Gỡ Việt hóa gặp lỗi do thiếu file sao lưu gốc (thường do bạn đã cập nhật game đè lên bản Việt hóa cũ).\n\n"
+                    + "Bắt đầu tiến hành khôi phục tình trạng file bằng việc xóa các file bị thiếu bản sao lưu dưới đây để game tự tải lại bản gốc sạch từ server?\n\n"
+                    + listPreview.ToString().TrimEnd()
+                    + (toRestore.Count > 0 ? ("\n\n(" + toRestore.Count + " file còn lại có bản sao lưu sẽ được khôi phục nguyên bản tự động.)") : "");
+
+                MessageBoxResult ans = Dispatcher.Invoke(new Func<MessageBoxResult>(() =>
+                    MessageBox.Show(this, prompt, "Khôi phục tình trạng file game", MessageBoxButton.YesNo, MessageBoxImage.Warning)));
+                if (ans != MessageBoxResult.Yes) return false;
+
+                Log("Gỡ Việt hóa lỗi — bắt đầu khôi phục tình trạng file bằng việc khôi phục bản sao lưu hợp lệ và xóa file thiếu backup...");
+
+                if (!Helpers.CanWriteDir(dataRoot) && !Helpers.IsAdmin())
+                {
+                    var psCmds = new StringBuilder();
+                    foreach (var r in toRestore)
+                        psCmds.Append("Copy-Item -LiteralPath '").Append(r[0].Replace("'", "''")).Append("' -Destination '").Append(r[1].Replace("'", "''")).Append("' -Force; ");
+                    foreach (var d in toDelete)
+                        psCmds.Append("Remove-Item -LiteralPath '").Append(d[0].Replace("'", "''")).Append("' -Force; ");
+                    string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(psCmds.ToString()));
+                    var psi = new ProcessStartInfo
+                    {
+                        FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+                        Arguments = "-NoProfile -ExecutionPolicy Bypass -EncodedCommand " + encoded,
+                        UseShellExecute = true,
+                        Verb = "runas"
+                    };
+                    using (var proc = Process.Start(psi))
+                    {
+                        proc.WaitForExit();
+                        if (proc.ExitCode != 0) throw new Exception("Thao tác khôi phục quyền Admin thất bại (mã " + proc.ExitCode + ").");
+                    }
+                    foreach (var r in toRestore) Log("[KHÔI PHỤC GỐC] " + r[2]);
+                    foreach (var d in toDelete) Log("[ĐÃ XÓA ĐỂ GAME TẢI LẠI] " + d[1]);
+                }
+                else
+                {
+                    foreach (var r in toRestore)
+                    {
+                        string dir = Path.GetDirectoryName(r[1]);
+                        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                        File.Copy(r[0], r[1], true);
+                        Log("[KHÔI PHỤC GỐC] " + r[2]);
+                    }
+                    foreach (var d in toDelete)
+                    {
+                        File.Delete(d[0]);
+                        Log("[ĐÃ XÓA ĐỂ GAME TẢI LẠI] " + d[1]);
+                    }
+                }
+
+                string doneMsg = "Đã khôi phục " + toRestore.Count + " file gốc và xóa " + toDelete.Count + " file thiếu backup.\n\n"
+                    + "Hãy mở game (hoặc bấm Repair / 修復 trong game) để game tự tải lại " + toDelete.Count + " file gốc sạch từ server!";
+                Dispatcher.Invoke(new Action(() =>
+                    MessageBox.Show(this, doneMsg, "Hoàn tất khôi phục tình trạng file", MessageBoxButton.OK, MessageBoxImage.Information)));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log("[LỖI KHÔI PHỤC TỰ ĐỘNG] " + ex.Message);
+                return false;
+            }
         }
 
         private void StartVerify()
