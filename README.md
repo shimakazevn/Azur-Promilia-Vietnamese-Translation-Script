@@ -68,6 +68,7 @@ Khi dùng bản Full ZIP offline, chạy **`双击运行.bat`** (hỗ trợ kéo
 | JP Launcher (`AZUPRO_JP_Gamelauncher`) | `1.8.1` |
 
 ## Phát triển & Tự build
-- Chi tiết thuật toán CRC32, bộ giải mã (`CRC工具/resource_decode/` gồm `nofog.py`, `decode_mmap.py`, `reencrypt_bundle.py`) và kiểm thử tự động nằm trong [tools/README.md](tools/README.md) và `tests/run_tests.py`.
-- Đóng gói release Việt hóa: `python build_release.py --payload payload-vi --version v1.0.16 --language vi`
+- Chi tiết thuật toán CRC32, bộ giải mã (`CRC工具/resource_decode/` gồm `nofog.py`, `decode_mmap.py`, `reencrypt_bundle.py`), đường dẫn CDN và kiểm thử tự động nằm trong [tools/README.md](tools/README.md) và `tests/run_tests.py`.
+- Cập nhật tự động 1 lệnh khi game có patch mới: `python tools/update_release_pipeline.py --fetch-cdn --version auto --publish`
+- Đóng gói release Việt hóa thủ công: `python build_release.py --payload payload-vi --version v1.0.16 --language vi`
 - Báo lỗi tại [Issues](https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/issues). Mã nguồn theo giấy phép [LICENSE](LICENSE) (Apache 2.0).
