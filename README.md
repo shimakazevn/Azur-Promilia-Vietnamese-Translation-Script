@@ -1,4 +1,4 @@
-# Azur Promilia — Việt Hóa (JP PC `3299062`, TW PC `3273850` & Android `3283938`)
+# Azur Promilia — Việt Hóa (JP PC `3299062`, TW PC `3273850` & Android `3299060`)
 
 Fork Việt hóa & đa ngôn ngữ từ [xiayuan0817/Azur-Promilia-Chinese-Translation-Script](https://github.com/xiayuan0817/Azur-Promilia-Chinese-Translation-Script) (tương thích `v6.1`).
 
@@ -8,7 +8,7 @@ Fork Việt hóa & đa ngôn ngữ từ [xiayuan0817/Azur-Promilia-Chinese-Trans
 
 | Ngôn ngữ | Trạng thái | Tải về & Chi tiết |
 |---|---|---|
-| `vi` — Tiếng Việt | ✅ Đã phát hành (JP PC `3299062` + Launcher `1.8.1`, **TW PC `3273850`**, **Android `3283938`**, **Bỏ làm mờ JP/TW**, **Mod Đồ Họa Performance Mobile**) | Có trong [Releases](https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/releases/latest) (`AzurPromilia-VI-Setup.exe`, `AzurPromilia-VI-Mobile.apk`, gói Offline JP / TW / Android) |
+| `vi` — Tiếng Việt | ✅ Đã phát hành (JP PC `3299062` + Launcher `1.8.1`, **TW PC `3273850`**, **Android `3299060`**, **Bỏ làm mờ JP/TW**, **Mod Đồ Họa Performance Mobile**) | Có trong [Releases](https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/releases/latest) (`AzurPromilia-VI-Setup.exe`, `AzurPromilia-VI-Mobile.apk`, gói Offline JP / TW / Android) |
 | `zhcn` — 简体中文 | 🌏 Nguyên bản từ repo gốc (TW/JP + Deblur) | Tải gói gốc tại [Releases của xiayuan0817](https://github.com/xiayuan0817/Azur-Promilia-Chinese-Translation-Script/releases) |
 | `en` — English | 🛠️ Khung chờ (`placeholder-no-payload`) | Chưa build payload |
 
@@ -21,10 +21,10 @@ Truy cập [Releases](https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Tr
   - Giao diện Launcher kèm ảnh động & nhạc nền chính thức Azur Promilia (có nút bật/tắt ngay trên thanh tiêu đề), tự nhận diện `AZUPRO_JP` / `AzurPromilia_TC` & `AZUPRO_JP_Gamelauncher`, tải gói từ GitHub Releases, kiểm tra SHA-256 + CRC32, tạo shortcut Desktop tự cập nhật khi mở game.
   - **Tùy chọn Bỏ làm mờ (Deblur — Tắt làm mờ nhân vật khi zoom gần / ngước camera):** **Mặc định TẮT** để an toàn tối đa. Hỗ trợ cả JP (`5` file) và TW (`7` file, ghép manifest độc lập không xung đột với Việt hóa). Bạn có thể bật/tắt bất kỳ lúc nào bằng nút **`Bật / Tắt Bỏ làm mờ`** ngay trong giao diện GUI cài đặt.
 - **Cách 2 (Bản Full Offline)**:
-  - **Server Nhật (JP):** Tải **`AzurPromilia-Localization-Full-vi-v1.0.17.zip`** (kèm gói Bỏ làm mờ JP), giải nén rồi chạy `AzurPromilia-VI-Setup.exe` hoặc `双击运行.bat`.
-  - **Server Đài Loan (TW):** Tải **`AzurPromilia-Localization-TW-vi-v1.0.17.zip`** (kèm gói Bỏ làm mờ TW), giải nén rồi chạy `AzurPromilia-VI-Setup.exe` hoặc `双击运行.bat`.
+  - **Server Nhật (JP):** Tải **`AzurPromilia-Localization-Full-vi-v1.0.18.zip`** (kèm gói Bỏ làm mờ JP), giải nén rồi chạy `AzurPromilia-VI-Setup.exe` hoặc `双击运行.bat`.
+  - **Server Đài Loan (TW):** Tải **`AzurPromilia-Localization-TW-vi-v1.0.18.zip`** (kèm gói Bỏ làm mờ TW), giải nén rồi chạy `AzurPromilia-VI-Setup.exe` hoặc `双击运行.bat`.
 
-### B. Trên Android Mobile (`com.Yostar.AzurpromiliaJP` — Resource `3283938`, Không cần Root)
+### B. Trên Android Mobile (`com.Yostar.AzurpromiliaJP` — Resource `3299060`, Không cần Root)
 
 Bản Mobile áp dụng kỹ thuật CRC32 đè trực tiếp vào 7 gói `.r` trong `/Android/data/com.Yostar.AzurpromiliaJP/files/.res/` — **không chỉnh sửa hay re-sign APK gốc**, giữ nguyên chữ ký Yostar.
 
@@ -42,7 +42,7 @@ Bản Mobile áp dụng kỹ thuật CRC32 đè trực tiếp vào 7 gói `.r` t
 
 #### Cách 2 — Cài nhanh qua cáp USB bằng máy tính (ADB 1-Click)
 1. Bật **USB Debugging** trên điện thoại rồi cắm cáp vào PC.
-2. Tải **`AzurPromilia-Localization-Android-vi-v1.0.17.zip`**, giải nén rồi chạy **`CaiDat-Android-ADB.bat`**.
+2. Tải **`AzurPromilia-Localization-Android-vi-v1.0.18.zip`**, giải nén rồi chạy **`CaiDat-Android-ADB.bat`**.
 
 ## Thao tác bằng script (`双击运行.bat` — PC)
 
@@ -64,11 +64,12 @@ Khi dùng bản Full ZIP offline, chạy **`双击运行.bat`** (hỗ trợ kéo
 |---|---|
 | JP PC Game (`AZUPRO_JP`) | Resource `3299062`, Builtin `3075915` (Deblur: 5 files) |
 | TW PC Game (`AzurPromilia_TC`) | Resource `3273850`, Builtin `3060618` (VI + Deblur: 7 files) |
-| JP Android Game (`com.Yostar.AzurpromiliaJP`) | Resource `3283938`, Builtin `2929638` |
+| JP Android Game (`com.Yostar.AzurpromiliaJP`) | Resource `3299060`, Builtin `2929638` |
 | JP Launcher (`AZUPRO_JP_Gamelauncher`) | `1.8.1` |
 
 ## Phát triển & Tự build
 - Chi tiết thuật toán CRC32, bộ giải mã (`CRC工具/resource_decode/` gồm `nofog.py`, `decode_mmap.py`, `reencrypt_bundle.py`), đường dẫn CDN và kiểm thử tự động nằm trong [tools/README.md](tools/README.md) và `tests/run_tests.py`.
 - Cập nhật tự động 1 lệnh khi game có patch mới: `python tools/update_release_pipeline.py --fetch-cdn --version auto --publish`
-- Đóng gói release Việt hóa thủ công: `python build_release.py --payload payload-vi --version v1.0.17 --language vi`
+- Cập nhật TW: `python tools/update_release_pipeline.py --fetch-cdn --tw-ver <resource_version mới>` (thêm `--dry-run` để chỉ kiểm tra/diff). Không cần file của bạn TW nữa: pipeline tải thẳng từ CDN `.../project-3/cht/windows/`, verify `.hash`/CRC32, diff pack/file và chặn chuỗi mới bằng `PendingTranslationError`. Chỉ bắt traffic lại khi JIMI đổi host/CDN; auto-rebuild TW làm ở bước riêng.
+- Đóng gói release Việt hóa thủ công: `python build_release.py --payload payload-vi --version v1.0.18 --language vi`
 - Báo lỗi tại [Issues](https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/issues). Mã nguồn theo giấy phép [LICENSE](LICENSE) (Apache 2.0).
