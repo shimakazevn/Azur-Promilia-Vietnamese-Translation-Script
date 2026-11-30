@@ -25,8 +25,8 @@ using WF = System.Windows.Forms;
 [assembly: AssemblyDescription("Bo cai dat & tu dong cap nhat Viet hoa Azur Promilia (JP & TW)")]
 [assembly: AssemblyCompany("shimakazevn")]
 [assembly: AssemblyProduct("AzurPromilia-VI-Setup")]
-[assembly: AssemblyVersion("1.0.16.0")]
-[assembly: AssemblyFileVersion("1.0.16.0")]
+[assembly: AssemblyVersion("1.0.17.0")]
+[assembly: AssemblyFileVersion("1.0.17.0")]
 
 namespace AzurPromiliaVIInstaller
 {
@@ -36,7 +36,7 @@ namespace AzurPromiliaVIInstaller
         public const string ReleaseLatestJsonUrl = "https://github.com/" + RepoSlug + "/releases/latest/download/latest-vi.json";
         public const string LatestJsonUrl = "https://raw.githubusercontent.com/" + RepoSlug + "/main/latest-vi.json";
         public const string ReleasesApiUrl = "https://api.github.com/repos/" + RepoSlug + "/releases/latest";
-        public const string CurrentInstallerVersion = "v1.0.16";
+        public const string CurrentInstallerVersion = "v1.0.17";
         public static readonly string AppDataDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "AzurPromiliaVI"
@@ -678,14 +678,7 @@ namespace AzurPromiliaVIInstaller
             return "Không rõ";
         }
 
-        private static readonly string[][] FallbackDeblurEntries = new[]
-        {
-            new[] { @".res\default_package\BundleFiles\xpj4j4aqq9v4hmtc4s6svg.r", "48658641776ce4cf1438b928d12cc218c8c2f28c92dd6a445e50d0dd515727a6", "a2d539c3a7e8c0b2aad3ca44fbbb03d2ef502ac9480df8307b37c783606a8e5d" },
-            new[] { @"StreamingAssets\.res\default_package\6ffhq8vxxcxhajv2smenba.r", "a6d16f6bf54574079699057abe500a394cd6d7f8cfef70c8a7ca9978ed07d5d6", "8f1e44219c451af2d16ac7aa14b5c1fb98d693bbe07e5b3668ad601523c516f1" },
-            new[] { @"StreamingAssets\.res\default_package\f4izs5z5g3dowxewfbsww.r", "dfca7050aa65e6370ff22b2edb7005e28328d50b400b0854cd91032a8220cda1", "1773f99f4a9861f6fa412622664192c158b461242bacfd4c5d83c21da6e5673f" },
-            new[] { @"StreamingAssets\.res\default_package\vrvljtvqpritdz11tc6eg.r", "d0a8b601a4ea6d59c04e288ae66be25de533e8c65b97ce9c7398fe6ff9a934b1", "0114ad665f64052168c7e5a733179cb80976aafb86f6f520f130773dc4232fac" },
-            new[] { @".res\default_package\BundleFiles\15kdsaqrzof45fr2ipa.r", "ca9a4b34f6663137fa4739fcb48748d70289e4a4ec3901cd7d6311a05c050b0b", "02106ddb1134dfbf9e096b2dbcbd90dcb05abe04b603ef3de8504345fde02cfe" }
-        };
+        private static readonly string[][] FallbackDeblurEntries = new string[][] { };
 
         public static bool HasDeblurPayload(string packRoot, bool tw = false)
         {
@@ -1449,7 +1442,7 @@ namespace AzurPromiliaVIInstaller
             gameLblRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             gameLblRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             StackPanel srvLeft = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            _btnServerJp = MakeButton("JP (3283940)", 88, 22,
+            _btnServerJp = MakeButton("JP (3299062)", 88, 22,
                 Color.FromRgb(42, 138, 245), Color.FromRgb(25, 96, 198), Color.FromArgb(120, 135, 215, 255), true);
             _btnServerJp.FontSize = 11;
             _btnServerJp.Margin = new Thickness(0, 0, 5, 0);
@@ -2027,7 +2020,7 @@ namespace AzurPromiliaVIInstaller
             _packRoot = Helpers.FindPayloadPackRoot(out detectedVer, tw);
             RefreshLocalStatuses();
             SyncLocalVersionFromStatus(!string.IsNullOrEmpty(detectedVer) ? detectedVer : Config.CurrentInstallerVersion);
-            Log("Đã chuyển sang Server " + (tw ? "Đài Loan TW (Resource 3273850)." : "Nhật Bản JP (Resource 3283940)."));
+            Log("Đã chuyển sang Server " + (tw ? "Đài Loan TW (Resource 3273850)." : "Nhật Bản JP (Resource 3299062)."));
         }
 
         private void RefreshLocalStatuses()

@@ -21,8 +21,8 @@ LIVE = Path(r"E:\YostarGames\AZUPRO_JP\AzurPromiliaJP_Data")
 WORK = Path(r"C:\Users\Shimakaze\.gemini\antigravity\brain\6277206b-4249-4355-8158-74755c1fe94b\scratch\vi_build")
 PAY = REPO / "payload-vi" / "jp_game"
 
-POOL_REL = ".res/raw_base_package/BundleFiles/heqmts9lcjdvbupu0x2wpg.r"
-TABLE_REL = ".res/raw_streaming_package/BundleFiles/5g1m5b4sbqlfalcxoaquw.r"
+POOL_REL = ".res/raw_base_package/BundleFiles/2sgfgjqifruezn3teloqq.r"
+TABLE_REL = ".res/raw_streaming_package/BundleFiles/eynjurphtqrrgqz1actjpg.r"
 
 
 def read_orig(rel: str, expected_sha: str | None = None) -> bytes:
@@ -236,7 +236,7 @@ def build_pool(trans_map: dict[str, str], jp_kids: dict[int, str], src_sha: str 
     # Roundtrip check (excluding the 4-byte CRC32 fixup inside unused hash padding)
     chk = V.decode_mmap(bytes(candidate))
     assert chk[:used] == raw_plain[:used] and chk[used + 4 :] == raw_plain[used + 4 :]
-    mp = LIVE / ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3273853.bytes"
+    mp = LIVE / ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3299062.bytes"
     assert not C.verify(mp.read_bytes(), dest)
     print("[OK] VStringPool CRC & manifest verified!")
     return kid_map, vi_to_new_id
@@ -311,7 +311,7 @@ def build_table(kid_map: dict[int, int], src_sha: str | None = None):
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(final_cand)
     assert V.decode_mmap(final_cand) == bytes(plain)
-    mp = LIVE / ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3273853.bytes"
+    mp = LIVE / ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3299062.bytes"
     assert not C.verify(mp.read_bytes(), dest)
     print(f"[OK] Language tables CRC & manifest verified! rank={rank}, swaps={swapped}")
 
@@ -346,8 +346,8 @@ def extract_live_jp_kids(pool_raw: bytes, table_raw: bytes) -> dict[int, str]:
 
 
 def main():
-    pool_sha = "60e09fa31ac7e43e2a74cb7e722cf19b3331a188817125a086a57a17a34987ee"
-    table_sha = "4369839fd46cd2c821f33dc2b92c46cc87f4413a215be0abe17461ec743896c2"
+    pool_sha = "e3773aea6277ef094e00bafdc803cad37e89a96f2a077eedd524d5ace8f57226"
+    table_sha = "3b681b639ae10ccacfea9e2a23b09db1261506eddc10e39499422a03f29f2c30"
     orig_pool = read_orig(POOL_REL, pool_sha)
     orig_table = read_orig(TABLE_REL, table_sha)
     jp_kids = extract_live_jp_kids(orig_pool, orig_table)

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timedelta, timezone
+import gzip
 import hashlib
 import json
 import os
@@ -62,6 +63,9 @@ def download_cdn_file(platform: str, filename: str, dest: Path) -> Path:
     req = urllib.request.Request(url, headers={"User-Agent": "UnityPlayer/2022.3.62f3"})
     with urllib.request.urlopen(req, timeout=60) as r:
         data = r.read()
+    # CDN serves some manifests gzip-encoded; crcchain.parse() needs raw YooAsset bytes.
+    if data[:2] == b"\x1f\x8b":
+        data = gzip.decompress(data)
     dest.write_bytes(data)
     return dest
 
