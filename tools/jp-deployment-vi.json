@@ -1,41 +1,41 @@
 {
   "format": 1,
   "region": "jp",
-  "resource_version": "3283940",
+  "resource_version": "3299062",
   "builtin_version": "3075915",
-  "created_at": "2026-11-29T15:51:42.963053+07:00",
+  "created_at": "2026-11-30T16:57:53.211809+07:00",
   "files": [
     {
-      "relative_path": ".res/raw_base_package/BundleFiles/heqmts9lcjdvbupu0x2wpg.r",
+      "relative_path": ".res/raw_base_package/BundleFiles/2sgfgjqifruezn3teloqq.r",
       "kind": "raw_pack",
-      "size": 134055486,
-      "source_sha256": "60e09fa31ac7e43e2a74cb7e722cf19b3331a188817125a086a57a17a34987ee",
-      "target_sha256": "dec3712b6382b9eb41449d4b32a5bc67e7348fd03641441915c4b99b35816b00",
-      "crc32": 3690334330,
-      "manifest": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3283940.bytes",
+      "size": 134056007,
+      "source_sha256": "e3773aea6277ef094e00bafdc803cad37e89a96f2a077eedd524d5ace8f57226",
+      "target_sha256": "91c217aedec58c37fb28094cedcb6e26b5cec46f2f3f4129d853c13c43b73655",
+      "crc32": 3263013313,
+      "manifest": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3299062.bytes",
       "segments": [
         {
           "bundle_index": 12,
           "offset": 0,
-          "size": 134055486,
-          "crc32": 3690334330
+          "size": 134056007,
+          "crc32": 3263013313
         }
       ]
     },
     {
-      "relative_path": ".res/raw_streaming_package/BundleFiles/5g1m5b4sbqlfalcxoaquw.r",
+      "relative_path": ".res/raw_streaming_package/BundleFiles/eynjurphtqrrgqz1actjpg.r",
       "kind": "raw_pack",
-      "size": 28840130,
-      "source_sha256": "4369839fd46cd2c821f33dc2b92c46cc87f4413a215be0abe17461ec743896c2",
-      "target_sha256": "20fb182f60a6595a15a9472f63dd4783bddb1ff29ae84a34dfb9ae028c8d66c0",
-      "crc32": 3029726429,
-      "manifest": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3283940.bytes",
+      "size": 28840170,
+      "source_sha256": "3b681b639ae10ccacfea9e2a23b09db1261506eddc10e39499422a03f29f2c30",
+      "target_sha256": "878d67ba083de9479bed75b6c6aa75ee54ca43652ccf3e20ab79df9d557059b1",
+      "crc32": 760695267,
+      "manifest": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3299062.bytes",
       "segments": [
         {
           "bundle_index": 0,
           "offset": 0,
-          "size": 28840130,
-          "crc32": 3029726429
+          "size": 28840170,
+          "crc32": 760695267
         }
       ]
     },
@@ -181,7 +181,7 @@
       "source_sha256": "ead4a6131cc60adda486b413b487bdb1eea9fb95fa466bff4d364f9acd236ab5",
       "target_sha256": "975c32c8507b477db348e123a4cf0541f785e10474a561d6b6fe4b8021f1628d",
       "crc32": 302755571,
-      "manifest": ".res/default_package/ManifestFiles/0release_default_package_3283940.bytes",
+      "manifest": ".res/default_package/ManifestFiles/0release_default_package_3299062.bytes",
       "segments": [
         {
           "bundle_index": 369100,
@@ -2130,12 +2130,12 @@
   ],
   "readonly_files": [
     {
-      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3283940.bytes",
-      "sha256": "a8ea52168e802b2ea3bea9b20ab2c18311e28df647b4c975612320c120255b3c"
+      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3299062.bytes",
+      "sha256": "0edd2ebd7fdafc173f29cc2170fe9433e2aa63b0b81bfb55b536f7f3edd7c44d"
     },
     {
-      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3283940.hash",
-      "sha256": "c77f21d6614234cc8dd72e9349d9f4984e7bcb80f52b5961b37ba6b87f5ad590"
+      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3299062.hash",
+      "sha256": "34db457af0558327fd96298ddaa3ca17f2027ceffd2f93d68501075c405da738"
     },
     {
       "relative_path": ".res/raw_base_package/ManifestFiles/ApplicationFootPrint.bytes",
@@ -2146,12 +2146,12 @@
       "sha256": "9690e7beb474b475fd0fc78e96943ac3498b351ce0617be31d59fddc03163553"
     },
     {
-      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3283940.bytes",
-      "sha256": "54172d3e53a7a9730a4506baaa8f95eb46307360495b87234f52b296494a1e39"
+      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3299062.bytes",
+      "sha256": "d11f2dc1e07f08de2875eefb4203f8e58017116b62adc184d7dfa032e76fa3b9"
     },
     {
-      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3283940.hash",
-      "sha256": "7cc90db2c68c6cb506fcadab6144cca0c7f283957b159bbcf337a3f167d38f29"
+      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3299062.hash",
+      "sha256": "9f8a075600dbb96cae51fe608eeed9979d85a9d8ec73b2a6e848a4500eee2c08"
     },
     {
       "relative_path": ".res/raw_streaming_package/ManifestFiles/ApplicationFootPrint.bytes",
@@ -2162,12 +2162,12 @@
       "sha256": "9690e7beb474b475fd0fc78e96943ac3498b351ce0617be31d59fddc03163553"
     },
     {
-      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_3283940.bytes",
-      "sha256": "004c899d8961ce8c50d8fe95d9df583904b178e45d1ec6d4c44910c24ed4761b"
+      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_3299062.bytes",
+      "sha256": "f51d93fdc1a6bd5d45ff716cf7d860bd161c55636f6f5dd763b6318aa94ce018"
     },
     {
-      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_3283940.hash",
-      "sha256": "64e8d853649cf72b6e6ba2d18488222eac5790fa7f2aed6f86d2acba88880f62"
+      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_3299062.hash",
+      "sha256": "c58f862f823258128617ab302813a94836a7bd1195de7c2533fe96d758429ca4"
     },
     {
       "relative_path": ".res/default_package/ManifestFiles/ApplicationFootPrint.bytes",
@@ -2198,5 +2198,5 @@
   "language": "vi",
   "status": "ready",
   "payload_root": "payload-vi",
-  "target_note": "All 11 JP 3283940 Vietnamese payload files are built and verified (exact size + CRC32 + segment CRC32)."
+  "target_note": "All 11 JP 3299062 Vietnamese payload files are built and verified (exact size + CRC32 + segment CRC32)."
 }
