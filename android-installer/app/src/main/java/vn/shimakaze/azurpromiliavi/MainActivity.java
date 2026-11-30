@@ -89,6 +89,7 @@ public class MainActivity extends Activity {
     private static final String KEY_INSTALLED_VER = "installed_patch_version";
     private static final String KEY_INSTALLED_ZIP_SHA = "installed_patch_zip_sha256";
     private static final String KEY_INSTALLED_PAYLOAD_HASH = "installed_patch_payload_hash";
+    private static final String KEY_LEGACY_INSTALLED = "legacy_installed";
     private static final String KEY_CACHED_PLAN = "cached_deployment_json";
     private static final String KEY_CACHED_PLAN_APK_VER = "cached_plan_apk_ver";
     private static final String KEY_PERF_PRESET = "perf_preset_idx";
@@ -168,6 +169,11 @@ public class MainActivity extends Activity {
     private JSONObject lastProbe = null;
     private File pendingInstallApk = null;
 
+    // Demo/version-safety flags (chỉ truyền qua adb intent extra, không đổi dữ liệu game).
+    private volatile boolean legacyInstallApproved = false;
+    private String demoCrcSkipRel = "";
+    private String demoSupportedVer = "";
+
     private final Runnable bindTimeoutRunnable = this::onUserServiceBindTimeout;
 
     private final Shizuku.UserServiceArgs userServiceArgs =
@@ -240,7 +246,13 @@ public class MainActivity extends Activity {
         }
 
         currentPlanJson = loadInitialPlanJson();
-        preferDirectShell = getIntent() != null && getIntent().getBooleanExtra("force_shell", false);
+        if (getIntent() != null) {
+            preferDirectShell = getIntent().getBooleanExtra("force_shell", false);
+            String demoRel = getIntent().getStringExtra("demo_crc_skip_rel");
+            if (demoRel != null) demoCrcSkipRel = demoRel.replace('\\', '/').trim();
+            String demoSup = getIntent().getStringExtra("demo_supported_ver");
+            if (demoSup != null) demoSupportedVer = demoSup.trim();
+        }
         buildUi();
 
         Shizuku.addBinderReceivedListenerSticky(binderReceivedListener);
@@ -915,16 +927,44 @@ public class MainActivity extends Activity {
         return Environment.getExternalStorageDirectory().getAbsolutePath() + "/Android/data/" + GAME_PKG + "/files";
     }
 
+    /**
+     * Gắn version được hỗ trợ từ latest-vi.json vào manifest trước khi đưa xuống backend.
+     * Demo có thể override bằng --es demo_supported_ver để không phụ thuộc mạng.
+     * Ở lần install, cờ legacy được consume đúng 1 lần.
+     */
+    private String augmentManifestForBackend(String manifestJson, boolean forInstall) {
+        try {
+            JSONObject o = new JSONObject((manifestJson == null || manifestJson.trim().isEmpty())
+                    ? "{}" : manifestJson);
+            String sup = demoSupportedVer;
+            if (sup.isEmpty() && remoteInfo != null) {
+                JSONObject an = remoteInfo.optJSONObject("android");
+                if (an != null) sup = an.optString("resource_version", "");
+            }
+            if (!sup.trim().isEmpty()) o.put("supported_resource_version", sup.trim());
+            if (forInstall) {
+                boolean legacy = legacyInstallApproved;
+                legacyInstallApproved = false;
+                o.put("_allow_legacy", legacy);
+                if (!demoCrcSkipRel.isEmpty()) o.put("_demo_crc_skip_rel", demoCrcSkipRel);
+            }
+            return o.toString();
+        } catch (Throwable t) {
+            return manifestJson;
+        }
+    }
+
     private String backendProbeGameState(String gameFilesDir, String manifestJson) throws Exception {
+        String json = augmentManifestForBackend(manifestJson, false);
         final IViPatchService svc = patchService;
         if (svc != null) {
             try {
-                return svc.probeGameState(gameFilesDir, manifestJson);
+                return svc.probeGameState(gameFilesDir, json);
             } catch (Throwable t) {
                 if (!shellBackendReady) throw new RuntimeException(t);
             }
         }
-        return ShizukuShellBackend.probeGameState(gameFilesDir, manifestJson);
+        return ShizukuShellBackend.probeGameState(gameFilesDir, json);
     }
 
     private String backendForceStopGame(String pkg) {
@@ -939,27 +979,98 @@ public class MainActivity extends Activity {
     }
 
     private String backendInstallFromStaging(String stagingDir, String gameFilesDir, String manifestJson) throws Exception {
+        String json = augmentManifestForBackend(manifestJson, true);
         final IViPatchService svc = patchService;
         if (svc != null) {
             try {
-                return svc.installFromStaging(stagingDir, gameFilesDir, manifestJson);
+                return svc.installFromStaging(stagingDir, gameFilesDir, json);
             } catch (Throwable t) {
                 if (!shellBackendReady) throw new RuntimeException(t);
             }
         }
-        return ShizukuShellBackend.installFromStaging(stagingDir, gameFilesDir, manifestJson);
+        return ShizukuShellBackend.installFromStaging(stagingDir, gameFilesDir, json);
     }
 
     private String backendRestoreFromBackup(String gameFilesDir, String manifestJson) throws Exception {
+        String json = augmentManifestForBackend(manifestJson, false);
         final IViPatchService svc = patchService;
         if (svc != null) {
             try {
-                return svc.restoreFromBackup(gameFilesDir, manifestJson);
+                return svc.restoreFromBackup(gameFilesDir, json);
             } catch (Throwable t) {
                 if (!shellBackendReady) throw new RuntimeException(t);
             }
         }
-        return ShizukuShellBackend.restoreFromBackup(gameFilesDir, manifestJson);
+        return ShizukuShellBackend.restoreFromBackup(gameFilesDir, json);
+    }
+
+    /** Gate version trước mọi thao tác ghi file game. Popup chạy trên UI thread. */
+    private void withVersionGate(final Runnable onProceed) {
+        if (busy) return;
+        if (!isBackendReady()) {
+            toast("Shizuku chưa sẵn sàng!");
+            return;
+        }
+        legacyInstallApproved = false;
+        final String plan = currentPlanJson;
+        workerExecutor.execute(() -> {
+            try {
+                String res = backendProbeGameState(getGameFilesDir(), plan);
+                JSONObject st = new JSONObject(res);
+                if (st.has("error")) throw new RuntimeException(st.optString("error"));
+                final String state = st.optString("version_state", "unreadable");
+                final String det = st.optString("detected_version", "");
+                final String sup = st.optString("supported_version", "");
+                runOnUiThread(() -> {
+                    if ("match".equals(state)) {
+                        onProceed.run();
+                        return;
+                    }
+                    if ("newer".equals(state)) {
+                        new AlertDialog.Builder(this)
+                                .setTitle("Game mới hơn bản Việt Hóa")
+                                .setMessage("Resource game trên máy: " + det + "\nGói Việt Hóa hỗ trợ: " + sup
+                                        + "\n\nNếu chọn 'Vẫn cài bản cũ': chuỗi mới trong game vẫn là tiếng Nhật, "
+                                        + "và file nào có CRC không khớp manifest sẽ bị BỎ QUA (giữ nguyên bản gốc) — "
+                                        + "không ép cài bundle lệch.")
+                                .setPositiveButton("Đợi bản mới", null)
+                                .setNegativeButton("Vẫn cài bản cũ", (d, w) -> {
+                                    legacyInstallApproved = true;
+                                    onProceed.run();
+                                })
+                                .show();
+                        return;
+                    }
+                    String title;
+                    String msg;
+                    if ("older".equals(state)) {
+                        title = "Cần cập nhật game trước";
+                        msg = "Game đang ở resource " + det + ", gói Việt Hóa hỗ trợ " + sup
+                                + ".\n\nHãy cập nhật game trong CH Play/APKPure và tải xong dữ liệu rồi quay lại.";
+                    } else if ("updating".equals(state)) {
+                        title = "Game đang cập nhật dở";
+                        msg = "Thấy nhiều manifest resource hoặc file tạm trong thư mục game (resource: "
+                                + (det.isEmpty() ? "?" : det) + "). Hãy vào game tải xong dữ liệu rồi thử lại.";
+                    } else {
+                        title = "Không đọc được manifest game";
+                        msg = "Không xác định được resource version đáng tin từ ManifestFiles/.hash. "
+                                + "Hãy mở game, Verify/Repair tài nguyên rồi thử lại.";
+                    }
+                    new AlertDialog.Builder(this)
+                            .setTitle(title)
+                            .setMessage(msg)
+                            .setPositiveButton("Đã hiểu", null)
+                            .show();
+                });
+            } catch (Throwable t) {
+                log("⚠️ Không kiểm tra được version game: " + t.getMessage());
+                runOnUiThread(() -> new AlertDialog.Builder(this)
+                        .setTitle("Chưa kiểm tra được version game")
+                        .setMessage("Lỗi: " + t.getMessage() + "\n\nKhông tiến hành ghi file để tránh lệch dữ liệu.")
+                        .setPositiveButton("Đã hiểu", null)
+                        .show());
+            }
+        });
     }
 
     private void probeGameAsync() {
@@ -1032,6 +1143,16 @@ public class MainActivity extends Activity {
 
         StringBuilder sb = new StringBuilder();
         sb.append("• Game JP: Đã cài · Resource ver: ").append(det.isEmpty() ? "?" : det).append("\n");
+        String vState = obj.optString("version_state", "");
+        if (!vState.isEmpty() && !"match".equals(vState)) {
+            String vNote;
+            if ("newer".equals(vState)) vNote = "Game mới hơn gói dịch (sẽ hỏi trước khi cài bản cũ)";
+            else if ("older".equals(vState)) vNote = "Game cũ hơn gói dịch — hãy cập nhật game";
+            else if ("updating".equals(vState)) vNote = "Game đang cập nhật dở — tạm chặn patch";
+            else vNote = "Không đọc được manifest/.hash — tạm chặn patch";
+            sb.append("⚠️ ").append(vNote)
+              .append(" · hỗ trợ: ").append(obj.optString("supported_version", "?")).append("\n");
+        }
         if (total > 0) {
             if (vi == total) {
                 sb.append("✅ Đã Việt hóa ").append(vi).append("/").append(total).append(" file");
@@ -1154,6 +1275,7 @@ public class MainActivity extends Activity {
                     cleanupStaleApkUpdate();
                 }
                 runOnUiThread(() -> {
+                    probeGameAsync(); // tính lại version_state với supported_version từ latest-vi.json
                     evaluateUpdateNotifications();
                     if (showPopupIfNew) maybeShowUpdatePopup();
                 });
@@ -1671,6 +1793,10 @@ public class MainActivity extends Activity {
     }
 
     private void toggleInGamePerfMod() {
+        withVersionGate(this::toggleInGamePerfModInternal);
+    }
+
+    private void toggleInGamePerfModInternal() {
         if (busy || !isBackendReady()) return;
         if (currentPlanJson == null || currentPlanJson.isEmpty()) {
             toast("Chưa có manifest android-deployment-vi.json.");
@@ -1854,6 +1980,10 @@ public class MainActivity extends Activity {
     // Install / Restore Flows
     // -------------------------------------------------------------------------
     private void startOnlineInstall() {
+        withVersionGate(this::startOnlineInstallInternal);
+    }
+
+    private void startOnlineInstallInternal() {
         if (busy) return;
         if (!isBackendReady()) {
             toast("Shizuku chưa sẵn sàng!");
@@ -1914,27 +2044,32 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_PICK_ZIP && resultCode == RESULT_OK && data != null && data.getData() != null) {
             final Uri uri = data.getData();
-            if (!isBackendReady()) {
-                toast("Shizuku chưa sẵn sàng!");
-                return;
-            }
-            setBusy(true);
-            workerExecutor.execute(() -> {
-                try {
-                    log("Đang giải nén file ZIP đã chọn...");
-                    InputStream is = getContentResolver().openInputStream(uri);
-                    if (is == null) throw new RuntimeException("Không đọc được file đã chọn.");
-                    applyFromZipStream(is, "offline", "");
-                } catch (Throwable t) {
-                    log("❌ Lỗi cài đặt Offline: " + t.getMessage());
-                    runOnUiThread(() -> {
-                        setBusy(false);
-                        setProgressUi(false, 0, "");
-                        toast("Lỗi: " + t.getMessage());
-                    });
-                }
-            });
+            withVersionGate(() -> installOfflineZip(uri));
         }
+    }
+
+    private void installOfflineZip(final Uri uri) {
+        if (busy) return;
+        if (!isBackendReady()) {
+            toast("Shizuku chưa sẵn sàng!");
+            return;
+        }
+        setBusy(true);
+        workerExecutor.execute(() -> {
+            try {
+                log("Đang giải nén file ZIP đã chọn...");
+                InputStream is = getContentResolver().openInputStream(uri);
+                if (is == null) throw new RuntimeException("Không đọc được file đã chọn.");
+                applyFromZipStream(is, "offline", "");
+            } catch (Throwable t) {
+                log("❌ Lỗi cài đặt Offline: " + t.getMessage());
+                runOnUiThread(() -> {
+                    setBusy(false);
+                    setProgressUi(false, 0, "");
+                    toast("Lỗi: " + t.getMessage());
+                });
+            }
+        });
     }
 
     private void applyFromZipStream(InputStream rawIn, String labelVer, String expectedZipSha) throws Exception {
@@ -2003,7 +2138,10 @@ public class MainActivity extends Activity {
             throw new RuntimeException(result == null ? "Không nhận được phản hồi từ Shizuku" : result.replaceFirst("^ERR:", ""));
         }
 
+        final String countText = result.substring(3);
+        final boolean legacyDone = countText.contains(":");
         SharedPreferences.Editor ed = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit();
+        ed.putBoolean(KEY_LEGACY_INSTALLED, legacyDone);
         if (!"offline".equals(labelVer)) {
             ed.putString(KEY_INSTALLED_VER, labelVer);
         }
@@ -2016,14 +2154,24 @@ public class MainActivity extends Activity {
         }
         ed.apply();
 
-        log("🎉 HOÀN TẤT! Đã cài đặt thành công " + result.substring(3) + " file Việt hóa + verify SHA-256.");
+        if (legacyDone) {
+            log("🎉 HOÀN TẤT (chế độ bản cũ)! Đã ghi " + countText.replace(':', '/')
+                    + " (ghi/bỏ qua) file — file lệch CRC/baseline đã được giữ nguyên bản gốc.");
+        } else {
+            log("🎉 HOÀN TẤT! Đã cài đặt thành công " + countText + " file Việt hóa + verify SHA-256.");
+        }
         runOnUiThread(() -> {
             setBusy(false);
             setProgressUi(false, 100, "");
             probeGameAsync();
+            String doneMsg = legacyDone
+                    ? ("Đã ghi " + countText.replace(':', ' ') + " file (ghi/bỏ qua). "
+                        + "Các file lệch CRC hoặc lệch baseline đã được BỎ QUA, giữ nguyên bản gốc; "
+                        + "chuỗi mới của game vẫn là tiếng Nhật.\n\nBackup gốc vẫn đầy đủ, có thể khôi phục 1 chạm.")
+                    : ("Đã backup bản gốc an toàn và chép xong toàn bộ file Việt Hóa (đã kiểm tra SHA-256).");
             new AlertDialog.Builder(this)
                     .setTitle("Cài đặt Việt Hóa thành công!")
-                    .setMessage("Đã backup bản gốc an toàn và chép xong toàn bộ file Việt Hóa (đã kiểm tra SHA-256).\n\nBạn có thể mở game ngay bây giờ!")
+                    .setMessage(doneMsg + "\n\nBạn có thể mở game ngay bây giờ!")
                     .setPositiveButton("Mở Game Ngay", (d, w) -> launchGame())
                     .setNegativeButton("Đóng", null)
                     .show();
@@ -2034,7 +2182,9 @@ public class MainActivity extends Activity {
         if (busy || !isBackendReady()) return;
         int total = lastProbe != null ? lastProbe.optInt("total", 7) : 7;
         int bak = lastProbe != null ? lastProbe.optInt("backup_count", -1) : -1;
-        if (bak >= 0 && bak < total) {
+        boolean legacyInstalled = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getBoolean(KEY_LEGACY_INSTALLED, false);
+        if (bak >= 0 && bak < total && !legacyInstalled) {
             new AlertDialog.Builder(this)
                     .setTitle("Chưa có bản sao lưu gốc (" + bak + "/" + total + ")")
                     .setMessage("Không tìm thấy đủ 7 file gốc trong bộ nhớ sao lưu của App.\n\nNguyên nhân thường gặp: bạn đã cài Việt hóa thủ công qua PC/ADB trước khi dùng App nên App chưa kịp sao lưu bản gốc.\n\nHãy mở game và dùng tính năng Verify / Repair tài nguyên để tải lại file gốc, hoặc chạy 'Apply-AndroidVI.ps1 -Action Restore' trên PC nếu có bản backup cũ.")
@@ -2044,7 +2194,10 @@ public class MainActivity extends Activity {
         }
         new AlertDialog.Builder(this)
                 .setTitle("Khôi phục bản gốc JP?")
-                .setMessage("Thao tác này sẽ trả lại 7 file gốc ban đầu từ bản sao lưu để gỡ Việt Hóa.")
+                .setMessage(legacyInstalled
+                        ? ("Chế độ bản cũ: khôi phục các file có backup hợp lệ (" + bak + "/" + total
+                            + "). File từng bị bỏ qua vốn đã là bản gốc nên giữ nguyên — vẫn khôi phục được 1 chạm.")
+                        : "Thao tác này sẽ trả lại 7 file gốc ban đầu từ bản sao lưu để gỡ Việt Hóa.")
                 .setPositiveButton("Khôi phục", (d, w) -> runRestore())
                 .setNegativeButton("Hủy", null)
                 .show();
@@ -2068,6 +2221,7 @@ public class MainActivity extends Activity {
                         .remove(KEY_INSTALLED_VER)
                         .remove(KEY_INSTALLED_ZIP_SHA)
                         .remove(KEY_INSTALLED_PAYLOAD_HASH)
+                        .putBoolean(KEY_LEGACY_INSTALLED, false)
                         .apply();
                 log("↩️ Đã khôi phục bản gốc JP (" + res.substring(3) + " file) và kiểm tra SHA-256 thành công.");
                 runOnUiThread(() -> {

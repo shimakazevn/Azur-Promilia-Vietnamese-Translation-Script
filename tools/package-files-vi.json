@@ -123,7 +123,7 @@
     {
       "path": "tools/language.json",
       "size": 475,
-      "sha256": "d5182ce6a65f2d30113be7dc64f661ba47e8508ab7c3ceea40677fea21574dc0"
+      "sha256": "bcfa0a67af7779d3fbb78d12dc44519cb787e2652ed02ccaba09154156e3de8d"
     },
     {
       "path": "tools/launcher-deployment-vi.json",
@@ -137,8 +137,8 @@
     },
     {
       "path": "tools/tw-deployment-vi.json",
-      "size": 9546,
-      "sha256": "575c6bdd591dc8798807ad59923189885da4c51e26505c5cf4989208edac9f95"
+      "size": 9260,
+      "sha256": "956ca842dd4fb57a565da7f95d2814585cf0fe8010b226899e2cf928c018ed04"
     },
     {
       "path": "使用说明.txt",

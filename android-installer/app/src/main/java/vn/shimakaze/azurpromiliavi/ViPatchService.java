@@ -7,8 +7,13 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.zip.CRC32;
 
 public class ViPatchService extends IViPatchService.Stub {
 
@@ -52,6 +57,115 @@ public class ViPatchService extends IViPatchService.Stub {
         }
     }
 
+    /** So sánh resource version dạng số (ví dụ 3299060 với 3283938). */
+    private static int compareResourceVersion(String a, String b) {
+        if (a == null) a = "";
+        if (b == null) b = "";
+        try {
+            long la = Long.parseLong(a.trim());
+            long lb = Long.parseLong(b.trim());
+            return Long.compare(la, lb);
+        } catch (NumberFormatException ignored) {
+            return a.trim().compareTo(b.trim());
+        }
+    }
+
+    private static String md5(File f) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("MD5");
+        byte[] buf = new byte[65536];
+        try (FileInputStream in = new FileInputStream(f)) {
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        }
+        byte[] d = md.digest();
+        StringBuilder sb = new StringBuilder(32);
+        for (byte b : d) sb.append(String.format(Locale.ROOT, "%02x", b & 0xFF));
+        return sb.toString();
+    }
+
+    private static long crc32(File f) throws Exception {
+        CRC32 crc = new CRC32();
+        byte[] buf = new byte[65536];
+        try (FileInputStream in = new FileInputStream(f)) {
+            int n;
+            while ((n = in.read(buf)) > 0) crc.update(buf, 0, n);
+        }
+        return crc.getValue() & 0xFFFFFFFFL;
+    }
+
+    /**
+     * Đọc trạng thái version trực tiếp từ ManifestFiles. Không tin vào sự tồn tại
+     * của một manifest đơn lẻ: nhiều manifest / file tạm / .hash sai đều bị chặn.
+     */
+    private JSONObject probeVersionState(String gameFilesDir, String supportedVersion) {
+        JSONObject out = new JSONObject();
+        String detected = "";
+        int manifestCount = 0;
+        boolean hashOk = true;
+        int tempCount = 0;
+        try {
+            File mfDir = new File(gameFilesDir, ".res/raw_base_package/ManifestFiles");
+            if (mfDir.isDirectory()) {
+                File[] files = mfDir.listFiles();
+                if (files != null) {
+                    for (File f : files) {
+                        String n = f.getName();
+                        if (n.endsWith(".vitmp") || n.endsWith(".dl") || n.endsWith(".tmp")
+                                || n.endsWith(".partial") || n.endsWith(".download")) {
+                            tempCount++;
+                        }
+                        if (!n.startsWith("0release_raw_base_package_") || !n.endsWith(".bytes")) continue;
+                        manifestCount++;
+                        String cand = n.substring("0release_raw_base_package_".length(), n.length() - ".bytes".length());
+                        if (compareResourceVersion(cand, detected) > 0) detected = cand;
+                        File hf = new File(mfDir, n.substring(0, n.length() - ".bytes".length()) + ".hash");
+                        if (!hf.isFile()) {
+                            hashOk = false;
+                        } else {
+                            String want = new String(Files.readAllBytes(hf.toPath()), StandardCharsets.UTF_8).trim();
+                            if (!want.equalsIgnoreCase(md5(f))) hashOk = false;
+                        }
+                    }
+                }
+            }
+            // Các thư mục manifest khác cũng không được có file tạm khi đang patch.
+            for (String pkg : new String[]{"raw_streaming_package", "default_package"}) {
+                File d = new File(gameFilesDir, ".res/" + pkg + "/ManifestFiles");
+                File[] fs = d.listFiles();
+                if (fs != null) {
+                    for (File f : fs) {
+                        String n = f.getName();
+                        if (n.endsWith(".vitmp") || n.endsWith(".dl") || n.endsWith(".tmp")
+                                || n.endsWith(".partial") || n.endsWith(".download")) tempCount++;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            hashOk = false;
+        }
+
+        String state;
+        if (manifestCount == 0 || detected.isEmpty() || supportedVersion == null
+                || supportedVersion.trim().isEmpty() || !hashOk) {
+            state = "unreadable";
+        } else if (tempCount > 0 || manifestCount > 1) {
+            state = "updating";
+        } else {
+            int c = compareResourceVersion(detected, supportedVersion);
+            state = c > 0 ? "newer" : (c < 0 ? "older" : "match");
+        }
+        try {
+            out.put("detected_version", detected);
+            out.put("supported_version", supportedVersion == null ? "" : supportedVersion);
+            out.put("manifest_count", manifestCount);
+            out.put("manifest_hash_ok", hashOk);
+            out.put("temp_file_count", tempCount);
+            out.put("version_state", state);
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
     @Override
     public String forceStopGame(String packageName) {
         try {
@@ -81,6 +195,12 @@ public class ViPatchService extends IViPatchService.Stub {
             JSONObject plan = new JSONObject(manifestJson);
             String targetVer = plan.optString("resource_version", "");
             out.put("target_version", targetVer);
+            JSONObject vs = probeVersionState(gameFilesDir, plan.optString("supported_resource_version", targetVer));
+            out.put("supported_version", vs.optString("supported_version", ""));
+            out.put("version_state", vs.optString("version_state", "unreadable"));
+            out.put("manifest_count", vs.optInt("manifest_count", 0));
+            out.put("manifest_hash_ok", vs.optBoolean("manifest_hash_ok", false));
+            out.put("temp_file_count", vs.optInt("temp_file_count", 0));
             File reqManifest = new File(resDir, "raw_base_package/ManifestFiles/0release_raw_base_package_" + targetVer + ".bytes");
             out.put("manifest_matched", reqManifest.isFile());
 
@@ -169,80 +289,146 @@ public class ViPatchService extends IViPatchService.Stub {
             JSONObject plan = new JSONObject(manifestJson);
             String targetVer = plan.getString("resource_version");
             JSONArray arr = plan.getJSONArray("files");
+            boolean allowLegacy = plan.optBoolean("_allow_legacy", false);
+            String demoCrcSkipRel = plan.optString("_demo_crc_skip_rel", "").replace('\\', '/');
+            String supportedVer = plan.optString("supported_resource_version", targetVer);
 
             File gf = new File(gameFilesDir);
             File resDir = new File(gf, ".res");
             File stDir = new File(stagingDir);
             File backupRoot = new File(gf, ".vi-android-backup-" + targetVer);
 
-            File reqManifest = new File(resDir, "raw_base_package/ManifestFiles/0release_raw_base_package_" + targetVer + ".bytes");
-            if (!reqManifest.isFile()) {
-                String found = detectResVersion(gameFilesDir);
-                return "ERR:Phiên bản tài nguyên game không khớp (cần " + targetVer + ", trên máy là " + (found.isEmpty() ? "chưa tải" : found) + ")";
+            // Gate: đọc version từ ManifestFiles, so với version pack được hỗ trợ.
+            JSONObject vs = probeVersionState(gameFilesDir, supportedVer);
+            String state = vs.optString("version_state", "unreadable");
+            if ("older".equals(state)) {
+                return "ERR:VERSION_OLDER:Game đang cũ hơn gói dịch (máy " + vs.optString("detected_version")
+                        + ", gói hỗ trợ " + supportedVer + "). Hãy cập nhật game trước.";
+            }
+            if (!"match".equals(state) && !"newer".equals(state)) {
+                return "ERR:VERSION_UNSAFE:Không đọc được manifest hoặc game đang cập nhật dở ("
+                        + state + "). Hãy vào game tải xong dữ liệu rồi thử lại.";
+            }
+            if ("newer".equals(state) && !allowLegacy) {
+                return "ERR:VERSION_NEWER:Game mới hơn gói dịch (máy " + vs.optString("detected_version")
+                        + ", gói hỗ trợ " + supportedVer + "). Chưa cài để tránh lệch nội dung.";
+            }
+            boolean legacy = "newer".equals(state) && allowLegacy;
+
+            if (!legacy) {
+                File reqManifest = new File(resDir, "raw_base_package/ManifestFiles/0release_raw_base_package_" + targetVer + ".bytes");
+                if (!reqManifest.isFile()) {
+                    String found = detectResVersion(gameFilesDir);
+                    return "ERR:Phiên bản tài nguyên game không khớp (cần " + targetVer + ", trên máy là "
+                            + (found.isEmpty() ? "chưa tải" : found) + ")";
+                }
             }
 
-            // Step 1: Verify every staged file before touching game assets
+            // Step 1: Verify mọi file staged trước khi đụng vào dữ liệu game.
+            // CRC32 phải khớp field crc32 của manifest — tuyệt đối không ép cài bundle lệch CRC.
+            List<File> stagedList = new ArrayList<>(arr.length());
+            List<Boolean> crcBadList = new ArrayList<>(arr.length());
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject item = arr.getJSONObject(i);
-                String rel = item.getString("relative_path");
+                String rel = item.getString("relative_path").replace('\\', '/');
                 long size = item.getLong("size");
                 String tgtSha = item.getString("target_sha256").toLowerCase(Locale.ROOT);
                 File staged = new File(stDir, rel);
-                if (!staged.isFile()) {
-                    staged = new File(stDir, "android_game/" + rel);
-                }
-                if (!staged.isFile()) {
-                    staged = new File(stDir, "android_perf/" + rel);
-                }
+                if (!staged.isFile()) staged = new File(stDir, "android_game/" + rel);
+                if (!staged.isFile()) staged = new File(stDir, "android_perf/" + rel);
                 if (!staged.isFile() || staged.length() != size || !sha256(staged).equals(tgtSha)) {
+                    if (legacy) {
+                        stagedList.add(null);
+                        crcBadList.add(Boolean.TRUE);
+                        continue;
+                    }
                     return "ERR:Gói tải về bị lỗi hoặc thiếu file: " + rel;
                 }
+                long wantCrc = item.optLong("crc32", -1L);
+                boolean crcBad = wantCrc >= 0 && crc32(staged) != wantCrc;
+                if (!demoCrcSkipRel.isEmpty() && demoCrcSkipRel.equals(rel)) crcBad = true;
+                if (crcBad && !legacy) {
+                    return "ERR:CRC không khớp manifest, từ chối cài: " + rel;
+                }
+                stagedList.add(staged);
+                crcBadList.add(crcBad);
             }
 
-            // Step 2: Backup intact original files & install atomically
+            // Step 2: Backup bản gốc đã verify rồi ghi atomically. Chế độ legacy bỏ qua
+            // (không ép ghi) mọi file lệch CRC / thiếu / lệch baseline.
+            int written = 0;
+            int skipped = 0;
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject item = arr.getJSONObject(i);
-                String rel = item.getString("relative_path");
+                String rel = item.getString("relative_path").replace('\\', '/');
                 long size = item.getLong("size");
                 String srcSha = item.getString("source_sha256").toLowerCase(Locale.ROOT);
                 String tgtSha = item.getString("target_sha256").toLowerCase(Locale.ROOT);
                 String altSha = item.optString("perf_target_sha256", "").toLowerCase(Locale.ROOT);
+                File staged = stagedList.get(i);
+                boolean crcBad = Boolean.TRUE.equals(crcBadList.get(i));
+
+                if (legacy) {
+                    String why = null;
+                    if (staged == null) why = "file trong gói bị lỗi/thiếu";
+                    else if (crcBad) why = "CRC không khớp manifest";
+                    if (why != null) {
+                        android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — " + why);
+                        skipped++;
+                        continue;
+                    }
+                }
 
                 File dest = new File(resDir, rel);
                 if (!dest.isFile()) {
+                    if (legacy) {
+                        android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — file game thiếu");
+                        skipped++;
+                        continue;
+                    }
                     return "ERR:Game chưa tải đủ file này (hãy vào game tải full data trước): " + rel;
                 }
 
-                // Only backup if current dest is verified original and backup does not yet hold verified original
                 String curSha = sha256(dest);
                 if (curSha.equals(srcSha)) {
                     File bak = new File(backupRoot, rel);
                     if (!bak.isFile() || !sha256(bak).equals(srcSha)) {
                         copyFile(dest, bak);
                         if (!sha256(bak).equals(srcSha)) {
+                            if (legacy) {
+                                android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — backup thất bại");
+                                skipped++;
+                                continue;
+                            }
                             return "ERR:Lỗi tạo backup cho " + rel;
                         }
                     }
                 } else if (!curSha.equals(tgtSha) && (altSha.isEmpty() || !curSha.equals(altSha))) {
+                    if (legacy) {
+                        android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — lệch baseline");
+                        skipped++;
+                        continue;
+                    }
                     return "ERR:File gốc trên máy không khớp baseline (" + rel + "), hãy Verify tài nguyên trong game trước.";
                 }
 
-                if (curSha.equals(tgtSha)) {
-                    continue; // already at target v1.0.2+
+                if (curSha.equals(tgtSha) || (!altSha.isEmpty() && curSha.equals(altSha))) {
+                    skipped++;
+                    continue; // đã ở bản dịch (hoặc bản perf)
                 }
-
-                File staged = new File(stDir, rel);
-                if (!staged.isFile()) staged = new File(stDir, "android_game/" + rel);
-                if (!staged.isFile()) staged = new File(stDir, "android_perf/" + rel);
 
                 File tmp = new File(dest.getParentFile(), dest.getName() + ".vitmp");
                 copyFile(staged, tmp);
                 if (tmp.length() != size || !sha256(tmp).equals(tgtSha)) {
                     tmp.delete();
+                    if (legacy) {
+                        android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — SHA tạm sai");
+                        skipped++;
+                        continue;
+                    }
                     return "ERR:Kiểm tra SHA-256 sau khi ghi tạm thất bại: " + rel;
                 }
                 if (dest.exists() && !dest.delete()) {
-                    // Fallback direct overwrite if delete refused
                     copyFile(staged, dest);
                     tmp.delete();
                 } else if (!tmp.renameTo(dest)) {
@@ -250,10 +436,17 @@ public class ViPatchService extends IViPatchService.Stub {
                     tmp.delete();
                 }
                 if (!dest.isFile() || !sha256(dest).equals(tgtSha)) {
+                    tmp.delete();
+                    if (legacy) {
+                        android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — SHA cuối sai");
+                        skipped++;
+                        continue;
+                    }
                     return "ERR:Kiểm tra SHA-256 cuối thất bại: " + rel;
                 }
+                written++;
             }
-            return "OK:" + arr.length();
+            return legacy ? ("OK:" + written + ":" + skipped) : ("OK:" + written);
         } catch (Throwable t) {
             return "ERR:" + t.getMessage();
         }
@@ -270,6 +463,9 @@ public class ViPatchService extends IViPatchService.Stub {
             File resDir = new File(gf, ".res");
             File backupRoot = new File(gf, ".vi-android-backup-" + targetVer);
 
+            // Chỉ khôi phục những file có backup hợp lệ. File bị skip ở chế độ legacy
+            // vốn đã là bản gốc nên không cần (và không có) backup — vẫn cho khôi phục 1 chạm.
+            List<JSONObject> restorable = new ArrayList<>();
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject item = arr.getJSONObject(i);
                 String rel = item.getString("relative_path");
@@ -277,28 +473,34 @@ public class ViPatchService extends IViPatchService.Stub {
                 String srcSha = item.getString("source_sha256").toLowerCase(Locale.ROOT);
                 File bak = new File(backupRoot, rel);
                 if (!bak.isFile() || bak.length() != size || !sha256(bak).equals(srcSha)) {
-                    return "ERR:Thiếu hoặc hỏng file backup: " + rel;
+                    android.util.Log.w("AzurVI", "RESTORE skip (không có backup hợp lệ): " + rel);
+                    continue;
                 }
+                restorable.add(item);
+            }
+            if (restorable.isEmpty()) {
+                return "ERR:Không có file backup hợp lệ để khôi phục.";
             }
 
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject item = arr.getJSONObject(i);
+            for (JSONObject item : restorable) {
                 String rel = item.getString("relative_path");
                 String srcSha = item.getString("source_sha256").toLowerCase(Locale.ROOT);
                 File bak = new File(backupRoot, rel);
                 File dest = new File(resDir, rel);
                 File tmp = new File(dest.getParentFile(), dest.getName() + ".vitmp");
                 copyFile(bak, tmp);
-                if (dest.exists()) dest.delete();
-                if (!tmp.renameTo(dest)) {
+                if (dest.exists() && !dest.delete()) {
+                    copyFile(bak, dest);
+                    tmp.delete();
+                } else if (!tmp.renameTo(dest)) {
                     copyFile(tmp, dest);
                     tmp.delete();
                 }
-                if (!sha256(dest).equals(srcSha)) {
+                if (!dest.isFile() || !sha256(dest).equals(srcSha)) {
                     return "ERR:Khôi phục thất bại cho " + rel;
                 }
             }
-            return "OK:" + arr.length();
+            return "OK:" + restorable.size();
         } catch (Throwable t) {
             return "ERR:" + t.getMessage();
         }

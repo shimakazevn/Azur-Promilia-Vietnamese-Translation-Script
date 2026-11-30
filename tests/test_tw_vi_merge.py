@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""TW 3273850 VI payload integrity, font coverage, and TW VI + TW Deblur coexistence tests."""
+"""TW 3293973 VI payload integrity, font coverage, and TW VI + TW Deblur coexistence tests."""
 import hashlib
 import io
 import json
@@ -32,7 +32,7 @@ class TestTWViAndDeblurMerge(unittest.TestCase):
         tw_vi_plan = json.loads((ROOT / 'tools' / 'tw-deployment-vi.json').read_text('utf-8-sig'))
         tw_deb_plan = json.loads((ROOT / 'tools' / 'tw-deblur-deployment.json').read_text('utf-8-sig'))
         self.assertEqual(tw_vi_plan['status'], 'ready')
-        self.assertEqual(tw_vi_plan['resource_version'], '3273850')
+        self.assertEqual(tw_vi_plan['resource_version'], '3293973')
         self.assertEqual(len(tw_vi_plan['files']), 14)
 
         pay_tw = ROOT / 'payload-vi' / 'tw_game'
@@ -47,15 +47,15 @@ class TestTWViAndDeblurMerge(unittest.TestCase):
 
         # Check YooAsset manifests against raw pool, raw table, and rebuilt AST pack
         pairs = [
-            ('.res/raw_base_package/ManifestFiles/0release_raw_base_package_3273850.bytes',
-             '.res/raw_base_package/ManifestFiles/0release_raw_base_package_3273850.hash',
-             '.res/raw_base_package/BundleFiles/qxji39oee8v48b12k5mvq.r'),
-            ('.res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3273850.bytes',
-             '.res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3273850.hash',
-             '.res/raw_streaming_package/BundleFiles/obqnmiunqeaffzbzlaj6a.r'),
-            ('.res/default_package/ManifestFiles/0release_default_package_3273850.bytes',
-             '.res/default_package/ManifestFiles/0release_default_package_3273850.hash',
-             '.res/default_package/BundleFiles/4tdqxokz3ihxlqznkg92q.r'),
+            ('.res/raw_base_package/ManifestFiles/0release_raw_base_package_3293973.bytes',
+             '.res/raw_base_package/ManifestFiles/0release_raw_base_package_3293973.hash',
+             '.res/raw_base_package/BundleFiles/g0emhr4hsvqlpqiifbejg.r'),
+            ('.res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3293973.bytes',
+             '.res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3293973.hash',
+             '.res/raw_streaming_package/BundleFiles/zadse9onbm9pakgzu5syja.r'),
+            ('.res/default_package/ManifestFiles/0release_default_package_3293973.bytes',
+             '.res/default_package/ManifestFiles/0release_default_package_3293973.hash',
+             '.res/default_package/BundleFiles/oqmfvdyga3ianixqb2gbdg.r'),
         ]
         for mf_rel, hash_rel, pack_rel in pairs:
             mf_bytes = (pay_tw / mf_rel).read_bytes()

@@ -7,7 +7,7 @@
   ],
   "default": "vi",
   "notes": {
-    "vi": "Tiếng Việt — Đã phát hành cho JP PC (3299062) + Launcher (1.8.1), TW PC (3273850), Android Shizuku/ADB (3283938), kèm Bỏ làm mờ JP (5 file) & TW (7 file).",
+    "vi": "Tiếng Việt — Đã phát hành cho JP PC (3299062) + Launcher (1.8.1), TW PC (3273850), Android Shizuku/ADB (3299060), kèm Bỏ làm mờ JP (5 file) & TW (7 file).",
     "en": "English — payload not built yet, scaffolding only. Apply refuses until payload-en is built.",
     "zhcn": "简体中文 — bản gốc, hỗ trợ TW/JP + Deblur."
   }

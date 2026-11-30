@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import urllib.request
@@ -30,6 +31,8 @@ DEFAULT_PC_GAME = Path(r"E:\YostarGames\AZUPRO_JP")
 ANDROID_PKG = "com.Yostar.AzurpromiliaJP"
 DEBLUR_KEY_HEX = b"z4l23bh5#35h&321".hex()
 CDN_BASE = "https://pjs-static.azurpromilia.jp/project-3/jp"
+# TW CDN trả file flat (không có thư mục con theo platform) và KHÔNG cần JIMI launcher API.
+TW_CDN_BASE = "https://l1-prod-patch-all-p3-cht.jimi-global.com/project-3/cht/windows"
 
 sys.path.insert(0, str(ROOT / "CRC工具" / "crc"))
 sys.path.insert(0, str(ROOT / "CRC工具" / "jp_crc"))
@@ -38,6 +41,7 @@ sys.path.insert(0, str(ROOT / "CRC工具" / "resource_decode"))
 import crcchain as C  # noqa: E402
 import nofog  # noqa: E402
 import vi_codec as V  # noqa: E402
+from build_vi_raw import read_table_index, sanitize_translations  # noqa: E402
 
 
 class PendingTranslationError(RuntimeError):
@@ -56,18 +60,34 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def download_cdn_file(platform: str, filename: str, dest: Path) -> Path:
-    """Download a genuine original manifest or .r pack from Yostar CDN."""
+def download_cdn_file(platform: str, filename: str, dest: Path, base: str | None = None, timeout: int = 60) -> Path:
+    """Download a genuine original manifest or .r pack from Yostar/TW CDN.
+
+    JP keeps the legacy ``CDN_BASE/<platform>/<filename>`` layout. TW passes
+    ``base=TW_CDN_BASE`` because that CDN serves flat filenames.
+    """
     dest.parent.mkdir(parents=True, exist_ok=True)
-    url = f"{CDN_BASE}/{platform}/{filename}"
+    url_base = base if base is not None else f"{CDN_BASE}/{platform}"
+    url = f"{url_base}/{filename}"
     req = urllib.request.Request(url, headers={"User-Agent": "UnityPlayer/2022.3.62f3"})
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         data = r.read()
     # CDN serves some manifests gzip-encoded; crcchain.parse() needs raw YooAsset bytes.
     if data[:2] == b"\x1f\x8b":
         data = gzip.decompress(data)
     dest.write_bytes(data)
     return dest
+
+
+def verify_manifest_hash(manifest_bytes: bytes, hash_bytes: bytes, label: str) -> None:
+    """Verify CDN .hash is md5(manifest bytes after gunzip), lowercase ASCII."""
+    expected = hashlib.md5(manifest_bytes).hexdigest().encode("ascii")
+    actual = hash_bytes.strip().lower()
+    if actual != expected:
+        raise RuntimeError(
+            f"Manifest .hash mismatch for {label}: expected {expected.decode('ascii')}, "
+            f"got {actual.decode('ascii', 'replace')}"
+        )
 
 
 def run_cmd(cmd: list[str], cwd: Path = ROOT, check: bool = True) -> subprocess.CompletedProcess:
@@ -91,6 +111,455 @@ def detect_latest_manifest_ver(manifest_dir: Path, pkg: str) -> str | None:
                 best_ver = int(m.group(1))
                 best_str = m.group(1)
     return best_str
+
+
+def tw_manifest_pack_names(plan: dict) -> list[str]:
+    """Derive TW manifest pack names from the current deployment plan, not hardcoded."""
+    old_ver = str(plan.get("resource_version", ""))
+    pat = re.compile(r"0release_(.+)_(\d+)\.bytes$")
+    packs: list[str] = []
+    for entry in plan.get("files", []):
+        rel = str(entry.get("relative_path", ""))
+        m = pat.search(rel)
+        if not m or m.group(2) != old_ver:
+            continue
+        if m.group(1) not in packs:
+            packs.append(m.group(1))
+    if not packs:
+        raise RuntimeError(f"No TW manifest entries found for resource_version={old_ver!r} in tw-deployment-vi.json")
+    return packs
+
+
+def fetch_tw_manifests(tw_ver: str) -> dict:
+    """Fetch TW CDN manifests for tw_ver exactly; verify gunzip + .hash MD5."""
+    if not re.fullmatch(r"\d+", tw_ver):
+        raise ValueError(f"--tw-ver must be digits only, got {tw_ver!r}")
+
+    plan_path = TOOLS / "tw-deployment-vi.json"
+    plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
+    old_ver = str(plan["resource_version"])
+    packs = tw_manifest_pack_names(plan)
+    cache = tw_manifest_dir(tw_ver)
+    cache.mkdir(parents=True, exist_ok=True)
+
+    fetched: list[str] = []
+    for pkg in packs:
+        name = f"0release_{pkg}_{tw_ver}"
+        mf_path = cache / f"{name}.bytes"
+        hash_path = cache / f"{name}.hash"
+        if not mf_path.is_file():
+            download_cdn_file("tw", mf_path.name, mf_path, base=TW_CDN_BASE, timeout=180)
+            fetched.append(mf_path.name)
+        if not hash_path.is_file():
+            download_cdn_file("tw", hash_path.name, hash_path, base=TW_CDN_BASE, timeout=180)
+            fetched.append(hash_path.name)
+        verify_manifest_hash(mf_path.read_bytes(), hash_path.read_bytes(), mf_path.name)
+
+    return {
+        "old_ver": old_ver,
+        "new_ver": tw_ver,
+        "packs": packs,
+        "cache": str(cache),
+        "fetched_now": fetched,
+        "hash_verified": len(packs),
+    }
+
+
+TW_CJK_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff\uf900-\ufaff]")
+TW_STORY_TABLES = {"story", "story_convenient", "story_text"}
+
+
+def tw_manifest_dir(ver: str) -> Path:
+    return SCRATCH / "cdn" / "tw" / ver / "manifests"
+
+
+def tw_pack_dir(ver: str) -> Path:
+    return SCRATCH / "cdn" / "tw" / ver / "packs"
+
+
+def tw_bundle_key(m: dict, bundle_index: int) -> tuple[int, int]:
+    return tuple(m["hashes"][m["bundles"][bundle_index]["nameIndex"]])
+
+
+def tw_old_pack_for_new(old_m: dict, new_m: dict, new_pack_index: int) -> int:
+    """Locate the old pack corresponding to a new pack by content, then bundle hash."""
+    npk = new_m["packs"][new_pack_index]
+    direct = [i for i, p in enumerate(old_m["packs"]) if (p["size"], p["crc"]) == (npk["size"], npk["crc"])]
+    votes: dict[int, int] = {}
+    for bi, b in enumerate(new_m["bundles"]):
+        if b["packId"] != new_pack_index:
+            continue
+        key = tw_bundle_key(new_m, bi)
+        for obi, ob in enumerate(old_m["bundles"]):
+            if tw_bundle_key(old_m, obi) == key:
+                votes[ob["packId"]] = votes.get(ob["packId"], 0) + 1
+    if direct:
+        return max(direct, key=lambda i: votes.get(i, 0))
+    if votes:
+        return max(sorted(votes), key=lambda i: votes[i])
+    raise PendingTranslationError(
+        f"TW pack {C.name_of(npk)} has no counterpart in the old manifest (size={npk['size']}, crc={npk['crc']})."
+    )
+
+
+def tw_manifest_for_rel(manifests: dict[str, dict], rel: str) -> dict:
+    for pkg, m in manifests.items():
+        if rel.startswith(f".res/{pkg}/") or rel.startswith(f"StreamingAssets/.res/{pkg}/"):
+            return m
+    fallback = "default_package" if "default_package" in manifests else next(iter(manifests))
+    return manifests[fallback]
+
+
+def tw_fetch_pack(ver: str, pack_name: str, manifest: dict) -> Path:
+    """Download a flat TW .r pack and verify exact size/CRC32 against its manifest."""
+    stem = pack_name[:-2] if pack_name.endswith(".r") else pack_name
+    filename = f"{stem}.r"
+    dest = tw_pack_dir(ver) / filename
+    if not dest.is_file():
+        download_cdn_file("tw", filename, dest, base=TW_CDN_BASE, timeout=180)
+    pi, pk = C.find_pack(manifest, filename)
+    data = dest.read_bytes()
+    actual_crc = zlib.crc32(data) & 0xFFFFFFFF
+    if len(data) != pk["size"] or actual_crc != pk["crc"]:
+        raise PendingTranslationError(
+            f"TW pack {pack_name} ({ver}) size/crc mismatch vs manifest: "
+            f"got {len(data)}/{actual_crc}, expected {pk['size']}/{pk['crc']}"
+        )
+    return dest
+
+
+def tw_pool_offsets(pool_plain: bytes) -> list[int]:
+    ht = struct.unpack_from("<I", pool_plain, 0)[0]
+    st_total, st_base, st_offs, st_start, st_cnt = struct.unpack_from("<5I", pool_plain, ht)
+    if ht + st_total != len(pool_plain):
+        raise PendingTranslationError(f"TW VStringPool layout unexpected (ht={ht}, total={st_total}, len={len(pool_plain)})")
+    return list(struct.unpack_from(f"<{st_cnt}I", pool_plain, st_offs - 4120))
+
+
+def tw_source_at(pool_plain: bytes, offs: list[int], kid: int) -> str:
+    if kid < 0 or kid >= len(offs):
+        return ""
+    o = offs[kid] - 4120
+    if o < 0 or o + 4 > len(pool_plain):
+        return ""
+    n = struct.unpack_from("<i", pool_plain, o)[0]
+    if not 0 < n < 100000:
+        return ""
+    return pool_plain[o + 4 : o + 4 + n].decode("utf-8", "replace")
+
+
+def tw_table_rows(table_plain: bytes, lang: str = "cht"):
+    si = read_table_index(table_plain)
+    if lang not in si[1]:
+        raise PendingTranslationError(f"Table has no '{lang}' language (found {sorted(si[1])})")
+    for tn, toff in si[1][lang].items():
+        p = toff - 4120
+        n = struct.unpack_from("<I", table_plain, p)[0]
+        ts = p + 4
+        _, _, *lens = struct.unpack_from(">6I", table_plain, ts + 8)
+        s = ts + 36 + sum(lens)
+        _, isz = struct.unpack_from("<II", table_plain, s)
+        for pos in range(s + 8 + isz, ts + n, 12):
+            rid, kid = struct.unpack_from("<qi", table_plain, pos)
+            yield tn, rid, kid
+
+
+def tw_cht_sources(pool_path: Path, table_path: Path) -> dict[tuple[str, int], str]:
+    pool_plain = V.decode_mmap(pool_path.read_bytes())
+    table_plain = V.decode_mmap(table_path.read_bytes())
+    offs = tw_pool_offsets(pool_plain)
+    out: dict[tuple[str, int], str] = {}
+    for tn, rid, kid in tw_table_rows(table_plain, "cht"):
+        key = (tn, rid)
+        if key in out:
+            continue
+        src = tw_source_at(pool_plain, offs, kid)
+        if src:
+            out[key] = src
+    return out
+
+
+def tw_jp_vi_by_key() -> dict[tuple[str, int], str]:
+    """Read the shipped JP VI pool/table and index translations by (table, row)."""
+    plan = json.loads((TOOLS / "jp-deployment-vi.json").read_text(encoding="utf-8-sig"))
+    pool_rel = next(
+        f["relative_path"] for f in plan["files"]
+        if f["relative_path"].startswith(".res/raw_base_package/BundleFiles/")
+    )
+    table_rel = next(
+        f["relative_path"] for f in plan["files"]
+        if f["relative_path"].startswith(".res/raw_streaming_package/BundleFiles/")
+    )
+    pool_plain = V.decode_mmap((PAYLOAD_VI / "jp_game" / pool_rel).read_bytes())
+    table_plain = V.decode_mmap((PAYLOAD_VI / "jp_game" / table_rel).read_bytes())
+    offs = tw_pool_offsets(pool_plain)
+    out: dict[tuple[str, int], str] = {}
+    for tn, rid, kid in tw_table_rows(table_plain, "jp"):
+        v = tw_source_at(pool_plain, offs, kid)
+        if v and (tn, rid) not in out:
+            out[(tn, rid)] = v
+    return out
+
+
+def tw_build_translation_map(pool_path: Path, table_path: Path, extra_path: Path) -> tuple[dict, dict, list]:
+    """Resolve TW cht rows to existing VI text only; never generate translations."""
+    if not extra_path.is_file():
+        raise FileNotFoundError(f"TW VI extra dictionary not found: {extra_path}")
+    jp_by_key = tw_jp_vi_by_key()
+    extra = json.loads(extra_path.read_text(encoding="utf-8"))
+    san = sanitize_translations()
+
+    pool_plain = V.decode_mmap(pool_path.read_bytes())
+    table_plain = V.decode_mmap(table_path.read_bytes())
+    offs = tw_pool_offsets(pool_plain)
+    row_vi: dict[tuple[str, int], str] = {}
+    unresolved: list[dict] = []
+    kinds = {"jp_key": 0, "tw_extra": 0, "jp_text": 0, "passthrough": 0}
+    for tn, rid, kid in tw_table_rows(table_plain, "cht"):
+        key = (tn, rid)
+        if key in row_vi:
+            continue
+        src = tw_source_at(pool_plain, offs, kid)
+        if not src:
+            continue
+        check_src = src[:-2] if tn == "library_readings" and rid == 86011015070976 and src.endswith('"},') else src
+        v = jp_by_key.get(key)
+        kind = "jp_key"
+        if not (v and not TW_CJK_RE.search(v)):
+            if check_src in extra:
+                v, kind = extra[check_src], "tw_extra"
+            elif src in san:
+                v, kind = san[src], "jp_text"
+            elif not TW_CJK_RE.search(src):
+                v, kind = src, "passthrough"
+            else:
+                unresolved.append({"table": tn, "row_id": rid, "source": src})
+                continue
+        if src.count("|") == 1 and v.count("|") == 0 and tn in TW_STORY_TABLES:
+            v = v + "|" + v
+        kinds[kind] += 1
+        row_vi[key] = v
+
+    coverage = {
+        "jp_keys": len(jp_by_key),
+        "tw_extra": len(extra),
+        "jp_text": len(san),
+        "rows": len(row_vi),
+        "unique_vi": len(set(row_vi.values())),
+        "kinds": kinds,
+        "unresolved": len(unresolved),
+        "extra_path": str(extra_path),
+    }
+    return row_vi, coverage, unresolved
+
+
+def analyze_tw_update(
+    tw_ver: str,
+    dry_run: bool,
+    new_report: dict | None = None,
+    include_translation_map: bool = False,
+    tw_extra_path: Path | None = None,
+) -> dict:
+    """Analyze TW CDN manifests against tw-deployment-vi.json without raising the final guard.
+
+    The returned dict keeps private ``_`` keys for the later auto-rebuild steps.
+    Use ``guard_tw_update()`` for the legacy fetch+diff+guard behavior.
+    """
+    plan_path = TOOLS / "tw-deployment-vi.json"
+    plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
+    old_ver = str(plan["resource_version"])
+    new_report = new_report or fetch_tw_manifests(tw_ver)
+    packs = list(new_report["packs"])
+    old_report = fetch_tw_manifests(old_ver)
+    if old_report["packs"] != packs:
+        raise PendingTranslationError(
+            f"TW manifest pack set changed: old={old_report['packs']}, new={packs}. Manual rebuild required."
+        )
+
+    def load(pkg: str, ver: str) -> dict:
+        return C.parse((tw_manifest_dir(ver) / f"0release_{pkg}_{ver}.bytes").read_bytes())
+
+    old_m = {pkg: load(pkg, old_ver) for pkg in packs}
+    new_m = {pkg: load(pkg, tw_ver) for pkg in packs}
+    default_pkg = "default_package" if "default_package" in packs else packs[-1]
+    old_names = {C.name_of(p): p for m in old_m.values() for p in m["packs"]}
+    new_names = {C.name_of(p): p for m in new_m.values() for p in m["packs"]}
+    packs_added = sorted(set(new_names) - set(old_names))
+    packs_removed = sorted(set(old_names) - set(new_names))
+
+    file_status: list[dict] = []
+    raw_pack_pairs: list[tuple[str, str, str, str]] = []  # (pkg, old_name, new_name, rel)
+    for entry in plan["files"]:
+        rel = entry["relative_path"]
+        if "ManifestFiles" in rel:
+            file_status.append({"relative_path": rel, "status": "MANIFEST"})
+            continue
+        om = tw_manifest_for_rel(old_m, rel)
+        nm = tw_manifest_for_rel(new_m, rel)
+        base = Path(rel).name
+        new_pack_indices = [i for i, p in enumerate(nm["packs"]) if C.name_of(p) == base]
+        if new_pack_indices:
+            new_pi = new_pack_indices[0]
+            old_pi = tw_old_pack_for_new(om, nm, new_pi)
+            op, np = om["packs"][old_pi], nm["packs"][new_pi]
+            status = "UNCHANGED" if (op["size"], op["crc"]) == (np["size"], np["crc"]) else "CHANGED"
+            file_status.append({
+                "relative_path": rel,
+                "status": status,
+                "old_name": C.name_of(op),
+                "new_name": C.name_of(np),
+            })
+            if rel.startswith((".res/raw_base_package/", ".res/raw_streaming_package/")):
+                pkg = "raw_base_package" if "raw_base_package" in rel else "raw_streaming_package"
+                raw_pack_pairs.append((pkg, C.name_of(op), C.name_of(np), rel))
+            continue
+
+        size, crc = int(entry["size"]), int(entry["crc32"])
+        old_bis = [i for i, b in enumerate(om["bundles"]) if b["size"] == size and b["crc"] == crc]
+        if not old_bis:
+            # Built-in/static files are not tracked by the TW CDN manifest. Verify
+            # the shipped VI payload itself instead of treating them as changed.
+            local = PAYLOAD_VI / "tw_game" / rel
+            if not local.is_file():
+                raise PendingTranslationError(f"TW built-in payload file missing: {local}")
+            data = local.read_bytes()
+            if (len(data) != size or zlib.crc32(data) & 0xFFFFFFFF != crc
+                    or sha256_bytes(data) != str(entry.get("target_sha256", ""))):
+                raise PendingTranslationError(f"TW built-in payload file changed vs deployment plan: {rel}")
+            file_status.append({"relative_path": rel, "status": "BUILTIN_OK"})
+            continue
+        key = tw_bundle_key(om, old_bis[0])
+        new_bis = [i for i, b in enumerate(nm["bundles"]) if tw_bundle_key(nm, i) == key]
+        if not new_bis:
+            file_status.append({"relative_path": rel, "status": "REMOVED"})
+            continue
+        nb = nm["bundles"][new_bis[0]]
+        status = "UNCHANGED" if nb["size"] == size and nb["crc"] == crc else "CHANGED"
+        file_status.append({
+            "relative_path": rel,
+            "status": status,
+            "old_bundle": old_bis[0],
+            "new_bundle": new_bis[0],
+        })
+
+    pool_old = pool_new = table_old = table_new = None
+    for pkg, old_name, new_name, rel in raw_pack_pairs:
+        old_path = tw_fetch_pack(old_ver, old_name, old_m[pkg])
+        new_path = tw_fetch_pack(tw_ver, new_name, new_m[pkg])
+        try:
+            si = read_table_index(V.decode_mmap(new_path.read_bytes()))
+            has_cht = "cht" in si[1]
+        except Exception:
+            has_cht = False
+        if has_cht:
+            table_old, table_new = old_path, new_path
+        else:
+            pool_old, pool_new = old_path, new_path
+    if not (pool_old and pool_new and table_old and table_new):
+        raise PendingTranslationError(
+            "Could not locate TW pool/table packs from manifest content; refusing to guess pack names."
+        )
+
+    old_rows = tw_cht_sources(pool_old, table_old)
+    new_rows = tw_cht_sources(pool_new, table_new)
+    new_keys = sorted(set(new_rows) - set(old_rows))
+    changed_keys = sorted(k for k in set(new_rows) & set(old_rows) if old_rows[k] != new_rows[k])
+    pending = [
+        {
+            "table": k[0],
+            "row_id": k[1],
+            "old_source": old_rows.get(k, ""),
+            "new_source": new_rows[k],
+        }
+        for k in new_keys + changed_keys
+        if TW_CJK_RE.search(new_rows[k])
+    ]
+
+    translation_map: dict[tuple[str, int], str] = {}
+    translation_report: dict = {"skipped": True}
+    if include_translation_map:
+        extra_path = tw_extra_path or TOOLS / "tw_extra_vi.json"
+        translation_map, translation_report, unresolved = tw_build_translation_map(pool_new, table_new, extra_path)
+        seen_pending = {(p["table"], p["row_id"], p["new_source"]) for p in pending}
+        for item in unresolved:
+            key = (item["table"], item["row_id"])
+            sig = (item["table"], item["row_id"], item["source"])
+            if sig in seen_pending:
+                continue
+            seen_pending.add(sig)
+            pending.append({
+                "table": item["table"],
+                "row_id": item["row_id"],
+                "old_source": old_rows.get(key, ""),
+                "new_source": item["source"],
+            })
+
+    structural = [
+        f for f in file_status
+        if f["status"] not in ("UNCHANGED", "MANIFEST", "BUILTIN_OK")
+    ]
+    report = {
+        "old_ver": old_ver,
+        "new_ver": tw_ver,
+        "packs_added": packs_added,
+        "packs_removed": packs_removed,
+        "file_status": file_status,
+        "cht_rows_old": len(old_rows),
+        "cht_rows_new": len(new_rows),
+        "pending_strings": len(pending),
+        "translation": translation_report,
+        "dry_run": dry_run,
+        "pending": pending,
+        "structural_changes": structural,
+        "_row_vi": translation_map,
+        "_packs": packs,
+        "_old_manifests": old_m,
+        "_new_manifests": new_m,
+        "_pool_old": str(pool_old) if pool_old else None,
+        "_pool_new": str(pool_new) if pool_new else None,
+        "_table_old": str(table_old) if table_old else None,
+        "_table_new": str(table_new) if table_new else None,
+        "_raw_pack_pairs": raw_pack_pairs,
+    }
+    return report
+
+
+def tw_public_report(report: dict) -> dict:
+    """Strip private analysis keys before putting a report into CLI summary."""
+    return {
+        k: v for k, v in report.items()
+        if not k.startswith("_") and k not in ("pending", "structural_changes")
+    }
+
+
+def guard_tw_update(report: dict) -> dict:
+    """Legacy behavior: stop on untranslated strings or any structural change."""
+    pending = report.get("pending", [])
+    if pending:
+        tw_ver = str(report["new_ver"])
+        export = tw_pack_dir(tw_ver) / f"pending_translation_{tw_ver}.json"
+        export.parent.mkdir(parents=True, exist_ok=True)
+        export.write_text(json.dumps(pending, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+        raise PendingTranslationError(
+            f"Found {len(pending)} new/changed untranslated TW strings in {tw_ver}; exported to {export}. "
+            "No auto-translation performed."
+        )
+
+    structural = report.get("structural_changes", [])
+    packs_added = report.get("packs_added", [])
+    packs_removed = report.get("packs_removed", [])
+    if structural or packs_added or packs_removed or report.get("old_ver") != report.get("new_ver"):
+        raise PendingTranslationError(
+            f"TW {report.get('old_ver')} -> {report.get('new_ver')} changes {len(structural)} payload file(s), "
+            f"{len(packs_added)} added pack(s), {len(packs_removed)} removed pack(s). "
+            "Manual rebuild required (auto-rebuild is a separate task)."
+        )
+    return tw_public_report(report)
+
+
+def diff_tw_manifests(tw_ver: str, dry_run: bool, new_report: dict | None = None) -> dict:
+    """Backward-compatible fetch+diff+guard entry point."""
+    return guard_tw_update(analyze_tw_update(tw_ver, dry_run, new_report))
 
 
 def load_pc_manifests(pc_data: Path, ver: str) -> dict[str, dict]:
@@ -567,7 +1036,9 @@ def main() -> None:
     ap.add_argument("--pc-game", type=Path, default=DEFAULT_PC_GAME, help="Path to AZUPRO_JP folder")
     ap.add_argument("--pc-ver", default=None, help="Explicit PC JP resource_version (used with --fetch-cdn)")
     ap.add_argument("--android-ver", default=None, help="Explicit Android JP resource_version (used with --fetch-cdn)")
-    ap.add_argument("--fetch-cdn", action="store_true", help="Fetch clean original manifests/packs from Yostar CDN")
+    ap.add_argument("--tw-ver", default=None, help="Explicit TW resource_version (requires --fetch-cdn; no auto-detect, no JIMI API)")
+    ap.add_argument("--tw-rebuild", action="store_true", help="Opt in to TW auto-rebuild (requires --fetch-cdn --tw-ver; analysis only for now)")
+    ap.add_argument("--fetch-cdn", action="store_true", help="Fetch clean original manifests/packs from Yostar/TW CDN")
     ap.add_argument("--android-serial", default=None, help="ADB device serial (optional)")
     ap.add_argument("--skip-pc", action="store_true")
     ap.add_argument("--skip-android", action="store_true")
@@ -578,10 +1049,49 @@ def main() -> None:
     ap.add_argument("--publish", action="store_true", help="Commit, push, and create GitHub Release")
     args = ap.parse_args()
 
+    if args.tw_rebuild:
+        if not args.fetch_cdn or args.tw_ver is None:
+            raise ValueError("--tw-rebuild requires --fetch-cdn --tw-ver")
+        if args.publish:
+            raise ValueError("--tw-rebuild cannot be combined with --publish until auto-rebuild is implemented")
+
+    tw_report: dict = {"skipped": True}
+    tw_analysis: dict | None = None
+    if args.tw_ver is not None:
+        if not args.fetch_cdn:
+            raise ValueError("--tw-ver requires --fetch-cdn (TW has no local game folder to detect from)")
+        if not re.fullmatch(r"\d+", args.tw_ver):
+            raise ValueError(f"--tw-ver must be digits only, got {args.tw_ver!r}")
+        fetched = fetch_tw_manifests(args.tw_ver)
+        if args.tw_rebuild:
+            # Step 1 is analysis-only: never let an unfinished rebuild flow reach
+            # repo writes, setup/build or publish.
+            tw_analysis = analyze_tw_update(args.tw_ver, True, fetched)
+            tw_report = tw_public_report(tw_analysis)
+            tw_report.update({
+                "rebuild_requested": True,
+                "rebuild_status": "analysis_only_not_implemented",
+            })
+        else:
+            tw_report.update(diff_tw_manifests(args.tw_ver, args.dry_run, fetched))
+
     latest_path = ROOT / "latest-vi.json"
     cur_latest = json.loads(latest_path.read_text(encoding="utf-8-sig")) if latest_path.is_file() else {}
     cur_rel_ver = cur_latest.get("version", "v1.0.16")
     rel_ver = bump_version(cur_rel_ver) if args.version == "auto" else args.version
+
+    if tw_analysis is not None:
+        summary = {
+            "target_release": rel_ver,
+            "pc": {"skipped": True},
+            "android": {"skipped": True},
+            "tw": tw_report,
+            "dry_run": True,
+            "forced_dry_run": True,
+            "blocked": "TW auto-rebuild not implemented yet; step 1 analysis only.",
+        }
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return
 
     pc_report = {"skipped": True}
     if not args.skip_pc:
@@ -617,7 +1127,7 @@ def main() -> None:
         serial = None
         an_ver = json.loads((TOOLS / "android-deployment-vi.json").read_text(encoding="utf-8-sig"))["resource_version"]
 
-    summary = {"target_release": rel_ver, "pc": pc_report, "android": an_report, "dry_run": args.dry_run}
+    summary = {"target_release": rel_ver, "pc": pc_report, "android": an_report, "tw": tw_report, "dry_run": args.dry_run}
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     if args.dry_run:
         return

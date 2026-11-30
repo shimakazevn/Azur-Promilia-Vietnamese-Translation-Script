@@ -22,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.CRC32;
 
 import moe.shizuku.server.IRemoteProcess;
 import moe.shizuku.server.IShizukuService;
@@ -103,6 +104,107 @@ final class ShizukuShellBackend {
         }
     }
 
+    /** So sánh resource version dạng số (ví dụ 3299060 với 3283938). */
+    private static int compareResourceVersion(String a, String b) {
+        if (a == null) a = "";
+        if (b == null) b = "";
+        try {
+            long la = Long.parseLong(a.trim());
+            long lb = Long.parseLong(b.trim());
+            return Long.compare(la, lb);
+        } catch (NumberFormatException ignored) {
+            return a.trim().compareTo(b.trim());
+        }
+    }
+
+    private static long crc32File(File f) throws Exception {
+        CRC32 crc = new CRC32();
+        byte[] buf = new byte[65536];
+        try (FileInputStream in = new FileInputStream(f)) {
+            int n;
+            while ((n = in.read(buf)) > 0) crc.update(buf, 0, n);
+        }
+        return crc.getValue() & 0xFFFFFFFFL;
+    }
+
+    /**
+     * Đọc trạng thái version trực tiếp từ ManifestFiles qua shell. Nhiều manifest,
+     * file tạm, hoặc .hash sai đều bị chặn — không tin một manifest đơn lẻ.
+     */
+    static JSONObject probeVersionState(String gameFilesDir, String supportedVersion) {
+        JSONObject out = new JSONObject();
+        String det = "";
+        int manifestCount = 0;
+        boolean hashOk = true;
+        int tempCount = 0;
+        try {
+            String script = "gf=\"$1\"\n"
+                    + "d=\"$gf/.res/raw_base_package/ManifestFiles\"\n"
+                    + "det=\"\"; cnt=0; hash=1; tmp=0\n"
+                    + "for f in \"$d\"/0release_raw_base_package_*.bytes; do\n"
+                    + "  [ -f \"$f\" ] || continue\n"
+                    + "  cnt=$((cnt + 1))\n"
+                    + "  n=\"${f##*/}\"; n=\"${n#0release_raw_base_package_}\"; n=\"${n%.bytes}\"\n"
+                    + "  case \"$n\" in\n"
+                    + "    ''|*[!0-9]*) ;;\n"
+                    + "    *) if [ -z \"$det\" ] || [ \"$n\" -gt \"$det\" ]; then det=\"$n\"; fi ;;\n"
+                    + "  esac\n"
+                    + "  h=\"${f%.bytes}.hash\"\n"
+                    + "  if [ ! -f \"$h\" ]; then\n"
+                    + "    hash=0\n"
+                    + "  else\n"
+                    + "    want=$(cat \"$h\" | tr -d '[:space:]')\n"
+                    + "    got=$(md5sum \"$f\" | while read x _; do echo \"$x\"; break; done)\n"
+                    + "    [ \"$want\" = \"$got\" ] || hash=0\n"
+                    + "  fi\n"
+                    + "done\n"
+                    + "for d in \"$gf/.res/raw_base_package/ManifestFiles\" \"$gf/.res/raw_streaming_package/ManifestFiles\" \"$gf/.res/default_package/ManifestFiles\"; do\n"
+                    + "  for f in \"$d\"/*; do\n"
+                    + "    [ -f \"$f\" ] || continue\n"
+                    + "    case \"${f##*/}\" in\n"
+                    + "      *.vitmp|*.dl|*.tmp|*.partial|*.download) tmp=$((tmp + 1)) ;;\n"
+                    + "    esac\n"
+                    + "  done\n"
+                    + "done\n"
+                    + "printf 'DET=%s\\nMCNT=%s\\nHASH=%s\\nTMP=%s\\n' \"$det\" \"$cnt\" \"$hash\" \"$tmp\"\n";
+            ExecResult res = exec("sh", "-c", script, "sh", gameFilesDir);
+            if (res.exitCode != 0) {
+                hashOk = false;
+            } else {
+                for (String rawLine : res.stdout.split("\n")) {
+                    String line = rawLine.trim();
+                    if (line.startsWith("DET=")) det = line.substring(4).trim();
+                    else if (line.startsWith("MCNT=")) manifestCount = (int) Math.max(0, parseLongSafe(line.substring(5).trim(), 0));
+                    else if (line.startsWith("HASH=")) hashOk = "1".equals(line.substring(5).trim());
+                    else if (line.startsWith("TMP=")) tempCount = (int) Math.max(0, parseLongSafe(line.substring(4).trim(), 0));
+                }
+            }
+        } catch (Throwable t) {
+            hashOk = false;
+        }
+
+        String state;
+        if (manifestCount == 0 || det.isEmpty() || supportedVersion == null
+                || supportedVersion.trim().isEmpty() || !hashOk) {
+            state = "unreadable";
+        } else if (tempCount > 0 || manifestCount > 1) {
+            state = "updating";
+        } else {
+            int c = compareResourceVersion(det, supportedVersion);
+            state = c > 0 ? "newer" : (c < 0 ? "older" : "match");
+        }
+        try {
+            out.put("detected_version", det);
+            out.put("supported_version", supportedVersion == null ? "" : supportedVersion);
+            out.put("manifest_count", manifestCount);
+            out.put("manifest_hash_ok", hashOk);
+            out.put("temp_file_count", tempCount);
+            out.put("version_state", state);
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
     static String forceStopGame(String packageName) {
         try {
             ExecResult res = exec("am", "force-stop", packageName);
@@ -117,6 +219,8 @@ final class ShizukuShellBackend {
             boolean hasManifest = manifestJson != null && !manifestJson.trim().isEmpty();
             JSONObject plan = hasManifest ? new JSONObject(manifestJson) : null;
             String targetVer = plan != null ? plan.optString("resource_version", "") : "";
+            String supportedVer = plan != null
+                    ? plan.optString("supported_resource_version", targetVer) : targetVer;
             JSONArray arr = plan != null ? plan.getJSONArray("files") : new JSONArray();
 
             List<String> argv = new ArrayList<>(4 + arr.length());
@@ -194,6 +298,12 @@ final class ShizukuShellBackend {
             out.put("files_dir_exists", dirExists);
             out.put("res_exists", resExists);
             out.put("detected_version", detVer);
+            JSONObject vs = probeVersionState(gameFilesDir, supportedVer);
+            out.put("supported_version", vs.optString("supported_version", ""));
+            out.put("version_state", vs.optString("version_state", "unreadable"));
+            out.put("manifest_count", vs.optInt("manifest_count", 0));
+            out.put("manifest_hash_ok", vs.optBoolean("manifest_hash_ok", false));
+            out.put("temp_file_count", vs.optInt("temp_file_count", 0));
             if (!hasManifest) {
                 return out.toString();
             }
@@ -269,43 +379,78 @@ final class ShizukuShellBackend {
             JSONObject plan = new JSONObject(manifestJson);
             String targetVer = plan.getString("resource_version");
             JSONArray arr = plan.getJSONArray("files");
+            boolean allowLegacy = plan.optBoolean("_allow_legacy", false);
+            String demoCrcSkipRel = plan.optString("_demo_crc_skip_rel", "").replace('\\', '/');
+            String supportedVer = plan.optString("supported_resource_version", targetVer);
 
-            // Check resource version manifest via shell
-            ExecResult mfChk = exec("sh", "-c",
-                    "[ -f \"$1/.res/raw_base_package/ManifestFiles/0release_raw_base_package_${2}.bytes\" ] && echo OK || echo MISS",
-                    "sh", gameFilesDir, targetVer);
-            if (mfChk.exitCode != 0 || !mfChk.stdout.trim().equals("OK")) {
-                String found = detectResVersion(gameFilesDir);
-                return "ERR:Phiên bản tài nguyên game không khớp (cần " + targetVer + ", trên máy là " + (found.isEmpty() ? "chưa tải" : found) + ")";
+            // Gate: đọc version từ ManifestFiles, so với version pack được hỗ trợ.
+            JSONObject vs = probeVersionState(gameFilesDir, supportedVer);
+            String state = vs.optString("version_state", "unreadable");
+            if ("older".equals(state)) {
+                return "ERR:VERSION_OLDER:Game đang cũ hơn gói dịch (máy " + vs.optString("detected_version")
+                        + ", gói hỗ trợ " + supportedVer + "). Hãy cập nhật game trước.";
+            }
+            if (!"match".equals(state) && !"newer".equals(state)) {
+                return "ERR:VERSION_UNSAFE:Không đọc được manifest hoặc game đang cập nhật dở ("
+                        + state + "). Hãy vào game tải xong dữ liệu rồi thử lại.";
+            }
+            if ("newer".equals(state) && !allowLegacy) {
+                return "ERR:VERSION_NEWER:Game mới hơn gói dịch (máy " + vs.optString("detected_version")
+                        + ", gói hỗ trợ " + supportedVer + "). Chưa cài để tránh lệch nội dung.";
+            }
+            boolean legacy = "newer".equals(state) && allowLegacy;
+
+            if (!legacy) {
+                ExecResult mfChk = exec("sh", "-c",
+                        "[ -f \"$1/.res/raw_base_package/ManifestFiles/0release_raw_base_package_${2}.bytes\" ] && echo OK || echo MISS",
+                        "sh", gameFilesDir, targetVer);
+                if (mfChk.exitCode != 0 || !mfChk.stdout.trim().equals("OK")) {
+                    String found = detectResVersion(gameFilesDir);
+                    return "ERR:Phiên bản tài nguyên game không khớp (cần " + targetVer
+                            + ", trên máy là " + (found.isEmpty() ? "chưa tải" : found) + ")";
+                }
             }
 
-            // Step 1: Verify every staged file in app storage before touching game files
+            // Step 1: Verify mọi file staged trước khi đụng vào dữ liệu game.
+            // CRC32 phải khớp field crc32 của manifest — tuyệt đối không ép cài bundle lệch CRC.
             File stDir = new File(stagingDir);
             List<File> stagedFiles = new ArrayList<>(arr.length());
+            List<Boolean> crcBadList = new ArrayList<>(arr.length());
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject item = arr.getJSONObject(i);
                 String rel = item.getString("relative_path").replace('\\', '/');
                 long size = item.getLong("size");
                 String tgtSha = item.getString("target_sha256").toLowerCase(Locale.ROOT);
                 File staged = new File(stDir, rel);
-                if (!staged.isFile()) {
-                    staged = new File(stDir, "android_game/" + rel);
-                }
-                if (!staged.isFile()) {
-                    staged = new File(stDir, "android_perf/" + rel);
-                }
+                if (!staged.isFile()) staged = new File(stDir, "android_game/" + rel);
+                if (!staged.isFile()) staged = new File(stDir, "android_perf/" + rel);
                 if (!staged.isFile() || staged.length() != size || !sha256File(staged).equals(tgtSha)) {
+                    if (legacy) {
+                        stagedFiles.add(null);
+                        crcBadList.add(Boolean.TRUE);
+                        continue;
+                    }
                     return "ERR:Gói tải về bị lỗi hoặc thiếu file: " + rel;
                 }
+                long wantCrc = item.optLong("crc32", -1L);
+                boolean crcBad = wantCrc >= 0 && crc32File(staged) != wantCrc;
+                if (!demoCrcSkipRel.isEmpty() && demoCrcSkipRel.equals(rel)) crcBad = true;
+                if (crcBad && !legacy) {
+                    return "ERR:CRC không khớp manifest, từ chối cài: " + rel;
+                }
                 stagedFiles.add(staged);
+                crcBadList.add(crcBad);
             }
 
             // Step 2: Backup originals and write patched files atomically as UID 2000
             String script = "set -e\n"
-                    + "gf=\"$1\"; ver=\"$2\"; rel=\"$3\"; stg=\"$4\"; src_sha=\"$5\"; tgt_sha=\"$6\"; exp_sz=\"$7\"; alt_sha=\"$8\"\n"
+                    + "gf=\"$1\"; ver=\"$2\"; rel=\"$3\"; stg=\"$4\"; src_sha=\"$5\"; tgt_sha=\"$6\"; exp_sz=\"$7\"; alt_sha=\"$8\"; skip_mode=\"$9\"\n"
                     + "dest=\"$gf/.res/$rel\"\n"
                     + "bak=\"$gf/.vi-android-backup-$ver/$rel\"\n"
-                    + "if [ ! -f \"$dest\" ]; then echo \"ERR:MISSING\"; exit 1; fi\n"
+                    + "if [ ! -f \"$dest\" ]; then\n"
+                    + "  [ \"$skip_mode\" = \"1\" ] && { echo \"SKIP:MISSING\"; exit 0; }\n"
+                    + "  echo \"ERR:MISSING\"; exit 1\n"
+                    + "fi\n"
                     + "cur=$(sha256sum \"$dest\" | while read h _; do echo \"$h\"; break; done)\n"
                     + "if [ \"$cur\" = \"$src_sha\" ]; then\n"
                     + "  need_bak=1\n"
@@ -315,14 +460,15 @@ final class ShizukuShellBackend {
                     + "  fi\n"
                     + "  if [ \"$need_bak\" -eq 1 ]; then\n"
                     + "    mkdir -p \"${bak%/*}\"\n"
-                    + "    cp -f \"$dest\" \"$bak\" || { echo \"ERR:BAKFAIL\"; exit 1; }\n"
+                    + "    cp -f \"$dest\" \"$bak\" || { [ \"$skip_mode\" = \"1\" ] && { echo \"SKIP:BAKFAIL\"; exit 0; }; echo \"ERR:BAKFAIL\"; exit 1; }\n"
                     + "    bh=$(sha256sum \"$bak\" | while read h _; do echo \"$h\"; break; done)\n"
-                    + "    [ \"$bh\" = \"$src_sha\" ] || { echo \"ERR:BAKSHA\"; exit 1; }\n"
+                    + "    [ \"$bh\" = \"$src_sha\" ] || { [ \"$skip_mode\" = \"1\" ] && { echo \"SKIP:BAKSHA\"; exit 0; }; echo \"ERR:BAKSHA\"; exit 1; }\n"
                     + "  fi\n"
                     + "elif [ \"$cur\" != \"$tgt_sha\" ] && { [ -z \"$alt_sha\" ] || [ \"$cur\" != \"$alt_sha\" ]; }; then\n"
+                    + "  [ \"$skip_mode\" = \"1\" ] && { echo \"SKIP:MISMATCH\"; exit 0; }\n"
                     + "  echo \"ERR:MISMATCH\"; exit 1\n"
                     + "fi\n"
-                    + "if [ \"$cur\" = \"$tgt_sha\" ]; then echo \"OK:SKIP\"; exit 0; fi\n"
+                    + "if [ \"$cur\" = \"$tgt_sha\" ] || { [ -n \"$alt_sha\" ] && [ \"$cur\" = \"$alt_sha\" ]; }; then echo \"OK:SKIP\"; exit 0; fi\n"
                     + "tmp=\"${dest}.vitmp\"\n"
                     + "cp -f \"$stg\" \"$tmp\" || { rm -f \"$tmp\"; echo \"ERR:CPTMP\"; exit 1; }\n"
                     + "ts=$(stat -c %s \"$tmp\" 2>/dev/null || wc -c < \"$tmp\")\n"
@@ -334,6 +480,8 @@ final class ShizukuShellBackend {
                     + "[ \"$fs\" = \"$exp_sz\" ] && [ \"$fh\" = \"$tgt_sha\" ] || { echo \"ERR:FINALSHA\"; exit 1; }\n"
                     + "echo \"OK:WRITTEN\"\n";
 
+            int written = 0;
+            int skipped = 0;
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject item = arr.getJSONObject(i);
                 String rel = item.getString("relative_path").replace('\\', '/');
@@ -342,11 +490,32 @@ final class ShizukuShellBackend {
                 String tgtSha = item.getString("target_sha256").toLowerCase(Locale.ROOT);
                 String altSha = item.optString("perf_target_sha256", "").toLowerCase(Locale.ROOT);
                 File staged = stagedFiles.get(i);
+                boolean crcBad = Boolean.TRUE.equals(crcBadList.get(i));
+
+                if (legacy) {
+                    String why = null;
+                    if (staged == null) why = "file trong gói bị lỗi/thiếu";
+                    else if (crcBad) why = "CRC không khớp manifest";
+                    if (why != null) {
+                        android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — " + why);
+                        skipped++;
+                        continue;
+                    }
+                }
 
                 ExecResult r = exec("sh", "-c", script, "sh",
                         gameFilesDir, targetVer, rel, staged.getAbsolutePath(),
-                        srcSha, tgtSha, Long.toString(size), altSha);
+                        srcSha, tgtSha, Long.toString(size), altSha, legacy ? "1" : "0");
                 String out = r.stdout.trim();
+                if (out.startsWith("SKIP:")) {
+                    android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — " + out.substring(5));
+                    skipped++;
+                    continue;
+                }
+                if (out.equals("OK:SKIP")) {
+                    skipped++;
+                    continue;
+                }
                 if (r.exitCode != 0 || !out.startsWith("OK:")) {
                     if (out.contains("ERR:MISSING")) {
                         return "ERR:Game chưa tải đủ file này (hãy vào game tải full data trước): " + rel;
@@ -366,8 +535,9 @@ final class ShizukuShellBackend {
                     String detail = !out.isEmpty() ? out : r.stderr.trim();
                     return "ERR:Lỗi chép file " + rel + (detail.isEmpty() ? "" : " (" + detail + ")");
                 }
+                written++;
             }
-            return "OK:" + arr.length();
+            return legacy ? ("OK:" + written + ":" + skipped) : ("OK:" + written);
         } catch (Throwable t) {
             return "ERR:" + t.getMessage();
         }
@@ -387,6 +557,8 @@ final class ShizukuShellBackend {
                     + "bh=$(sha256sum \"$bak\" | while read h _; do echo \"$h\"; break; done)\n"
                     + "[ \"$bs\" = \"$exp_sz\" ] && [ \"$bh\" = \"$src_sha\" ] && echo \"OK\" || echo \"BAD\"\n";
 
+            // Chỉ khôi phục file có backup hợp lệ. File bị skip ở legacy vốn đã là bản gốc.
+            List<Integer> restorable = new ArrayList<>();
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject item = arr.getJSONObject(i);
                 String rel = item.getString("relative_path").replace('\\', '/');
@@ -395,8 +567,13 @@ final class ShizukuShellBackend {
                 ExecResult r = exec("sh", "-c", verifyScript, "sh",
                         gameFilesDir, targetVer, rel, srcSha, Long.toString(size));
                 if (r.exitCode != 0 || !r.stdout.trim().equals("OK")) {
-                    return "ERR:Thiếu hoặc hỏng file backup: " + rel;
+                    android.util.Log.w("AzurVI", "RESTORE skip (không có backup hợp lệ): " + rel);
+                    continue;
                 }
+                restorable.add(i);
+            }
+            if (restorable.isEmpty()) {
+                return "ERR:Không có file backup hợp lệ để khôi phục.";
             }
 
             // Step 2: Restore atomically
@@ -411,7 +588,7 @@ final class ShizukuShellBackend {
                     + "fh=$(sha256sum \"$dest\" | while read h _; do echo \"$h\"; break; done)\n"
                     + "[ \"$fh\" = \"$src_sha\" ] && echo \"OK\" || { echo \"ERR:SHA\"; exit 1; }\n";
 
-            for (int i = 0; i < arr.length(); i++) {
+            for (int i : restorable) {
                 JSONObject item = arr.getJSONObject(i);
                 String rel = item.getString("relative_path").replace('\\', '/');
                 String srcSha = item.getString("source_sha256").toLowerCase(Locale.ROOT);
@@ -421,7 +598,7 @@ final class ShizukuShellBackend {
                     return "ERR:Khôi phục thất bại cho " + rel;
                 }
             }
-            return "OK:" + arr.length();
+            return "OK:" + restorable.size();
         } catch (Throwable t) {
             return "ERR:" + t.getMessage();
         }
