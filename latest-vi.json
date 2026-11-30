@@ -1,61 +1,61 @@
 {
   "schema_version": 1,
   "language": "vi",
-  "version": "v1.0.18",
-  "published_at": "2026-11-30T16:17:13Z",
+  "version": "v1.0.17",
+  "published_at": "2026-11-30T16:30:03Z",
   "repo": "shimakazevn/Azur-Promilia-Vietnamese-Translation-Script",
   "jp_resource_version": "3299062",
   "jp_builtin_version": "3075915",
   "jp_launcher_version": "1.8.1",
   "deblur_supported": false,
   "full_package": {
-    "filename": "AzurPromilia-Localization-Full-vi-v1.0.18.zip",
+    "filename": "AzurPromilia-Localization-Full-vi-v1.0.17.zip",
     "size": 274673751,
-    "sha256": "d9c3049e3f19bfd45eab84e28e5372d3a72aec7c0a25412de9f3a1aa5038979f",
-    "url": "https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/releases/download/v1.0.18/AzurPromilia-Localization-Full-vi-v1.0.18.zip"
+    "sha256": "839b463a86e09e7c1af7df1c0975107610b4d45a97e5f0877a3f1e2165918533",
+    "url": "https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/releases/download/v1.0.17/AzurPromilia-Localization-Full-vi-v1.0.17.zip"
   },
   "installer": {
     "filename": "AzurPromilia-VI-Setup.exe",
     "size": 5506048,
-    "sha256": "4e577ba686a79de43578d91df3fb6e2a742ac67764132cb948b39f572b899934",
-    "url": "https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/releases/download/v1.0.18/AzurPromilia-VI-Setup.exe"
+    "sha256": "22f5d1a7a1524bc6fa013f614ce98b7d85992178a65cfc1d834f99be0a0c7664",
+    "url": "https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/releases/download/v1.0.17/AzurPromilia-VI-Setup.exe"
   },
-  "notes": "v1.0.18: Cập nhật Việt hóa JP PC (3299062) + Bỏ làm mờ JP (3299062) & Android (3299060), giữ nguyên TW PC (3293973) + Mod Đồ Họa Mobile.",
+  "notes": "v1.0.17: Cập nhật Việt hóa JP PC (3299062) + Bỏ làm mờ JP (3299062) & Android (3299060), giữ nguyên TW PC (3293973) + Mod Đồ Họa Mobile.",
   "tw_package": {
     "region": "tw",
     "resource_version": "3293973",
     "deblur_supported": true,
-    "filename": "AzurPromilia-Localization-TW-vi-v1.0.18.zip",
+    "filename": "AzurPromilia-Localization-TW-vi-v1.0.17.zip",
     "size": 306444810,
-    "sha256": "c9937de009d6feea55daa04e535dcbc07ee30f6f1cc38e31e2635ee06ad04c33",
-    "url": "https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/releases/download/v1.0.18/AzurPromilia-Localization-TW-vi-v1.0.18.zip"
+    "sha256": "333fb60c276c189765a1f007e9204a15b7b4433a025beb8974b02f1a083faab5",
+    "url": "https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/releases/download/v1.0.17/AzurPromilia-Localization-TW-vi-v1.0.17.zip"
   },
   "android": {
     "package_name": "com.Yostar.AzurpromiliaJP",
     "resource_version": "3299060",
     "payload_hash": "ec30c36063f1b2197544c79b8b0f38bed7c5af3e7264feea6c761a0e8fd95495",
-    "filename": "AzurPromilia-Localization-Android-vi-v1.0.18.zip",
+    "filename": "AzurPromilia-Localization-Android-vi-v1.0.17.zip",
     "size": 163247976,
     "sha256": "e36d40df46339de5d194ebea0dd03c6a637de395ea84bcc44cc9cae6492a2b14",
-    "url": "https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/releases/download/v1.0.18/AzurPromilia-Localization-Android-vi-v1.0.18.zip",
+    "url": "https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/releases/download/v1.0.17/AzurPromilia-Localization-Android-vi-v1.0.17.zip",
     "perf": {
       "relative_path": "raw_streaming_package/BundleFiles/afkybojy1gfqw6568iqkq.r",
       "source_sha256": "610e4d368d111aa3e1b93aeb54c5960a55ebc783bcc8679946e4599cbe1d538c",
       "base_vi_sha256": "1d2ebd8fe8797ce401b749a13e8c6a2bc308ba2fd0165c442b67a14c4dc067c9",
       "perf_target_sha256": "4cc04d3cc33e89d2082fa843e1a25df8a81a1612f8dd200fdfbc2f37c2ba3464",
       "size": 28840170,
-      "filename": "AzurPromilia-Localization-Android-Perf-vi-v1.0.18.zip",
+      "filename": "AzurPromilia-Localization-Android-Perf-vi-v1.0.17.zip",
       "zip_size": 24367458,
       "sha256": "31dd668ab69f2671280213ad6423276578689b3bf66f1dfb195fd99acf9e45a4",
-      "url": "https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/releases/download/v1.0.18/AzurPromilia-Localization-Android-Perf-vi-v1.0.18.zip"
+      "url": "https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/releases/download/v1.0.17/AzurPromilia-Localization-Android-Perf-vi-v1.0.17.zip"
     },
     "apk": {
-      "version": "v1.0.17-demo",
+      "version": "v1.0.17",
       "version_code": 117,
       "filename": "AzurPromilia-VI-Mobile.apk",
-      "size": 1693164,
-      "sha256": "5ce7bc6e3fb078c2076e4191cabba634dffdc3d35ead0781d786d2bcc16a0107",
-      "url": "https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/releases/download/v1.0.18/AzurPromilia-VI-Mobile.apk"
+      "size": 1693152,
+      "sha256": "0b2a23465125436cb857d081f304697e7d0dc2c547eaa300aa9f91935d6449c2",
+      "url": "https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/releases/download/v1.0.17/AzurPromilia-VI-Mobile.apk"
     }
   }
 }
