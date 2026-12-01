@@ -127,8 +127,8 @@
     },
     {
       "path": "tools/Localization-Common.ps1",
-      "size": 89590,
-      "sha256": "47bcce778a94abeaba9acc7aa0bc77cebe97953fcddb9dda43f5b87becaa0fbb"
+      "size": 91357,
+      "sha256": "65c306d150f9b8fee0b81378823a38bde77020af4e3447ff4098878e8dfc407a"
     },
     {
       "path": "tools/Locate-Installations.ps1",
@@ -157,8 +157,8 @@
     },
     {
       "path": "tools/launcher-deployment-vi.json",
-      "size": 1545,
-      "sha256": "e686a262dc2e40d81020e55609081ee97b412540a4d26e6b31e6ec1774c2d72f"
+      "size": 1627,
+      "sha256": "805fefdf906eee8d97fb1b60ff345e504c66f9eae136d6a599a79abcfdc6409d"
     },
     {
       "path": "tools/tw-deblur-deployment.json",
