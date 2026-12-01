@@ -464,6 +464,7 @@ def main():
                     'region': 'tw',
                     'resource_version': tw_plan.get('resource_version', '3273850'),
                     'deblur_supported': tw_deblur_ok,
+                    'uncensored_supported': tw_deblur_ok,
                     'filename': tw_zip.name,
                     'size': tw_zip.stat().st_size,
                     'sha256': sha256(tw_zip),
@@ -552,6 +553,7 @@ def main():
             'jp_builtin_version': jp_bi_ver,
             'jp_launcher_version': '1.8.1',
             'deblur_supported': deblur_included,
+            'uncensored_supported': deblur_included,
             'full_package': {
                 'filename': full.name,
                 'size': full.stat().st_size,
