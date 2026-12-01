@@ -414,14 +414,26 @@ def main():
                         tw_entries[f'payload-vi/tw_deblur/{drel}'] = dsrc
                     tw_deblur_ok = True
 
+                lhr_plan_path = ROOT / 'tools' / 'launcher-deployment-vi.json'
+                tw_lhr_asar = tw_payload_dir.parent / 'tw_launcher' / 'resources' / 'app.asar'
+                if lhr_plan_path.is_file() and tw_lhr_asar.is_file():
+                    lhr_plan = json.loads(lhr_plan_path.read_text('utf-8-sig'))
+                    tw_lhr = next((x for x in lhr_plan.get('launchers', []) if x.get('id') == 'tw_launcher'), None)
+                    if tw_lhr and tw_lhr.get('status') == 'ready':
+                        if tw_lhr_asar.stat().st_size != tw_lhr['size'] or sha256(tw_lhr_asar) != tw_lhr['target_sha256']:
+                            raise ValueError('TW Launcher payload verify failed: resources/app.asar')
+                        tw_entries['payload-vi/tw_launcher/resources/app.asar'] = tw_lhr_asar
+
                 for rel in (
                     'tools/Apply-CRCZH.ps1',
                     'tools/Apply-TWDeblur.ps1',
+                    'tools/Apply-Launchers.ps1',
                     'tools/Localization-Common.ps1',
                     'tools/Locate-Installations.ps1',
                     'tools/Manage-Localization.ps1',
                     'tools/tw-deployment-vi.json',
                     'tools/tw-deblur-deployment.json',
+                    'tools/launcher-deployment-vi.json',
                     'tools/language.json',
                     '使用说明.txt',
                     '双击运行.bat',

@@ -5,20 +5,19 @@
     {
       "id": "tw_launcher",
       "label": "台服启动器",
-      "version": "1.0.1.4",
+      "version": "1.0.2.2",
       "exe": "launcher.exe",
       "relative_path": "resources/app.asar",
       "backup_suffix": ".before-vi-20261126.bak",
-      "source_sha256": "30b1d20cf58649f553fa4cf3b006f26a847958fd2cf2a005b410baf178d3eafa",
+      "source_sha256": "7d52f5bed1f115310ac778c624f868fe220b98ed3b4d7cf94a9fef4e5ab68f50",
       "search_subpaths": [
         "AzurPromilia_TC"
       ],
-      "target_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-      "status": "placeholder-no-payload",
+      "target_sha256": "a4ff2d338c30509172bc5a65deb320915bb84b55137eb14c61cdaf65b73bf9a6",
+      "status": "ready",
       "previous_sha256": [],
       "payload_dir": "tw_launcher",
-      "size": 29481035,
-      "size_note": "ZH-CN target size kept here; update it when the VI/EN app.asar payload is built."
+      "size": 29426764
     },
     {
       "id": "jp_launcher",
@@ -44,5 +43,5 @@
   "language": "vi",
   "status": "ready",
   "payload_root": "payload-vi",
-  "target_note": "jp_launcher VI payload is built and verified; tw_launcher remains placeholder until TW launcher payload is built."
+  "target_note": "Both jp_launcher and tw_launcher VI payloads are built and verified."
 }
