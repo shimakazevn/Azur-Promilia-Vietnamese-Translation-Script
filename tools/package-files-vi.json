@@ -157,8 +157,8 @@
     },
     {
       "path": "tools/launcher-deployment-vi.json",
-      "size": 1758,
-      "sha256": "eb58ca4975de2a69a91f8a5345d4959f180c75523d805acac39c368163a5d36e"
+      "size": 1545,
+      "sha256": "e686a262dc2e40d81020e55609081ee97b412540a4d26e6b31e6ec1774c2d72f"
     },
     {
       "path": "tools/tw-deblur-deployment.json",

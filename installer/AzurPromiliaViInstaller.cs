@@ -53,6 +53,7 @@ namespace AzurPromiliaVIInstaller
         public string jp_game_path = "";
         public string jp_launcher_path = "";
         public string tw_game_path = "";
+        public string tw_launcher_path = "";
         public bool auto_update_on_launch = true;
         public bool enable_bgm = true;
         public bool enable_video = true;
@@ -468,6 +469,90 @@ namespace AzurPromiliaVIInstaller
             return "";
         }
 
+        public static string FindTwLauncherRoot(string hint, string gameRoot)
+        {
+            List<string> candidates = new List<string>();
+            Action<string> addTree = (dir) =>
+            {
+                if (string.IsNullOrWhiteSpace(dir)) return;
+                try
+                {
+                    string p = Path.GetFullPath(dir.Trim().Trim('"'));
+                    if (File.Exists(p)) p = Path.GetDirectoryName(p);
+                    candidates.Add(p);
+                    if (Directory.Exists(p))
+                    {
+                        foreach (string sub in Directory.GetDirectories(p))
+                            candidates.Add(sub);
+                    }
+                }
+                catch { }
+            };
+            addTree(hint);
+            if (!string.IsNullOrWhiteSpace(gameRoot))
+            {
+                try { addTree(Path.GetDirectoryName(gameRoot)); } catch { }
+            }
+            foreach (string regRoot in new[] {
+                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall",
+                @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall",
+                @"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
+            })
+            {
+                try
+                {
+                    using (var rk = regRoot.StartsWith("HKEY_CURRENT_USER")
+                        ? Microsoft.Win32.Registry.CurrentUser.OpenSubKey(regRoot.Substring(18))
+                        : Microsoft.Win32.Registry.LocalMachine.OpenSubKey(regRoot.Substring(19)))
+                    {
+                        if (rk == null) continue;
+                        foreach (string subName in rk.GetSubKeyNames())
+                        {
+                            using (var sk = rk.OpenSubKey(subName))
+                            {
+                                if (sk == null) continue;
+                                string dn = Convert.ToString(sk.GetValue("DisplayName"));
+                                string icon = Convert.ToString(sk.GetValue("DisplayIcon"));
+                                string loc = Convert.ToString(sk.GetValue("InstallLocation"));
+                                if ((dn ?? "").IndexOf("AzurPromilia", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                    (dn ?? "").IndexOf("藍色星原") >= 0 || (dn ?? "").IndexOf("蓝色星原") >= 0 ||
+                                    (loc ?? "").IndexOf("AzurPromilia_TC", StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    addTree(icon);
+                                    addTree(loc);
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+            foreach (DriveInfo d in DriveInfo.GetDrives())
+            {
+                if (d.DriveType != DriveType.Fixed && d.DriveType != DriveType.Removable) continue;
+                string root = d.RootDirectory.FullName;
+                addTree(Path.Combine(root, "AzurPromilia_TC"));
+                addTree(Path.Combine(root, "Games", "AzurPromilia_TC"));
+                addTree(Path.Combine(root, "Game", "AzurPromilia_TC"));
+            }
+            string best = "";
+            foreach (string c in candidates)
+            {
+                try
+                {
+                    if (File.Exists(Path.Combine(c, "launcher.exe")) &&
+                        File.Exists(Path.Combine(c, "resources", "app.asar")))
+                    {
+                        string full = Path.GetFullPath(c);
+                        if (string.IsNullOrEmpty(best) || StringComparer.OrdinalIgnoreCase.Compare(full, best) > 0)
+                            best = full;
+                    }
+                }
+                catch { }
+            }
+            return best;
+        }
+
         public static string DetectVersionInDir(string dir, string exeDir)
         {
             if (string.IsNullOrEmpty(dir)) return "";
@@ -715,12 +800,14 @@ namespace AzurPromiliaVIInstaller
             }
         }
 
-        public static string CheckLauncherStatus(string packRoot, string launcherRoot)
+        public static string CheckLauncherStatus(string packRoot, string launcherRoot, bool tw = false)
         {
             if (string.IsNullOrEmpty(launcherRoot) || !File.Exists(Path.Combine(launcherRoot, "resources", "app.asar")))
                 return "Chưa tìm thấy";
             if (string.IsNullOrEmpty(packRoot) || !File.Exists(Path.Combine(packRoot, "tools", "launcher-deployment-vi.json")))
                 return "Đã nhận diện thư mục";
+            string targetId = tw ? "tw_launcher" : "jp_launcher";
+            string origLabel = tw ? "Bản gốc Đài (Chưa Việt hóa)" : "Bản gốc Nhật (Chưa Việt hóa)";
             try
             {
                 var plan = Json.Deserialize<Dictionary<string, object>>(
@@ -728,13 +815,13 @@ namespace AzurPromiliaVIInstaller
                 );
                 foreach (Dictionary<string, object> item in (IEnumerable)plan["launchers"])
                 {
-                    if ((string)item["id"] != "jp_launcher") continue;
+                    if ((string)item["id"] != targetId) continue;
                     string asar = Path.Combine(launcherRoot, "resources", "app.asar");
                     string h = Sha256File(asar);
                     if (string.Equals(h, (string)item["target_sha256"], StringComparison.OrdinalIgnoreCase))
                         return "Đã cài Việt hóa";
                     if (string.Equals(h, (string)item["source_sha256"], StringComparison.OrdinalIgnoreCase))
-                        return "Bản gốc Nhật (Chưa Việt hóa)";
+                        return origLabel;
                     object prevObj;
                     if (item.TryGetValue("previous_sha256", out prevObj) && prevObj is IEnumerable)
                     {
@@ -1979,7 +2066,7 @@ namespace AzurPromiliaVIInstaller
             {
                 dlg.Description = isGame
                     ? (IsTwMode ? "Chọn thư mục Game TW (AzurPromilia_TC)" : "Chọn thư mục AZUPRO_JP")
-                    : "Chọn thư mục AZUPRO_JP_Gamelauncher";
+                    : (IsTwMode ? "Chọn thư mục JIMI Launcher TW (có launcher.exe)" : "Chọn thư mục AZUPRO_JP_Gamelauncher");
                 if (Directory.Exists(target.Text)) dlg.SelectedPath = target.Text;
                 if (dlg.ShowDialog() == WF.DialogResult.OK)
                 {
@@ -1987,7 +2074,9 @@ namespace AzurPromiliaVIInstaller
                         ? (IsTwMode
                             ? (Helpers.FindTwGameRoot(dlg.SelectedPath) != "" ? Helpers.FindTwGameRoot(dlg.SelectedPath) : dlg.SelectedPath)
                             : (Helpers.FindJpGameRoot(dlg.SelectedPath) != "" ? Helpers.FindJpGameRoot(dlg.SelectedPath) : dlg.SelectedPath))
-                        : (Helpers.FindJpLauncherRoot(dlg.SelectedPath, _txtGamePath.Text) != "" ? Helpers.FindJpLauncherRoot(dlg.SelectedPath, _txtGamePath.Text) : dlg.SelectedPath);
+                        : (IsTwMode
+                            ? (Helpers.FindTwLauncherRoot(dlg.SelectedPath, _txtGamePath.Text) != "" ? Helpers.FindTwLauncherRoot(dlg.SelectedPath, _txtGamePath.Text) : dlg.SelectedPath)
+                            : (Helpers.FindJpLauncherRoot(dlg.SelectedPath, _txtGamePath.Text) != "" ? Helpers.FindJpLauncherRoot(dlg.SelectedPath, _txtGamePath.Text) : dlg.SelectedPath));
                     RefreshLocalStatuses();
                     SyncLocalVersionFromStatus(null);
                 }
@@ -2064,8 +2153,11 @@ namespace AzurPromiliaVIInstaller
             styleBtn(_btnServerJp, !tw);
             styleBtn(_btnServerTw, tw);
             _lblGameLabel.Text = tw ? "Thư mục Game TW (AzurPromilia_TC):" : "Thư mục Game JP (AZUPRO_JP):";
-            _launcherInputRow.IsEnabled = !tw;
-            _launcherLabelRow.Opacity = tw ? 0.55 : 1.0;
+            TextBlock lLbl = _launcherLabelRow != null && _launcherLabelRow.Children.Count > 0 ? (_launcherLabelRow.Children[0] as TextBlock) : null;
+            if (lLbl != null)
+                lLbl.Text = tw ? "Thư mục Launcher TW (JIMI launcher.exe):" : "Thư mục Launcher JP (AZUPRO_JP_Gamelauncher):";
+            _launcherInputRow.IsEnabled = true;
+            _launcherLabelRow.Opacity = 1.0;
             _btnLaunch.Content = tw ? "Mở Game (TW)" : "Mở Launcher";
         }
 
@@ -2073,7 +2165,11 @@ namespace AzurPromiliaVIInstaller
         {
             if (_busy) return;
             string next = string.Equals(server, "tw", StringComparison.OrdinalIgnoreCase) ? "tw" : "jp";
-            if (IsTwMode) _state.tw_game_path = _txtGamePath.Text.Trim();
+            if (IsTwMode)
+            {
+                _state.tw_game_path = _txtGamePath.Text.Trim();
+                _state.tw_launcher_path = _txtLauncherPath.Text.Trim();
+            }
             else
             {
                 _state.jp_game_path = _txtGamePath.Text.Trim();
@@ -2087,8 +2183,9 @@ namespace AzurPromiliaVIInstaller
             _txtGamePath.Text = tw
                 ? Helpers.FindTwGameRoot(_state.tw_game_path)
                 : Helpers.FindJpGameRoot(_state.jp_game_path);
-            if (!tw && string.IsNullOrEmpty(_txtLauncherPath.Text))
-                _txtLauncherPath.Text = Helpers.FindJpLauncherRoot(_state.jp_launcher_path, _txtGamePath.Text);
+            _txtLauncherPath.Text = tw
+                ? Helpers.FindTwLauncherRoot(_state.tw_launcher_path, _txtGamePath.Text)
+                : Helpers.FindJpLauncherRoot(_state.jp_launcher_path, _txtGamePath.Text);
 
             string detectedVer;
             _packRoot = Helpers.FindPayloadPackRoot(out detectedVer, tw);
@@ -2105,7 +2202,7 @@ namespace AzurPromiliaVIInstaller
             string g = _txtGamePath.Text.Trim();
             string l = _txtLauncherPath.Text.Trim();
             string gs = Helpers.CheckGameStatus(_packRoot, g, tw);
-            string ls = tw ? "Không cần (chạy thẳng AzurPromilia.exe)" : Helpers.CheckLauncherStatus(_packRoot, l);
+            string ls = Helpers.CheckLauncherStatus(_packRoot, l, tw);
             string ds = Helpers.CheckDeblurStatus(_packRoot, g, tw);
             _lblGameStatus.Text = gs;
             _lblGameStatus.Foreground = new SolidColorBrush(
@@ -2130,7 +2227,7 @@ namespace AzurPromiliaVIInstaller
 
         private void SyncLocalVersionFromStatus(string preferredVersion)
         {
-            if (_lblGameStatus.Text.IndexOf("Đã cài") >= 0)
+            if (_lblGameStatus.Text.IndexOf("Đã cài") >= 0 || _lblLauncherStatus.Text.IndexOf("Đã cài") >= 0)
             {
                 if (!string.IsNullOrEmpty(preferredVersion))
                 {
@@ -2214,8 +2311,8 @@ namespace AzurPromiliaVIInstaller
             Helpers.SyncInstalledExe(_packRoot);
             if (string.IsNullOrEmpty(_txtGamePath.Text))
                 _txtGamePath.Text = tw ? Helpers.FindTwGameRoot(_state.tw_game_path) : Helpers.FindJpGameRoot(_state.jp_game_path);
-            if (!tw && string.IsNullOrEmpty(_txtLauncherPath.Text))
-                _txtLauncherPath.Text = Helpers.FindJpLauncherRoot(_state.jp_launcher_path, _txtGamePath.Text);
+            if (string.IsNullOrEmpty(_txtLauncherPath.Text))
+                _txtLauncherPath.Text = tw ? Helpers.FindTwLauncherRoot(_state.tw_launcher_path, _txtGamePath.Text) : Helpers.FindJpLauncherRoot(_state.jp_launcher_path, _txtGamePath.Text);
             RefreshLocalStatuses();
             SyncLocalVersionFromStatus(!string.IsNullOrEmpty(detectedVer) ? detectedVer : Config.CurrentInstallerVersion);
 
@@ -2475,19 +2572,19 @@ namespace AzurPromiliaVIInstaller
             string srvLabel = tw ? "TW Game" : "JP Game";
 
             string gameDir = _txtGamePath.Text.Trim();
-            string launcherDir = tw ? "" : _txtLauncherPath.Text.Trim();
+            string launcherDir = _txtLauncherPath.Text.Trim();
             bool createShortcut = _chkShortcut.IsChecked == true;
             bool autoLaunch = _chkAutoLaunch.IsChecked == true;
             if (string.IsNullOrEmpty(gameDir) && string.IsNullOrEmpty(launcherDir))
             {
-                MessageBox.Show(this, tw ? "Chưa chọn thư mục Game TW (AzurPromilia_TC)!" : "Chưa chọn thư mục AZUPRO_JP hoặc AZUPRO_JP_Gamelauncher!", "Thiếu đường dẫn", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, tw ? "Chưa chọn thư mục Game TW hoặc JIMI Launcher TW!" : "Chưa chọn thư mục AZUPRO_JP hoặc AZUPRO_JP_Gamelauncher!", "Thiếu đường dẫn", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             if (!string.IsNullOrEmpty(gameDir) && Helpers.CheckGameStatus(_packRoot, gameDir, tw).IndexOf("Đã cài") < 0)
             {
                 if (!EnsureTargetProcessClosed(procName, "Game " + procName + ".exe")) return;
             }
-            if (!tw && !string.IsNullOrEmpty(launcherDir) && Helpers.CheckLauncherStatus(_packRoot, launcherDir).IndexOf("Đã cài") < 0)
+            if (!tw && !string.IsNullOrEmpty(launcherDir) && Helpers.CheckLauncherStatus(_packRoot, launcherDir, false).IndexOf("Đã cài") < 0)
             {
                 if (!EnsureTargetProcessClosed("AZUPRO_JP_Gamelauncher", "Launcher gốc (AZUPRO_JP_Gamelauncher.exe)")) return;
             }
@@ -2546,11 +2643,13 @@ namespace AzurPromiliaVIInstaller
                     }
                     if (!string.IsNullOrEmpty(launcherDir))
                     {
-                        SetProgress(97, "Đang cài Việt hóa vào JP Launcher...");
-                        Log("Đang áp dụng bản Việt hóa cho JP Launcher...");
+                        string lTarget = tw ? "tw_launcher" : "jp_launcher";
+                        string lName = tw ? "TW Launcher" : "JP Launcher";
+                        SetProgress(97, "Đang cài Việt hóa vào " + lName + "...");
+                        Log("Đang áp dụng bản Việt hóa cho " + lName + "...");
                         int rc = Helpers.RunPsScript(
                             Path.Combine(packRoot, "tools", "Apply-Launchers.ps1"),
-                            "-Action Apply -Target jp_launcher -Language vi -Hint \"" + launcherDir + "\"",
+                            "-Action Apply -Target " + lTarget + " -Language vi -Hint \"" + launcherDir + "\"",
                             Log, needAdmin && !Helpers.IsAdmin()
                         );
                         if (rc != 0) throw new Exception("Apply-Launchers.ps1 thất bại với mã " + rc);
@@ -2563,7 +2662,11 @@ namespace AzurPromiliaVIInstaller
 
                     _localVersion = appliedVer;
                     _state.installed_version = appliedVer;
-                    if (tw) _state.tw_game_path = gameDir;
+                    if (tw)
+                    {
+                        _state.tw_game_path = gameDir;
+                        _state.tw_launcher_path = launcherDir;
+                    }
                     else
                     {
                         _state.jp_game_path = gameDir;
@@ -2614,7 +2717,7 @@ namespace AzurPromiliaVIInstaller
             string deblurScriptName = tw ? "Apply-TWDeblur.ps1" : "Apply-JPDeblur.ps1";
 
             string gameDir = _txtGamePath.Text.Trim();
-            string launcherDir = tw ? "" : _txtLauncherPath.Text.Trim();
+            string launcherDir = _txtLauncherPath.Text.Trim();
             if (!string.IsNullOrEmpty(gameDir) && !EnsureTargetProcessClosed(procName, "Game " + procName + ".exe")) return;
             if (!tw && !string.IsNullOrEmpty(launcherDir) && !EnsureTargetProcessClosed("AZUPRO_JP_Gamelauncher", "Launcher gốc (AZUPRO_JP_Gamelauncher.exe)")) return;
             SetBusy(true, "Đang khôi phục bản gốc...");
@@ -2647,9 +2750,10 @@ namespace AzurPromiliaVIInstaller
                     }
                     if (!string.IsNullOrEmpty(launcherDir))
                     {
+                        string lTarget = tw ? "tw_launcher" : "jp_launcher";
                         int rc = Helpers.RunPsScript(Path.Combine(_packRoot, "tools", "Apply-Launchers.ps1"),
-                            "-Action Restore -Target jp_launcher -Language vi -Hint \"" + launcherDir + "\"", Log, needAdmin && !Helpers.IsAdmin());
-                        if (rc != 0) throw new Exception("Restore JP Launcher lỗi mã " + rc);
+                            "-Action Restore -Target " + lTarget + " -Language vi -Hint \"" + launcherDir + "\"", Log, needAdmin && !Helpers.IsAdmin());
+                        if (rc != 0) throw new Exception("Restore Launcher lỗi mã " + rc);
                     }
                     _localVersion = "";
                     _state.installed_version = "";
@@ -2813,7 +2917,7 @@ namespace AzurPromiliaVIInstaller
             string applyScript = tw ? "Apply-CRCZH.ps1" : "Apply-JPCRCZH.ps1";
             string deblurScriptName = tw ? "Apply-TWDeblur.ps1" : "Apply-JPDeblur.ps1";
             string gameDir = _txtGamePath.Text.Trim();
-            string launcherDir = tw ? "" : _txtLauncherPath.Text.Trim();
+            string launcherDir = _txtLauncherPath.Text.Trim();
             SetBusy(true, "Đang kiểm tra toàn bộ CRC32 & SHA256...");
             SetProgress(35, "Đang kiểm tra toàn bộ CRC32 & SHA256...");
             ThreadPool.QueueUserWorkItem(_ =>
@@ -2829,8 +2933,11 @@ namespace AzurPromiliaVIInstaller
                             Helpers.RunPsScript(deblurScript, "-Action Verify -Language vi -Hint \"" + gameDir + "\"", Log, false);
                     }
                     if (!string.IsNullOrEmpty(launcherDir))
+                    {
+                        string lTarget = tw ? "tw_launcher" : "jp_launcher";
                         Helpers.RunPsScript(Path.Combine(_packRoot, "tools", "Apply-Launchers.ps1"),
-                            "-Action Verify -Target jp_launcher -Language vi -Hint \"" + launcherDir + "\"", Log, false);
+                            "-Action Verify -Target " + lTarget + " -Language vi -Hint \"" + launcherDir + "\"", Log, false);
+                    }
                     RunOnUi(() =>
                     {
                         SetProgress(100, "Kiểm tra hoàn tất.");
@@ -2854,12 +2961,16 @@ namespace AzurPromiliaVIInstaller
             if (tw)
             {
                 string gameDir = _txtGamePath.Text.Trim();
-                if (string.IsNullOrEmpty(gameDir) || !File.Exists(Path.Combine(gameDir, "AzurPromilia.exe")))
+                string lDir = _txtLauncherPath.Text.Trim();
+                bool hasGame = !string.IsNullOrEmpty(gameDir) && File.Exists(Path.Combine(gameDir, "AzurPromilia.exe"));
+                bool hasLhr = !string.IsNullOrEmpty(lDir) && File.Exists(Path.Combine(lDir, "launcher.exe"));
+                if (!hasGame && !hasLhr)
                 {
-                    MessageBox.Show(this, "Không tìm thấy AzurPromilia.exe trong thư mục TW!", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(this, "Không tìm thấy AzurPromilia.exe hoặc launcher.exe trong thư mục TW!", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
                 _state.tw_game_path = gameDir;
+                _state.tw_launcher_path = lDir;
                 Helpers.SaveState(_state);
 
                 if (_state.auto_update_on_launch && _remote != null && !string.IsNullOrEmpty(_remote.version)
@@ -2875,8 +2986,8 @@ namespace AzurPromiliaVIInstaller
                 PauseBgmForGameLaunch();
                 Process.Start(new ProcessStartInfo
                 {
-                    FileName = Path.Combine(gameDir, "AzurPromilia.exe"),
-                    WorkingDirectory = gameDir,
+                    FileName = hasGame ? Path.Combine(gameDir, "AzurPromilia.exe") : Path.Combine(lDir, "launcher.exe"),
+                    WorkingDirectory = hasGame ? gameDir : lDir,
                     UseShellExecute = true
                 });
                 return;
@@ -2940,12 +3051,14 @@ namespace AzurPromiliaVIInstaller
                 string g = Helpers.FindJpGameRoot(st.jp_game_path);
                 string l = Helpers.FindJpLauncherRoot(st.jp_launcher_path, g);
                 string gt = Helpers.FindTwGameRoot(st.tw_game_path);
+                string lt = Helpers.FindTwLauncherRoot(st.tw_launcher_path, gt);
                 Console.WriteLine("PACK_ROOT=" + pr);
                 Console.WriteLine("PACK_VER=" + ver);
                 Console.WriteLine("JP_GAME=" + g + " | " + Helpers.CheckGameStatus(pr, g, false));
-                Console.WriteLine("JP_LAUNCHER=" + l + " | " + Helpers.CheckLauncherStatus(pr, l));
+                Console.WriteLine("JP_LAUNCHER=" + l + " | " + Helpers.CheckLauncherStatus(pr, l, false));
                 Console.WriteLine("TW_PACK_ROOT=" + prTw);
                 Console.WriteLine("TW_GAME=" + gt + " | " + Helpers.CheckGameStatus(prTw, gt, true));
+                Console.WriteLine("TW_LAUNCHER=" + lt + " | " + Helpers.CheckLauncherStatus(prTw, lt, true));
                 return 0;
             }
 
@@ -2966,7 +3079,7 @@ namespace AzurPromiliaVIInstaller
             string ver;
             string pr = Helpers.FindPayloadPackRoot(out ver, tw);
             string g = tw ? Helpers.FindTwGameRoot(st.tw_game_path) : Helpers.FindJpGameRoot(st.jp_game_path);
-            string l = tw ? "" : Helpers.FindJpLauncherRoot(st.jp_launcher_path, g);
+            string l = tw ? Helpers.FindTwLauncherRoot(st.tw_launcher_path, g) : Helpers.FindJpLauncherRoot(st.jp_launcher_path, g);
 
             try
             {
@@ -2992,9 +3105,9 @@ namespace AzurPromiliaVIInstaller
                             if (!string.IsNullOrEmpty(g))
                                 Helpers.RunPsScript(Path.Combine(newPack, "tools", applyPs),
                                     "-Action Apply -Language vi -Hint \"" + g + "\"", null, needAdmin && !Helpers.IsAdmin());
-                            if (!tw && !string.IsNullOrEmpty(l))
+                            if (!string.IsNullOrEmpty(l))
                                 Helpers.RunPsScript(Path.Combine(newPack, "tools", "Apply-Launchers.ps1"),
-                                    "-Action Apply -Target jp_launcher -Language vi -Hint \"" + l + "\"", null, needAdmin && !Helpers.IsAdmin());
+                                    "-Action Apply -Target " + (tw ? "tw_launcher" : "jp_launcher") + " -Language vi -Hint \"" + l + "\"", null, needAdmin && !Helpers.IsAdmin());
                             Helpers.SyncInstalledExe(newPack);
                             st.installed_version = rr.version;
                             st.last_checked_utc = DateTime.UtcNow.ToString("o");
