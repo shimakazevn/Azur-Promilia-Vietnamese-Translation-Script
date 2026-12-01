@@ -304,6 +304,78 @@ namespace AzurPromiliaVIInstaller
             return "";
         }
 
+        public static string ResolveTwDataDir(string gameRoot)
+        {
+            if (string.IsNullOrEmpty(gameRoot)) return "";
+            string defaultDataDir = Path.Combine(gameRoot, "AzurPromilia_Data");
+            if (Directory.Exists(defaultDataDir)) return defaultDataDir;
+            string twDataDir = Path.Combine(gameRoot, "AzurPromiliaTW_Data");
+            if (Directory.Exists(twDataDir)) return twDataDir;
+            return "";
+        }
+
+        public static string ResolveGameDataDir(string gameRoot, bool tw)
+        {
+            if (string.IsNullOrEmpty(gameRoot)) return "";
+            return tw ? ResolveTwDataDir(gameRoot) : Path.Combine(gameRoot, "AzurPromiliaJP_Data");
+        }
+
+        public static string GetGameResourceVersion(string dataRoot)
+        {
+            if (string.IsNullOrEmpty(dataRoot)) return "";
+            string resDir = Path.Combine(dataRoot, ".res");
+            if (!Directory.Exists(resDir)) return "";
+            long best = -1;
+            string bestStr = "";
+            try
+            {
+                foreach (string pkg in Directory.GetDirectories(resDir))
+                {
+                    string mfDir = Path.Combine(pkg, "ManifestFiles");
+                    if (!Directory.Exists(mfDir)) continue;
+                    foreach (string f in Directory.GetFiles(mfDir, "0release_*.bytes"))
+                    {
+                        string name = Path.GetFileNameWithoutExtension(f);
+                        var m = System.Text.RegularExpressions.Regex.Match(name, @"^0release_.+_(\d+)$");
+                        if (m.Success)
+                        {
+                            long v;
+                            if (long.TryParse(m.Groups[1].Value, out v) && v > best)
+                            {
+                                best = v;
+                                bestStr = m.Groups[1].Value;
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+            return bestStr;
+        }
+
+        public static string GetTwPlanResourceVersion(string packRoot)
+        {
+            try
+            {
+                string planPath = !string.IsNullOrEmpty(packRoot)
+                    ? Path.Combine(packRoot, "tools", "tw-deployment-vi.json")
+                    : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "tw-deployment-vi.json");
+                if (!File.Exists(planPath))
+                    planPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "tw-deployment-vi.json");
+                if (File.Exists(planPath))
+                {
+                    var doc = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(planPath, Encoding.UTF8));
+                    if (doc != null && doc.ContainsKey("resource_version"))
+                    {
+                        string rv = Convert.ToString(doc["resource_version"]);
+                        if (!string.IsNullOrWhiteSpace(rv)) return rv.Trim();
+                    }
+                }
+            }
+            catch { }
+            return "3293973";
+        }
+
         public static string FindTwGameRoot(string hint)
         {
             List<string> candidates = new List<string>();
@@ -314,7 +386,9 @@ namespace AzurPromiliaVIInstaller
                     string h = Path.GetFullPath(hint.Trim().Trim('"'));
                     if (File.Exists(h)) h = Path.GetDirectoryName(h);
                     candidates.Add(h);
-                    if (string.Equals(Path.GetFileName(h), "AzurPromilia_Data", StringComparison.OrdinalIgnoreCase))
+                    string leaf = Path.GetFileName(h);
+                    if (string.Equals(leaf, "AzurPromilia_Data", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(leaf, "AzurPromiliaTW_Data", StringComparison.OrdinalIgnoreCase))
                         candidates.Add(Path.GetDirectoryName(h));
                     candidates.Add(Path.Combine(h, "AzurPromilia_TC"));
                     candidates.Add(Path.Combine(h, "AzurPromilia_TC_game"));
@@ -340,7 +414,7 @@ namespace AzurPromiliaVIInstaller
                 try
                 {
                     if (File.Exists(Path.Combine(c, "AzurPromilia.exe")) &&
-                        Directory.Exists(Path.Combine(c, "AzurPromilia_Data")))
+                        !string.IsNullOrEmpty(ResolveTwDataDir(c)))
                         return Path.GetFullPath(c);
                 }
                 catch { }
@@ -536,12 +610,12 @@ namespace AzurPromiliaVIInstaller
 
         public static string CheckGameStatus(string packRoot, string gameRoot, bool tw = false)
         {
-            string dataDirName = tw ? "AzurPromilia_Data" : "AzurPromiliaJP_Data";
+            string dataRoot = ResolveGameDataDir(gameRoot, tw);
             string planName = tw ? "tw-deployment-vi.json" : "jp-deployment-vi.json";
             string defaultBk = tw ? ".vi-tw-3273850-backup" : ".vi-jp-crc-readonly-3219598-backup";
             string origLabel = tw ? "Bản gốc Đài (Chưa Việt hóa)" : "Bản gốc Nhật (Chưa Việt hóa)";
 
-            if (string.IsNullOrEmpty(gameRoot) || !Directory.Exists(Path.Combine(gameRoot, dataDirName)))
+            if (string.IsNullOrEmpty(gameRoot) || string.IsNullOrEmpty(dataRoot) || !Directory.Exists(dataRoot))
                 return "Chưa tìm thấy";
             if (string.IsNullOrEmpty(packRoot) || !File.Exists(Path.Combine(packRoot, "tools", planName)))
                 return "Đã nhận diện thư mục (chưa có gói kiểm tra)";
@@ -550,7 +624,6 @@ namespace AzurPromiliaVIInstaller
                 var plan = Json.Deserialize<Dictionary<string, object>>(
                     File.ReadAllText(Path.Combine(packRoot, "tools", planName), Encoding.UTF8)
                 );
-                string dataRoot = Path.Combine(gameRoot, dataDirName);
                 string backupDirName = plan.ContainsKey("backup_dir") && !string.IsNullOrWhiteSpace(Convert.ToString(plan["backup_dir"]))
                     ? Convert.ToString(plan["backup_dir"])
                     : defaultBk;
@@ -702,15 +775,14 @@ namespace AzurPromiliaVIInstaller
 
         public static string CheckDeblurStatus(string packRoot, string gameRoot, bool tw = false)
         {
-            string dataDirName = tw ? "AzurPromilia_Data" : "AzurPromiliaJP_Data";
+            string dataRoot = ResolveGameDataDir(gameRoot, tw);
             string planName = tw ? "tw-deblur-deployment.json" : "jp-deblur-deployment.json";
             string defaultBk = tw ? ".tw-deblur-3273850-backup" : ".jp-deblur-1.0.2-backup";
 
-            if (string.IsNullOrEmpty(gameRoot) || !Directory.Exists(Path.Combine(gameRoot, dataDirName)))
+            if (string.IsNullOrEmpty(gameRoot) || string.IsNullOrEmpty(dataRoot) || !Directory.Exists(dataRoot))
                 return "Chưa tìm thấy";
             try
             {
-                string dataRoot = Path.Combine(gameRoot, dataDirName);
                 string planPath = !string.IsNullOrEmpty(packRoot) ? Path.Combine(packRoot, "tools", planName) : "";
                 if (!string.IsNullOrEmpty(planPath) && File.Exists(planPath))
                 {
@@ -833,7 +905,7 @@ namespace AzurPromiliaVIInstaller
             if (doc.ContainsKey("tw_package") && doc["tw_package"] is Dictionary<string, object>)
             {
                 var twp = (Dictionary<string, object>)doc["tw_package"];
-                rr.tw_resource_version = twp.ContainsKey("resource_version") ? Convert.ToString(twp["resource_version"]) : "3273850";
+                rr.tw_resource_version = twp.ContainsKey("resource_version") ? Convert.ToString(twp["resource_version"]) : "3293973";
                 rr.tw_zip_name = twp.ContainsKey("filename") ? Convert.ToString(twp["filename"]) : "";
                 rr.tw_zip_url = twp.ContainsKey("url") ? Convert.ToString(twp["url"]) : "";
                 rr.tw_zip_sha256 = twp.ContainsKey("sha256") ? Convert.ToString(twp["sha256"]) : "";
@@ -895,7 +967,7 @@ namespace AzurPromiliaVIInstaller
                         res.tw_zip_name = name;
                         res.tw_zip_url = url;
                         res.tw_zip_size = Convert.ToInt64(a["size"]);
-                        res.tw_resource_version = "3273850";
+                        res.tw_resource_version = "3293973";
                     }
                     else if (string.Equals(name, "AzurPromilia-VI-Setup.exe", StringComparison.OrdinalIgnoreCase))
                     {
@@ -1447,7 +1519,7 @@ namespace AzurPromiliaVIInstaller
             _btnServerJp.FontSize = 11;
             _btnServerJp.Margin = new Thickness(0, 0, 5, 0);
             _btnServerJp.Click += (s, e) => SwitchServer("jp");
-            _btnServerTw = MakeButton("TW (3273850)", 88, 22,
+            _btnServerTw = MakeButton("TW (" + Helpers.GetTwPlanResourceVersion(_packRoot) + ")", 88, 22,
                 Color.FromRgb(44, 52, 72), Color.FromRgb(34, 41, 58), Color.FromArgb(75, 255, 255, 255), false);
             _btnServerTw.FontSize = 11;
             _btnServerTw.Margin = new Thickness(0, 0, 10, 0);
@@ -2018,9 +2090,11 @@ namespace AzurPromiliaVIInstaller
 
             string detectedVer;
             _packRoot = Helpers.FindPayloadPackRoot(out detectedVer, tw);
+            if (_btnServerTw != null)
+                _btnServerTw.Content = "TW (" + Helpers.GetTwPlanResourceVersion(_packRoot) + ")";
             RefreshLocalStatuses();
             SyncLocalVersionFromStatus(!string.IsNullOrEmpty(detectedVer) ? detectedVer : Config.CurrentInstallerVersion);
-            Log("Đã chuyển sang Server " + (tw ? "Đài Loan TW (Resource 3273850)." : "Nhật Bản JP (Resource 3299062)."));
+            Log("Đã chuyển sang Server " + (tw ? "Đài Loan TW (Resource " + Helpers.GetTwPlanResourceVersion(_packRoot) + ")." : "Nhật Bản JP (Resource 3299062)."));
         }
 
         private void RefreshLocalStatuses()
@@ -2244,7 +2318,6 @@ namespace AzurPromiliaVIInstaller
         {
             if (_busy) return;
             bool tw = IsTwMode;
-            string dataDirName = tw ? "AzurPromilia_Data" : "AzurPromiliaJP_Data";
             string procName = tw ? "AzurPromilia" : "AzurPromiliaJP";
             string scriptName = tw ? "Apply-TWDeblur.ps1" : "Apply-JPDeblur.ps1";
             string planName = tw ? "tw-deblur-deployment.json" : "jp-deblur-deployment.json";
@@ -2252,7 +2325,8 @@ namespace AzurPromiliaVIInstaller
             string fileCntStr = tw ? "7" : "5";
 
             string gameDir = _txtGamePath.Text.Trim();
-            if (string.IsNullOrEmpty(gameDir) || !Directory.Exists(Path.Combine(gameDir, dataDirName)))
+            string dataRoot = Helpers.ResolveGameDataDir(gameDir, tw);
+            if (string.IsNullOrEmpty(gameDir) || string.IsNullOrEmpty(dataRoot) || !Directory.Exists(dataRoot))
             {
                 MessageBox.Show(this, "Chưa tìm thấy thư mục Game " + srvTag + " để bật/tắt Bỏ làm mờ!", "Thiếu đường dẫn", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -2302,7 +2376,7 @@ namespace AzurPromiliaVIInstaller
                     if (!File.Exists(deblurScript))
                         throw new Exception("Gói Việt hóa hiện tại không chứa " + scriptName + ". Vui lòng cập nhật lên bản mới nhất.");
 
-                    bool needAdmin = !Helpers.CanWriteDir(Path.Combine(gameDir, dataDirName));
+                    bool needAdmin = !Helpers.CanWriteDir(dataRoot);
                     if (needAdmin && !Helpers.IsAdmin())
                         Log("Thư mục game cần quyền Quản trị viên (UAC)...");
 
@@ -2391,7 +2465,6 @@ namespace AzurPromiliaVIInstaller
         {
             if (_busy) return;
             bool tw = IsTwMode;
-            string dataDirName = tw ? "AzurPromilia_Data" : "AzurPromiliaJP_Data";
             string procName = tw ? "AzurPromilia" : "AzurPromiliaJP";
             string applyScript = tw ? "Apply-CRCZH.ps1" : "Apply-JPCRCZH.ps1";
             string srvLabel = tw ? "TW Game" : "JP Game";
@@ -2421,7 +2494,36 @@ namespace AzurPromiliaVIInstaller
                 try
                 {
                     string packRoot = EnsurePackageAvailable(false, tw);
-                    bool needAdmin = (!string.IsNullOrEmpty(gameDir) && !Helpers.CanWriteDir(Path.Combine(gameDir, dataDirName))) ||
+                    string dataRoot = Helpers.ResolveGameDataDir(gameDir, tw);
+                    if (tw && !string.IsNullOrEmpty(gameDir))
+                    {
+                        string expectedVer = Helpers.GetTwPlanResourceVersion(packRoot);
+                        string actualVer = Helpers.GetGameResourceVersion(dataRoot);
+                        if (string.IsNullOrEmpty(dataRoot) || string.IsNullOrEmpty(actualVer))
+                        {
+                            string msg = "Không thể đọc phiên bản tài nguyên game TW từ thư mục đã chọn.\n\nVui lòng kiểm tra thư mục game có chứa AzurPromilia_Data/AzurPromiliaTW_Data và manifest 0release_*.bytes, hoặc cập nhật game qua launcher JIMI rồi cài lại.";
+                            Log("[LỖI] " + msg.Replace("\n\n", " "));
+                            RunOnUi(() =>
+                            {
+                                SetBusy(false, "Không đọc được phiên bản game.");
+                                MessageBox.Show(this, msg, "Không xác định được phiên bản game TW", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            });
+                            return;
+                        }
+                        long actualNum, expectedNum;
+                        if (long.TryParse(actualVer, out actualNum) && long.TryParse(expectedVer, out expectedNum) && actualNum < expectedNum)
+                        {
+                            string msg = "Phiên bản game TW hiện tại (" + actualVer + ") thấp hơn phiên bản bản Việt hóa yêu cầu (" + expectedVer + ").\n\nVui lòng cập nhật game qua launcher JIMI rồi cài lại.";
+                            Log("[LỖI] " + msg.Replace("\n\n", " "));
+                            RunOnUi(() =>
+                            {
+                                SetBusy(false, "Game cần cập nhật.");
+                                MessageBox.Show(this, msg, "Cần cập nhật game TW", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            });
+                            return;
+                        }
+                    }
+                    bool needAdmin = (!string.IsNullOrEmpty(gameDir) && !string.IsNullOrEmpty(dataRoot) && !Helpers.CanWriteDir(dataRoot)) ||
                                      (!string.IsNullOrEmpty(launcherDir) && !Helpers.CanWriteDir(Path.Combine(launcherDir, "resources")));
                     if (needAdmin && !Helpers.IsAdmin())
                         Log("Thư mục game cần quyền Quản trị viên (UAC), hệ thống sẽ hỏi xác nhận...");
@@ -2501,7 +2603,7 @@ namespace AzurPromiliaVIInstaller
                 return;
             }
             bool tw = IsTwMode;
-            string dataDirName = tw ? "AzurPromilia_Data" : "AzurPromiliaJP_Data";
+            string dataRoot = Helpers.ResolveGameDataDir(_txtGamePath.Text.Trim(), tw);
             string procName = tw ? "AzurPromilia" : "AzurPromiliaJP";
             string applyScript = tw ? "Apply-CRCZH.ps1" : "Apply-JPCRCZH.ps1";
             string deblurScriptName = tw ? "Apply-TWDeblur.ps1" : "Apply-JPDeblur.ps1";
@@ -2516,7 +2618,7 @@ namespace AzurPromiliaVIInstaller
             {
                 try
                 {
-                    bool needAdmin = (!string.IsNullOrEmpty(gameDir) && !Helpers.CanWriteDir(Path.Combine(gameDir, dataDirName))) ||
+                    bool needAdmin = (!string.IsNullOrEmpty(gameDir) && !string.IsNullOrEmpty(dataRoot) && !Helpers.CanWriteDir(dataRoot)) ||
                                      (!string.IsNullOrEmpty(launcherDir) && !Helpers.CanWriteDir(Path.Combine(launcherDir, "resources")));
                     if (!string.IsNullOrEmpty(gameDir))
                     {
@@ -2567,14 +2669,14 @@ namespace AzurPromiliaVIInstaller
         {
             try
             {
-                string dataDirName = tw ? "AzurPromilia_Data" : "AzurPromiliaJP_Data";
+                string dataRoot = Helpers.ResolveGameDataDir(gameDir, tw);
+                if (string.IsNullOrEmpty(dataRoot)) return false;
                 string planName = tw ? "tw-deployment-vi.json" : "jp-deployment-vi.json";
                 string defaultBk = tw ? ".vi-tw-3273850-backup" : ".vi-jp-crc-readonly-3219598-backup";
                 string planPath = Path.Combine(packRoot, "tools", planName);
                 if (!File.Exists(planPath)) return false;
 
                 var plan = Helpers.Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(planPath, Encoding.UTF8));
-                string dataRoot = Path.Combine(gameDir, dataDirName);
                 string backupDirName = plan.ContainsKey("backup_dir") && !string.IsNullOrWhiteSpace(Convert.ToString(plan["backup_dir"]))
                     ? Convert.ToString(plan["backup_dir"])
                     : defaultBk;
@@ -2878,9 +2980,9 @@ namespace AzurPromiliaVIInstaller
                             string.Equals(Helpers.Sha256File(zipPath), dlSha, StringComparison.OrdinalIgnoreCase))
                         {
                             string newPack = Helpers.ExtractPackageZip(zipPath, rr.version, tw);
-                            string dataDir = tw ? "AzurPromilia_Data" : "AzurPromiliaJP_Data";
+                            string dataRoot = Helpers.ResolveGameDataDir(g, tw);
                             string applyPs = tw ? "Apply-CRCZH.ps1" : "Apply-JPCRCZH.ps1";
-                            bool needAdmin = (!string.IsNullOrEmpty(g) && !Helpers.CanWriteDir(Path.Combine(g, dataDir))) ||
+                            bool needAdmin = (!string.IsNullOrEmpty(g) && !string.IsNullOrEmpty(dataRoot) && !Helpers.CanWriteDir(dataRoot)) ||
                                              (!string.IsNullOrEmpty(l) && !Helpers.CanWriteDir(Path.Combine(l, "resources")));
                             if (!string.IsNullOrEmpty(g))
                                 Helpers.RunPsScript(Path.Combine(newPack, "tools", applyPs),

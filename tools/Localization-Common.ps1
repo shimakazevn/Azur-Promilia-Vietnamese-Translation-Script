@@ -826,10 +826,11 @@ function Get-GameResourceVersion([string]$DataRoot) {
 function Assert-GameResourceVersion([string]$DataRoot, [string]$Expected) {
     if (-not $Expected -or $Expected -notmatch '^\d+$') { return }
     $actual = Get-GameResourceVersion $DataRoot
-    if (-not $actual) { return }
-    # Newer versions are checked against their manifests and target segment hashes below.
+    if (-not $actual) {
+        throw "Không thể đọc phiên bản tài nguyên game từ thư mục dữ liệu ($DataRoot). Vui lòng kiểm tra thư mục game có chứa AzurPromilia_Data/AzurPromiliaTW_Data và manifest 0release_*.bytes, hoặc cập nhật game qua launcher JIMI rồi cài lại."
+    }
     if ([long]$actual -lt [long]$Expected) {
-        throw "游戏资源版本低于补丁基线：当前 $actual，补丁基线 $Expected。"
+        throw "Phiên bản game hiện tại ($actual) thấp hơn phiên bản bản Việt hóa yêu cầu ($Expected). Vui lòng cập nhật game qua launcher JIMI rồi cài lại."
     }
 }
 
@@ -1362,13 +1363,15 @@ function Invoke-GameCRCZH {
         return 0
     }
 
+    $dataDirNames = if ($Config.ContainsKey('DataDirNames') -and $Config.DataDirNames) { @($Config.DataDirNames) } else { @($Config.DataDirName) }
+
     $candidates = New-Object 'System.Collections.Generic.List[string]'
     if ($HintExplicit) {
         if ([string]::IsNullOrWhiteSpace($Hint)) { throw '显式 Hint 不得为空。' }
         $h = [IO.Path]::GetFullPath($Hint.Trim().Trim('"'))
         if ([IO.File]::Exists($h)) { $h = Split-Path $h -Parent }
         $candidates.Add($h)
-        if ((Split-Path $h -Leaf) -eq $Config.DataDirName) { $candidates.Add((Split-Path $h -Parent)) }
+        if ((Split-Path $h -Leaf) -in $dataDirNames) { $candidates.Add((Split-Path $h -Parent)) }
         foreach ($rel in $Config.HintRelatives) {
             $candidates.Add((Join-Path $h $rel))
         }
@@ -1382,18 +1385,25 @@ function Invoke-GameCRCZH {
     }
 
     $root = $null
+    $resolvedDataDirName = $null
     foreach ($c in $candidates) {
         try {
-            if ([IO.File]::Exists((Join-Path $c $Config.ExeName)) -and [IO.Directory]::Exists((Join-Path $c $Config.DataDirName))) {
-                $root = [IO.Path]::GetFullPath($c)
-                break
+            if ([IO.File]::Exists((Join-Path $c $Config.ExeName))) {
+                foreach ($dn in $dataDirNames) {
+                    if ([IO.Directory]::Exists((Join-Path $c $dn))) {
+                        $root = [IO.Path]::GetFullPath($c)
+                        $resolvedDataDirName = $dn
+                        break
+                    }
+                }
+                if ($root) { break }
             }
         } catch {}
     }
     if (-not $root) { throw $Config.NotFoundMsg }
 
     Assert-NoReparse $root
-    $data = Join-Path $root $Config.DataDirName
+    $data = Join-Path $root $resolvedDataDirName
     Assert-NoReparse $data
     $backupDirName = if (($plan.PSObject.Properties.Name -contains 'backup_dir') -and -not [string]::IsNullOrWhiteSpace([string]$plan.backup_dir)) {
         [string]$plan.backup_dir
