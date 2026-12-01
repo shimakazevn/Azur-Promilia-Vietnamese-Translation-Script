@@ -92,8 +92,12 @@ def verify_manifest_hash(manifest_bytes: bytes, hash_bytes: bytes, label: str) -
         )
 
 
-def run_cmd(cmd: list[str], cwd: Path = ROOT, check: bool = True) -> subprocess.CompletedProcess:
-    res = subprocess.run(cmd, cwd=str(cwd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+def run_cmd(cmd: list[str], cwd: Path = ROOT, check: bool = True, timeout: int | None = None) -> subprocess.CompletedProcess:
+    try:
+        res = subprocess.run(cmd, cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        out = (exc.stdout or b"").decode("utf-8", "replace")
+        raise RuntimeError(f"Command timed out after {timeout}s: {' '.join(cmd)}\n{out}") from exc
     out = res.stdout.decode("utf-8", "replace")
     if check and res.returncode != 0:
         raise RuntimeError(f"Command failed ({res.returncode}): {' '.join(cmd)}\n{out}")
@@ -1680,7 +1684,7 @@ def main() -> None:
         run_cmd(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(TOOLS / "Apply-AndroidVI.ps1"), "-Action", "Verify"])
 
     if not args.skip_tests:
-        run_cmd([sys.executable, str(ROOT / "tests/run_tests.py")])
+        run_cmd([sys.executable, str(ROOT / "tests/run_tests.py")], timeout=900)
 
     if args.publish:
         dist = ROOT / "dist"

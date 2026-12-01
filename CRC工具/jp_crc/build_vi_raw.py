@@ -1,7 +1,18 @@
 # -*- coding: utf-8 -*-
-"""Build VI fixed-size VStringPool and LRGB1001 language table .r files with exact CRC32."""
+"""Build VI fixed-size VStringPool and LRGB1001 language table .r files with exact CRC32.
+
+Step-1 refactor (approved plan, 2026-12-01): the build algorithms are now pure
+functions over bytes -- ``build_jp_pool_bytes(pool_raw, trans_map, jp_kids)`` and
+``build_jp_table_bytes(table_raw, kid_map)`` -- with no LIVE reads, no hardcoded
+pack names and no file writes inside. The old ``build_pool()``/``build_table()``
+entry points remain as thin I/O wrappers with identical behaviour (read from
+LIVE via ``read_orig``, write to ``PAY``, verify against the LIVE manifest), so
+existing callers (``main()``, pipeline, tests) keep working unchanged.
+``main()`` now takes CLI flags; running it with no flags behaves exactly as before.
+"""
 from array import array
 from pathlib import Path
+import argparse
 import hashlib
 import json
 import re
@@ -25,9 +36,28 @@ POOL_REL = ".res/raw_base_package/BundleFiles/2sgfgjqifruezn3teloqq.r"
 TABLE_REL = ".res/raw_streaming_package/BundleFiles/eynjurphtqrrgqz1actjpg.r"
 
 
-def read_orig(rel: str, expected_sha: str | None = None) -> bytes:
-    for base in (LIVE, LIVE.parent / ".vi-jp-crc-readonly-3219598-backup", LIVE.parent / ".jp-crc-readonly-3219598-backup"):
-        p = base / rel
+def read_source_bytes(path: Path, expected_sha: str | None = None) -> bytes:
+    """Read original bytes from an explicit path (CDN cache, staging, ...).
+
+    Replaces the LIVE search for callers that already resolved the source file.
+    """
+    b = path.read_bytes()
+    if expected_sha is not None and hashlib.sha256(b).hexdigest() != expected_sha:
+        raise ValueError(f"SHA256 mismatch for {path} (expected {expected_sha})")
+    return b
+
+
+def read_orig(rel: str, expected_sha: str | None = None, live: Path | None = None) -> bytes:
+    """Back-compat LIVE search: try the game data dir, then the readonly backups.
+
+    ``live`` overrides the module-level LIVE (the pipeline passes the CDN cache
+    or an explicit game dir). Backup dir names still embed 3219598 (legacy
+    readonly backups on the author's PC); parameterize them when the CDN
+    becomes the only source.
+    """
+    base = live if live is not None else LIVE
+    for bdir in (base, base.parent / ".vi-jp-crc-readonly-3219598-backup", base.parent / ".jp-crc-readonly-3219598-backup"):
+        p = bdir / rel
         if p.is_file():
             b = p.read_bytes()
             if expected_sha is None or hashlib.sha256(b).hexdigest() == expected_sha:
@@ -94,11 +124,18 @@ def read_table_index(plain: bytes):
     return base_tabs, langs, pos
 
 
-def sanitize_translations() -> dict[str, str]:
-    ast_unique = json.loads((WORK / "ast_unique.json").read_text("utf-8"))
-    ast_vi_raw = json.loads((WORK / "ast_vi.json").read_text("utf-8"))
-    vstr_unique = json.loads((WORK / "vstr_unique.json").read_text("utf-8"))
-    vstr_vi_raw = json.loads((WORK / "vstr_vi.json").read_text("utf-8"))
+def sanitize_translations(work_dir: Path | None = None, new_ver: str | None = "3273853") -> dict[str, str]:
+    """Build the JP->VI mapping from the translation JSONs in ``work_dir``.
+
+    Defaults (no args) reproduce the old behaviour exactly: reads from the
+    module-level WORK dir and the ``new_3273853_*`` files. Pass ``new_ver=None``
+    to skip the new-strings block (e.g. when the caller already merged them).
+    """
+    work = work_dir if work_dir is not None else WORK
+    ast_unique = json.loads((work / "ast_unique.json").read_text("utf-8"))
+    ast_vi_raw = json.loads((work / "ast_vi.json").read_text("utf-8"))
+    vstr_unique = json.loads((work / "vstr_unique.json").read_text("utf-8"))
+    vstr_vi_raw = json.loads((work / "vstr_vi.json").read_text("utf-8"))
 
     ph_re = re.compile(r"\{[0-9]+\}|%[sd]|\\n")
     mapping = {}
@@ -116,9 +153,9 @@ def sanitize_translations() -> dict[str, str]:
     for idx, (_, src) in enumerate(vstr_unique):
         if str(idx) in vstr_vi_raw:
             mapping[src] = clean(src, vstr_vi_raw[str(idx)])
-    new_u_path = WORK / "new_3273853_unique.json"
-    new_v_path = WORK / "new_3273853_vi.json"
-    if new_u_path.is_file() and new_v_path.is_file():
+    new_u_path = work / f"new_{new_ver}_unique.json"
+    new_v_path = work / f"new_{new_ver}_vi.json"
+    if new_ver is not None and new_u_path.is_file() and new_v_path.is_file():
         new_unique = json.loads(new_u_path.read_text("utf-8"))
         new_vi = json.loads(new_v_path.read_text("utf-8"))
         for idx, src in enumerate(new_unique):
@@ -127,9 +164,14 @@ def sanitize_translations() -> dict[str, str]:
     return mapping
 
 
-def build_pool(trans_map: dict[str, str], jp_kids: dict[int, str], src_sha: str | None = None):
-    orig_raw = read_orig(POOL_REL, src_sha)
-    plain = V.decode_mmap(orig_raw)
+def build_jp_pool_bytes(pool_raw: bytes, trans_map: dict[str, str], jp_kids: dict[int, str]) -> tuple[bytes, dict[int, int], dict[str, int]]:
+    """Pure pool build: patch a VI VStringPool from original pool bytes.
+
+    No file reads/writes and no hardcoded pack names. Returns
+    (candidate_bytes, kid_map, vi_to_new_id). The 4-byte CRC32 fixup sits
+    inside unused hash padding (see the roundtrip assert at the end).
+    """
+    plain = V.decode_mmap(pool_raw)
     ht, b0, os0, hs0, cap0, cnt0 = struct.unpack_from("<6I", plain, 0)
     st_total, st_base, st_offs, st_start, st_cnt = struct.unpack_from("<5I", plain, ht)
     assert cnt0 == st_cnt
@@ -175,7 +217,7 @@ def build_pool(trans_map: dict[str, str], jp_kids: dict[int, str], src_sha: str 
     new_cnt = st_cnt + len(vi_to_new_id)
     full_payload = old_string_payload + bytes(new_payload)
     string_total = 20 + 4 * new_cnt + len(full_payload)
-    desired = len(orig_raw) - 4120
+    desired = len(pool_raw) - 4120
     hash_total = desired - string_total
     print(f"Pool: old_cnt={st_cnt}, added_unique_vi={len(vi_to_new_id)}, new_payload={len(new_payload)} B, hash_total={hash_total}")
 
@@ -222,29 +264,46 @@ def build_pool(trans_map: dict[str, str], jp_kids: dict[int, str], src_sha: str 
     )
     assert len(raw_plain) == desired
 
-    candidate = bytearray(V.encode_mmap(raw_plain, orig_raw))
-    target_crc = zlib.crc32(orig_raw) & 0xFFFFFFFF
+    candidate = bytearray(V.encode_mmap(raw_plain, pool_raw))
+    target_crc = zlib.crc32(pool_raw) & 0xFFFFFFFF
     fixup = 4120 + used
     assert patch_crc(candidate, target_crc, fixup), "Pool patch_crc failed"
-    assert len(candidate) == len(orig_raw)
+    assert len(candidate) == len(pool_raw)
     assert (zlib.crc32(bytes(candidate)) & 0xFFFFFFFF) == target_crc
-
-    dest = PAY / POOL_REL
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_bytes(bytes(candidate))
 
     # Roundtrip check (excluding the 4-byte CRC32 fixup inside unused hash padding)
     chk = V.decode_mmap(bytes(candidate))
     assert chk[:used] == raw_plain[:used] and chk[used + 4 :] == raw_plain[used + 4 :]
-    mp = LIVE / ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3299062.bytes"
+    return bytes(candidate), kid_map, vi_to_new_id
+
+
+def build_pool(trans_map: dict[str, str], jp_kids: dict[int, str], src_sha: str | None = None, *, pool_rel: str | None = None, out_dir: Path | None = None, manifest_path: Path | None = None, live: Path | None = None):
+    """Back-compat I/O wrapper: read the pool from LIVE, build it, write to PAY, verify vs the LIVE manifest.
+
+    Called with no optional args it behaves exactly as before. The pipeline
+    (step 2) will call ``build_jp_pool_bytes`` directly with CDN bytes instead.
+    """
+    rel = pool_rel if pool_rel is not None else POOL_REL
+    base = live if live is not None else LIVE
+    out = out_dir if out_dir is not None else PAY
+    orig_raw = read_orig(rel, src_sha, live=base)
+    candidate, kid_map, vi_to_new_id = build_jp_pool_bytes(orig_raw, trans_map, jp_kids)
+    dest = out / rel
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(candidate)
+    mp = manifest_path if manifest_path is not None else base / ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3299062.bytes"
     assert not C.verify(mp.read_bytes(), dest)
     print("[OK] VStringPool CRC & manifest verified!")
     return kid_map, vi_to_new_id
 
 
-def build_table(kid_map: dict[int, int], src_sha: str | None = None):
-    orig_raw = read_orig(TABLE_REL, src_sha)
-    source_plain = V.decode_mmap(orig_raw)
+def build_jp_table_bytes(table_raw: bytes, kid_map: dict[int, int]) -> tuple[bytes, int, int]:
+    """Pure table build: remap jp VStringIds and balance CRC32 from original table bytes.
+
+    No file reads/writes and no hardcoded pack names. Returns
+    (final_bytes, crc_rank, swaps_applied).
+    """
+    source_plain = V.decode_mmap(table_raw)
     plain = bytearray(source_plain)
     si = read_table_index(source_plain)
 
@@ -282,7 +341,7 @@ def build_table(kid_map: dict[int, int], src_sha: str | None = None):
         _, b = entries[i + 1]
         swaps.append((a, b, bytes(plain[m:b] + plain[a:m])))
 
-    cand = bytearray(V.encode_mmap(bytes(plain), orig_raw))
+    cand = bytearray(V.encode_mmap(bytes(plain), table_raw))
     base_crc = zlib.crc32(cand) & 0xFFFFFFFF
     cols = []
     for a, b, repl in swaps:
@@ -294,7 +353,7 @@ def build_table(kid_map: dict[int, int], src_sha: str | None = None):
         cols.append((zlib.crc32(cand) & 0xFFFFFFFF) ^ base_crc)
         cand[q:r] = saved
 
-    orig_crc = zlib.crc32(orig_raw) & 0xFFFFFFFF
+    orig_crc = zlib.crc32(table_raw) & 0xFFFFFFFF
     mask, rank = solve_columns(cols, orig_crc ^ base_crc)
     swapped = 0
     for i, (a, b, repl) in enumerate(swaps):
@@ -303,15 +362,28 @@ def build_table(kid_map: dict[int, int], src_sha: str | None = None):
             swapped += 1
 
     assert read_table_index(bytes(plain)) == si
-    final_cand = V.encode_mmap(bytes(plain), orig_raw)
-    assert len(final_cand) == len(orig_raw)
+    final_cand = V.encode_mmap(bytes(plain), table_raw)
+    assert len(final_cand) == len(table_raw)
     assert (zlib.crc32(final_cand) & 0xFFFFFFFF) == orig_crc
+    assert V.decode_mmap(final_cand) == bytes(plain)
+    return final_cand, rank, swapped
 
-    dest = PAY / TABLE_REL
+
+def build_table(kid_map: dict[int, int], src_sha: str | None = None, *, table_rel: str | None = None, out_dir: Path | None = None, manifest_path: Path | None = None, live: Path | None = None):
+    """Back-compat I/O wrapper: read the table from LIVE, build it, write to PAY, verify vs the LIVE manifest.
+
+    Called with no optional args it behaves exactly as before. The pipeline
+    (step 2) will call ``build_jp_table_bytes`` directly with CDN bytes instead.
+    """
+    rel = table_rel if table_rel is not None else TABLE_REL
+    base = live if live is not None else LIVE
+    out = out_dir if out_dir is not None else PAY
+    orig_raw = read_orig(rel, src_sha, live=base)
+    final_cand, rank, swapped = build_jp_table_bytes(orig_raw, kid_map)
+    dest = out / rel
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(final_cand)
-    assert V.decode_mmap(final_cand) == bytes(plain)
-    mp = LIVE / ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3299062.bytes"
+    mp = manifest_path if manifest_path is not None else base / ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3299062.bytes"
     assert not C.verify(mp.read_bytes(), dest)
     print(f"[OK] Language tables CRC & manifest verified! rank={rank}, swaps={swapped}")
 
@@ -345,16 +417,28 @@ def extract_live_jp_kids(pool_raw: bytes, table_raw: bytes) -> dict[int, str]:
     return jp_kids
 
 
-def main():
-    pool_sha = "e3773aea6277ef094e00bafdc803cad37e89a96f2a077eedd524d5ace8f57226"
-    table_sha = "3b681b639ae10ccacfea9e2a23b09db1261506eddc10e39499422a03f29f2c30"
-    orig_pool = read_orig(POOL_REL, pool_sha)
-    orig_table = read_orig(TABLE_REL, table_sha)
+def main(argv: list[str] | None = None):
+    """CLI: build the VI JP pool + table. No flags = the old 3299062 workflow."""
+    ap = argparse.ArgumentParser(description="Build VI JP VStringPool + language table from original .r files.")
+    ap.add_argument("--live", type=Path, default=LIVE, help="Game data dir (default: %(default)s)")
+    ap.add_argument("--work", type=Path, default=WORK, help="Translation JSON dir (default: %(default)s)")
+    ap.add_argument("--pay", type=Path, default=PAY, help="Payload output dir (default: %(default)s)")
+    ap.add_argument("--pool-rel", default=POOL_REL, help="Pool pack path inside the game data dir (default: %(default)s)")
+    ap.add_argument("--table-rel", default=TABLE_REL, help="Table pack path inside the game data dir (default: %(default)s)")
+    ap.add_argument("--pool-sha", default="e3773aea6277ef094e00bafdc803cad37e89a96f2a077eedd524d5ace8f57226", help="Expected SHA256 of the original pool (default: 3299062)")
+    ap.add_argument("--table-sha", default="3b681b639ae10ccacfea9e2a23b09db1261506eddc10e39499422a03f29f2c30", help="Expected SHA256 of the original table (default: 3299062)")
+    ap.add_argument("--manifest-ver", default="3299062", help="Version suffix of the 0release_*_3299062.bytes manifests (default: %(default)s)")
+    ap.add_argument("--new-ver", default="3273853", help="Version suffix of new_<ver>_unique/vi.json (empty string disables that block; default: %(default)s)")
+    args = ap.parse_args(argv)
+    orig_pool = read_orig(args.pool_rel, args.pool_sha, live=args.live)
+    orig_table = read_orig(args.table_rel, args.table_sha, live=args.live)
     jp_kids = extract_live_jp_kids(orig_pool, orig_table)
-    trans_map = sanitize_translations()
+    trans_map = sanitize_translations(work_dir=args.work, new_ver=args.new_ver or None)
     print(f"Loaded {len(trans_map)} translations for {len(jp_kids)} non-empty JP kids")
-    kid_map, _ = build_pool(trans_map, jp_kids, pool_sha)
-    build_table(kid_map, table_sha)
+    pool_mp = args.live / f".res/raw_base_package/ManifestFiles/0release_raw_base_package_{args.manifest_ver}.bytes"
+    table_mp = args.live / f".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_{args.manifest_ver}.bytes"
+    kid_map, _ = build_pool(trans_map, jp_kids, args.pool_sha, pool_rel=args.pool_rel, out_dir=args.pay, manifest_path=pool_mp, live=args.live)
+    build_table(kid_map, args.table_sha, table_rel=args.table_rel, out_dir=args.pay, manifest_path=table_mp, live=args.live)
 
 
 if __name__ == "__main__":
