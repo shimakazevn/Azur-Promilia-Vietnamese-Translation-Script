@@ -13,11 +13,13 @@
       "search_subpaths": [
         "AzurPromilia_TC"
       ],
-      "target_sha256": "a4ff2d338c30509172bc5a65deb320915bb84b55137eb14c61cdaf65b73bf9a6",
+      "target_sha256": "57460eca1152f4b9be560352ef4f7ece8bdc4e2f26fbeb08424de01f654d8e7c",
       "status": "ready",
-      "previous_sha256": [],
+      "previous_sha256": [
+        "a4ff2d338c30509172bc5a65deb320915bb84b55137eb14c61cdaf65b73bf9a6"
+      ],
       "payload_dir": "tw_launcher",
-      "size": 29426764
+      "size": 29427235
     },
     {
       "id": "jp_launcher",

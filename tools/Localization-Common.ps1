@@ -947,6 +947,9 @@ function Replace-BytesVerified([byte[]]$Content, [string]$Target, [string]$Expec
 
 function Assert-GameResource([string]$Path, $Entry, [bool]$Patched) {
     $expected = if ($Patched) { $Entry.target_sha256 } else { $Entry.source_sha256 }
+    if (-not $Patched -and [IO.File]::Exists($Path) -and (Get-FileSha256 $Path) -eq $expected) {
+        if ((Get-Item -LiteralPath $Path).Length -ne [long]$Entry.size) { return }
+    }
     $checkCrc = $Entry.relative_path.EndsWith('.r') -or
         ($Entry.relative_path -eq 'resources.assets' -and $Entry.PSObject.Properties.Name -contains 'crc32')
     $fullCrc = [uint32]0

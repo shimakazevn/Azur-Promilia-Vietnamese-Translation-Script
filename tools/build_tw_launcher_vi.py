@@ -132,6 +132,13 @@ def rebuild_asar(raw: bytes, vi_dict: dict[str, str]) -> tuple[bytes, str]:
                 if '"./zh-TW.json"' in txt and '"./zh-CN.json"' in txt:
                     content = patch_i18n_chunk(txt, vi_dict).encode("utf-8")
                     patched_chunk_path = rel
+            elif rel.startswith("_next/static/css/") and rel.endswith(".css"):
+                vi_css = (
+                    '\nhtml{font-size:92%!important;}'
+                    '\nhtml,body{font-family:"Segoe UI","Microsoft YaHei",sans-serif!important;}'
+                    '\nbutton,a,span,div,p,label{letter-spacing:-0.01em;}\n'
+                )
+                content = content + vi_css.encode("utf-8")
 
             new_sz = len(content)
             meta["offset"] = str(cur_offset)
