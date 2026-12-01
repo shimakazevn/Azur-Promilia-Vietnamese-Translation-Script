@@ -576,6 +576,90 @@ def tw_write_staged_file(staging: Path, rel: str, data: bytes) -> Path:
     return out
 
 
+def tw_payload_files(plan: dict) -> list[Path]:
+    root = PAYLOAD_VI / "tw_game"
+    return [root / e["relative_path"] for e in plan.get("files", [])]
+
+
+def tw_backup_payload(plan: dict, tw_ver: str) -> dict:
+    backup_root = SCRATCH / f"tw_{tw_ver}_backup_before_apply"
+    latest = backup_root / "latest"
+    previous = backup_root / "previous"
+    if previous.exists():
+        shutil.rmtree(previous)
+    if latest.exists():
+        latest.replace(previous)
+    latest.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for src in tw_payload_files(plan):
+        if not src.is_file():
+            continue
+        rel = src.relative_to(PAYLOAD_VI / "tw_game")
+        dst = latest / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+        copied.append(str(rel))
+    plan_backup = latest / "tw-deployment-vi.json"
+    plan_backup.write_text((TOOLS / "tw-deployment-vi.json").read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+    return {"backup_dir": str(latest), "previous_dir": str(previous) if previous.exists() else None, "files": len(copied)}
+
+
+def tw_promote_staging(rebuild_report: dict, tw_ver: str) -> dict:
+    if not rebuild_report.get("ok"):
+        raise PendingTranslationError("Refusing to promote TW staging: rebuild verification not 14/14 OK")
+    plan = rebuild_report["expected_plan"]
+    staging = Path(rebuild_report["staging_dir"])
+    backup = tw_backup_payload(plan, tw_ver)
+
+    changed = []
+    for entry in plan["files"]:
+        rel = entry["relative_path"]
+        src = staging / rel
+        dst = PAYLOAD_VI / "tw_game" / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        data = src.read_bytes()
+        before = dst.read_bytes() if dst.is_file() else None
+        if before != data:
+            dst.write_bytes(data)
+            changed.append(rel)
+
+    plan_txt = json.dumps(plan, ensure_ascii=False, indent=2) + "\n"
+    plan_path = TOOLS / "tw-deployment-vi.json"
+    before_plan = plan_path.read_text(encoding="utf-8") if plan_path.is_file() else None
+    plan_changed = before_plan != plan_txt
+    if plan_changed:
+        plan_path.write_text(plan_txt, encoding="utf-8", newline="\n")
+
+    payload_checks = tw_compare_dir(PAYLOAD_VI / "tw_game", plan, missing_error="missing_in_payload")
+    ok = all(c["ok"] for c in payload_checks)
+    if not ok:
+        bad = [c for c in payload_checks if not c["ok"]]
+        raise PendingTranslationError(f"TW payload post-verify failed: {bad[:3]}")
+
+    # C.verify for rebuilt packs present in staging.
+    for pkg in ("raw_base_package", "raw_streaming_package"):
+        mf_rel = f".res/{pkg}/ManifestFiles/0release_{pkg}_{tw_ver}.bytes"
+        mf = (PAYLOAD_VI / "tw_game" / mf_rel).read_bytes()
+        pack_rel = next(e["relative_path"] for e in plan["files"] if e["relative_path"].startswith(f".res/{pkg}/BundleFiles/"))
+        errs = C.verify(mf, PAYLOAD_VI / "tw_game" / pack_rel)
+        if errs:
+            raise PendingTranslationError(f"TW post-verify C.verify failed for {pack_rel}: {errs}")
+
+    def_mf = (PAYLOAD_VI / "tw_game" / f".res/default_package/ManifestFiles/0release_default_package_{tw_ver}.bytes").read_bytes()
+    ast_rel = next(e["relative_path"] for e in plan["files"] if e["relative_path"].startswith(".res/default_package/BundleFiles/"))
+    ast_errs = C.verify(def_mf, PAYLOAD_VI / "tw_game" / ast_rel)
+    if ast_errs:
+        raise PendingTranslationError(f"TW post-verify C.verify failed for {ast_rel}: {ast_errs}")
+
+    return {
+        "backup": backup,
+        "changed_files": changed,
+        "plan_changed": plan_changed,
+        "payload_ok": ok,
+        "payload_checks": payload_checks,
+    }
+
+
 def tw_copy_payload_to_staging(staging: Path, rel: str) -> Path:
     src = PAYLOAD_VI / "tw_game" / rel
     if not src.is_file():
@@ -766,13 +850,13 @@ def tw_manifest_ranges_for_ast(old_mf: dict, new_mf_bytes: bytes, pack_index: in
     return ranges
 
 
-def tw_compare_staging(staging: Path, plan: dict) -> list[dict]:
+def tw_compare_dir(root: Path, plan: dict, missing_error: str = "missing_file") -> list[dict]:
     checks = []
     for entry in plan.get("files", []):
         rel = entry["relative_path"]
-        p = staging / rel
+        p = root / rel
         if not p.is_file():
-            checks.append({"relative_path": rel, "ok": False, "error": "missing_in_staging"})
+            checks.append({"relative_path": rel, "ok": False, "error": missing_error})
             continue
         data = p.read_bytes()
         actual = {
@@ -791,6 +875,41 @@ def tw_compare_staging(staging: Path, plan: dict) -> list[dict]:
             item["error"] = "mismatch"
         checks.append(item)
     return checks
+
+
+def tw_compare_staging(staging: Path, plan: dict) -> list[dict]:
+    return tw_compare_dir(staging, plan, missing_error="missing_in_staging")
+
+
+def tw_expected_plan(old_plan: dict, tw_ver: str, staging: Path) -> dict:
+    """Build expected deployment plan for staging verification/promotion."""
+    plan = json.loads(json.dumps(old_plan, ensure_ascii=False))
+    plan["resource_version"] = str(tw_ver)
+    plan["status"] = "ready"
+    old_ver = str(old_plan.get("resource_version", ""))
+    ver_re = re.compile(rf"(?<=_){re.escape(old_ver)}(?=\.(?:bytes|hash)$)")
+    new_files = []
+    for entry in plan.get("files", []):
+        rel = ver_re.sub(str(tw_ver), entry["relative_path"])
+        src = staging / rel
+        if not src.is_file():
+            # allow unchanged non-manifest files that kept old relative path
+            src_old = staging / entry["relative_path"]
+            if src_old.is_file():
+                rel = entry["relative_path"]
+                src = src_old
+            else:
+                raise FileNotFoundError(f"Staging missing expected file for plan: {rel}")
+        data = src.read_bytes()
+        entry["relative_path"] = rel
+        entry["size"] = len(data)
+        entry["crc32"] = zlib.crc32(data) & 0xFFFFFFFF
+        entry["target_sha256"] = sha256_bytes(data)
+        if "manifest_hash_for" in entry:
+            entry["manifest_hash_for"] = rel.replace(".hash", ".bytes")
+        new_files.append(entry)
+    plan["files"] = new_files
+    return plan
 
 
 def rebuild_tw_payload(tw_ver: str, analysis: dict, plan: dict) -> dict:
@@ -910,7 +1029,8 @@ def rebuild_tw_payload(tw_ver: str, analysis: dict, plan: dict) -> dict:
             continue
         tw_copy_payload_to_staging(staging, rel)
 
-    checks = tw_compare_staging(staging, plan)
+    expected_plan = tw_expected_plan(plan, tw_ver, staging)
+    checks = tw_compare_dir(staging, expected_plan, missing_error="missing_in_staging")
     ok_count = sum(1 for c in checks if c["ok"])
     return {
         "staging_dir": str(staging),
@@ -919,6 +1039,7 @@ def rebuild_tw_payload(tw_ver: str, analysis: dict, plan: dict) -> dict:
         "total": len(checks),
         "checks": checks,
         "ast": rep,
+        "expected_plan": expected_plan,
     }
 
 
@@ -1402,7 +1523,8 @@ def main() -> None:
     ap.add_argument("--pc-ver", default=None, help="Explicit PC JP resource_version (used with --fetch-cdn)")
     ap.add_argument("--android-ver", default=None, help="Explicit Android JP resource_version (used with --fetch-cdn)")
     ap.add_argument("--tw-ver", default=None, help="Explicit TW resource_version (requires --fetch-cdn; no auto-detect, no JIMI API)")
-    ap.add_argument("--tw-rebuild", action="store_true", help="Opt in to TW auto-rebuild (requires --fetch-cdn --tw-ver; analysis only for now)")
+    ap.add_argument("--tw-rebuild", action="store_true", help="Opt in to TW auto-rebuild (requires --fetch-cdn --tw-ver)")
+    ap.add_argument("--tw-rebuild-apply", action="store_true", help="Promote verified TW staging to payload-vi/tw_game (requires --tw-rebuild)")
     ap.add_argument("--tw-extra-vi", type=Path, default=TOOLS / "tw_extra_vi.json", help="Path to TW extra VI dictionary JSON (default: tools/tw_extra_vi.json)")
     ap.add_argument("--fetch-cdn", action="store_true", help="Fetch clean original manifests/packs from Yostar/TW CDN")
     ap.add_argument("--android-serial", default=None, help="ADB device serial (optional)")
@@ -1415,11 +1537,13 @@ def main() -> None:
     ap.add_argument("--publish", action="store_true", help="Commit, push, and create GitHub Release")
     args = ap.parse_args()
 
+    if args.tw_rebuild_apply and not args.tw_rebuild:
+        raise ValueError("--tw-rebuild-apply requires --tw-rebuild")
     if args.tw_rebuild:
         if not args.fetch_cdn or args.tw_ver is None:
             raise ValueError("--tw-rebuild requires --fetch-cdn --tw-ver")
         if args.publish:
-            raise ValueError("--tw-rebuild cannot be combined with --publish until auto-rebuild is implemented")
+            raise ValueError("--tw-rebuild cannot be combined with --publish in this step")
 
     tw_report: dict = {"skipped": True}
     tw_analysis: dict | None = None
@@ -1456,6 +1580,18 @@ def main() -> None:
                     "ast": rebuild_report.get("ast"),
                 },
             })
+            if args.tw_rebuild_apply:
+                apply_report = tw_promote_staging(rebuild_report, args.tw_ver)
+                tw_report["rebuild_status"] = "applied" if apply_report["payload_ok"] else "apply_failed"
+                tw_report["apply"] = {
+                    "backup_dir": apply_report["backup"]["backup_dir"],
+                    "previous_backup_dir": apply_report["backup"]["previous_dir"],
+                    "changed_files": apply_report["changed_files"],
+                    "plan_changed": apply_report["plan_changed"],
+                    "payload_ok": apply_report["payload_ok"],
+                    "payload_ok_count": sum(1 for c in apply_report["payload_checks"] if c["ok"]),
+                    "payload_total": len(apply_report["payload_checks"]),
+                }
         else:
             tw_report.update(diff_tw_manifests(args.tw_ver, args.dry_run, fetched))
 
@@ -1465,17 +1601,22 @@ def main() -> None:
     rel_ver = bump_version(cur_rel_ver) if args.version == "auto" else args.version
 
     if tw_analysis is not None:
+        applied = bool(args.tw_rebuild_apply and tw_report.get("apply", {}).get("payload_ok"))
         summary = {
             "target_release": rel_ver,
             "pc": {"skipped": True},
             "android": {"skipped": True},
             "tw": tw_report,
-            "dry_run": True,
-            "forced_dry_run": True,
-            "blocked": "TW rebuild wrote staging only; no payload/deployment JSON/publish was modified.",
+            "dry_run": not applied,
+            "forced_dry_run": not applied,
+            "blocked": None if applied else "TW rebuild wrote staging only; no payload/deployment JSON/publish was modified.",
         }
+        if applied:
+            summary["note"] = "TW staging promoted to payload-vi/tw_game after 14/14 staging+payload verification. No publish/build/release executed."
         print(json.dumps(summary, ensure_ascii=False, indent=2))
         if not tw_report.get("rebuild", {}).get("ok", False):
+            raise SystemExit(2)
+        if args.tw_rebuild_apply and not tw_report.get("apply", {}).get("payload_ok", False):
             raise SystemExit(2)
         return
 
