@@ -1601,7 +1601,7 @@ namespace AzurPromiliaVIInstaller
 
             TextBlock lblDeblurHint = new TextBlock
             {
-                Text = "Bỏ làm mờ (Tắt hiệu ứng mờ khi zoom sát, mặc định Tắt):",
+                Text = "Uncensored (gỡ mờ — tắt hiệu ứng mờ khi zoom sát, mặc định Tắt):",
                 Foreground = new SolidColorBrush(Color.FromRgb(200, 212, 232)),
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -1613,7 +1613,7 @@ namespace AzurPromiliaVIInstaller
                 Margin = new Thickness(10, 0, 12, 0),
                 Foreground = new SolidColorBrush(Color.FromRgb(170, 185, 210))
             };
-            _btnDeblurToggle = MakeButton("Bật Bỏ làm mờ", 142, 27,
+            _btnDeblurToggle = MakeButton("Bật Uncensored", 142, 27,
                 Color.FromRgb(52, 62, 84), Color.FromRgb(42, 50, 70), Color.FromArgb(65, 255, 255, 255), false);
             _btnDeblurToggle.Click += (s, e) => ToggleDeblurAsync();
 
@@ -2120,7 +2120,7 @@ namespace AzurPromiliaVIInstaller
                 deblurOn ? Color.FromRgb(255, 200, 100) :
                 ds.IndexOf("Đang TẮT") >= 0 ? Color.FromRgb(145, 215, 175) :
                 Color.FromRgb(170, 185, 210));
-            _btnDeblurToggle.Content = deblurOn ? "Tắt Bỏ làm mờ" : "Bật Bỏ làm mờ";
+            _btnDeblurToggle.Content = deblurOn ? "Tắt Uncensored" : "Bật Uncensored";
         }
 
         private void SyncLocalVersionFromStatus(string preferredVersion)
@@ -2328,7 +2328,7 @@ namespace AzurPromiliaVIInstaller
             string dataRoot = Helpers.ResolveGameDataDir(gameDir, tw);
             if (string.IsNullOrEmpty(gameDir) || string.IsNullOrEmpty(dataRoot) || !Directory.Exists(dataRoot))
             {
-                MessageBox.Show(this, "Chưa tìm thấy thư mục Game " + srvTag + " để bật/tắt Bỏ làm mờ!", "Thiếu đường dẫn", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, "Chưa tìm thấy thư mục Game " + srvTag + " để bật/tắt Uncensored (gỡ mờ)!", "Thiếu đường dẫn", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -2338,10 +2338,10 @@ namespace AzurPromiliaVIInstaller
             if (!currentlyOn)
             {
                 if (MessageBox.Show(this,
-                    "Bật tính năng Bỏ làm mờ (Deblur) cho Azur Promilia " + srvTag + "?\n\n" +
+                    "Bật tính năng Uncensored (gỡ mờ) cho Azur Promilia " + srvTag + "?\n\n" +
                     "• Tắt hiệu ứng làm mờ/ẩn nhân vật khi zoom sát hoặc xoay góc camera từ dưới lên (" + fileCntStr + " file).\n" +
-                    "• Tính năng này mặc định TẮT để an toàn tối đa; bạn có thể bấm nút 'Tắt Bỏ làm mờ' bất kỳ lúc nào để khôi phục nguyên bản.",
-                    "Xác nhận Bật Bỏ làm mờ (Deblur)", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    "• Tính năng này mặc định TẮT để an toàn tối đa; bạn có thể bấm nút 'Tắt Uncensored' bất kỳ lúc nào để khôi phục nguyên bản.",
+                    "Xác nhận Bật Uncensored (gỡ mờ)", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 {
                     return;
                 }
@@ -2349,17 +2349,17 @@ namespace AzurPromiliaVIInstaller
             else
             {
                 if (MessageBox.Show(this,
-                    "Tắt Bỏ làm mờ (Deblur) và khôi phục nguyên bản cho " + srvTag + " Game?",
-                    "Xác nhận Tắt Bỏ làm mờ", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    "Tắt Uncensored (gỡ mờ) và khôi phục nguyên bản cho " + srvTag + " Game?",
+                    "Xác nhận Tắt Uncensored", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 {
                     return;
                 }
             }
 
-            SetBusy(true, currentlyOn ? "Đang tắt Bỏ làm mờ (khôi phục nguyên bản)..." : "Đang bật Bỏ làm mờ (Deblur)...");
+            SetBusy(true, currentlyOn ? "Đang tắt Uncensored (khôi phục nguyên bản)..." : "Đang bật Uncensored (gỡ mờ)...");
             if (!EnsureTargetProcessClosed(procName, "Game " + procName + ".exe"))
             {
-                SetBusy(false, "Đã hủy thao tác Bỏ làm mờ.");
+                SetBusy(false, "Đã hủy thao tác Uncensored.");
                 return;
             }
             SetProgress(0, null);
@@ -2381,7 +2381,7 @@ namespace AzurPromiliaVIInstaller
                         Log("Thư mục game cần quyền Quản trị viên (UAC)...");
 
                     string act = currentlyOn ? "Restore" : "Apply";
-                    Log((currentlyOn ? "Đang TẮT" : "Đang BẬT") + " Bỏ làm mờ (" + scriptName + " -Action " + act + ")...");
+                    Log((currentlyOn ? "Đang TẮT" : "Đang BẬT") + " Uncensored (" + scriptName + " -Action " + act + ")...");
                     int rc = Helpers.RunPsScript(
                         deblurScript,
                         "-Action " + act + " -Language vi -Hint \"" + gameDir + "\"",
@@ -2393,18 +2393,18 @@ namespace AzurPromiliaVIInstaller
                     {
                         SetProgress(100, null);
                         RefreshLocalStatuses();
-                        string msg = currentlyOn ? "Đã TẮT Bỏ làm mờ (khôi phục nguyên bản)!" : "Đã BẬT Bỏ làm mờ (Deblur) thành công!";
+                        string msg = currentlyOn ? "Đã TẮT Uncensored (khôi phục nguyên bản)!" : "Đã BẬT Uncensored (gỡ mờ) thành công!";
                         SetBusy(false, msg);
                         MessageBox.Show(this, msg, "Hoàn tất", MessageBoxButton.OK, MessageBoxImage.Information);
                     });
                 }
                 catch (Exception ex)
                 {
-                    Log("[LỖI Deblur] " + ex.Message);
+                    Log("[LỖI Uncensored] " + ex.Message);
                     RunOnUi(() =>
                     {
                         RefreshLocalStatuses();
-                        SetBusy(false, "Thao tác Bỏ làm mờ thất bại.");
+                        SetBusy(false, "Thao tác Uncensored thất bại.");
                         MessageBox.Show(this, "Lỗi: " + ex.Message, "Thất bại", MessageBoxButton.OK, MessageBoxImage.Error);
                     });
                 }
@@ -2636,7 +2636,7 @@ namespace AzurPromiliaVIInstaller
                         string deblurScript = Path.Combine(_packRoot, "tools", deblurScriptName);
                         if (File.Exists(deblurScript) && Helpers.CheckDeblurStatus(_packRoot, gameDir, tw).IndexOf("Đang TẮT") < 0)
                         {
-                            Log("Đang khôi phục các file Bỏ làm mờ (nếu có)...");
+                            Log("Đang khôi phục các file Uncensored (nếu có)...");
                             Helpers.RunPsScript(deblurScript, "-Action Restore -Language vi -Hint \"" + gameDir + "\"", Log, needAdmin && !Helpers.IsAdmin());
                         }
                     }

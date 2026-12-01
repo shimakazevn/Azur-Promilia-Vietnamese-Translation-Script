@@ -8,6 +8,7 @@
   "jp_builtin_version": "3075915",
   "jp_launcher_version": "1.8.1",
   "deblur_supported": false,
+  "uncensored_supported": false,
   "full_package": {
     "filename": "AzurPromilia-Localization-Full-vi-v1.0.17.zip",
     "size": 274673751,
@@ -25,6 +26,7 @@
     "region": "tw",
     "resource_version": "3293973",
     "deblur_supported": true,
+    "uncensored_supported": true,
     "filename": "AzurPromilia-Localization-TW-vi-v1.0.17.zip",
     "size": 306444810,
     "sha256": "333fb60c276c189765a1f007e9204a15b7b4433a025beb8974b02f1a083faab5",

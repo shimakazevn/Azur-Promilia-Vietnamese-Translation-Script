@@ -1815,20 +1815,29 @@ public class MainActivity extends Activity {
                         : null;
                 JSONObject androidRem = remoteInfo != null ? remoteInfo.optJSONObject("android") : null;
 
-                String targetRel = perfRem != null
-                        ? perfRem.optString("relative_path", "raw_streaming_package/BundleFiles/siybjb4yevdjs7yv6iiw.r")
-                        : "raw_streaming_package/BundleFiles/siybjb4yevdjs7yv6iiw.r";
-
+                String targetRel = perfRem != null ? perfRem.optString("relative_path", "") : "";
                 JSONObject baseItem = null;
-                for (int i = 0; i < files.length(); i++) {
-                    JSONObject it = files.getJSONObject(i);
-                    if (targetRel.equals(it.getString("relative_path").replace('\\', '/'))) {
-                        baseItem = it;
-                        break;
+                if (!targetRel.isEmpty()) {
+                    for (int i = 0; i < files.length(); i++) {
+                        JSONObject it = files.getJSONObject(i);
+                        if (targetRel.equals(it.getString("relative_path").replace('\\', '/'))) {
+                            baseItem = it;
+                            break;
+                        }
                     }
                 }
                 if (baseItem == null) {
-                    throw new RuntimeException("Không tìm thấy entry " + targetRel + " trong manifest.");
+                    for (int i = 0; i < files.length(); i++) {
+                        JSONObject it = files.getJSONObject(i);
+                        if (!it.optString("perf_target_sha256", "").isEmpty()) {
+                            baseItem = it;
+                            targetRel = it.getString("relative_path").replace('\\', '/');
+                            break;
+                        }
+                    }
+                }
+                if (baseItem == null) {
+                    throw new RuntimeException("Không tìm thấy entry bảng đồ họa (perf_target_sha256) trong manifest.");
                 }
 
                 String srcSha = baseItem.getString("source_sha256").toLowerCase(Locale.ROOT);
