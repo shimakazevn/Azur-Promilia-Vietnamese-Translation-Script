@@ -2563,6 +2563,96 @@ namespace AzurPromiliaVIInstaller
             return true;
         }
 
+        private static List<Process> GetProcessesInDir(string procName, string dirScope)
+        {
+            var matched = new List<Process>();
+            if (string.IsNullOrEmpty(dirScope)) return matched;
+            string prefix;
+            try
+            {
+                prefix = Path.GetFullPath(dirScope).TrimEnd('\\', '/') + "\\";
+            }
+            catch
+            {
+                return matched;
+            }
+            Process[] procs = Process.GetProcessesByName(procName);
+            if (procs == null || procs.Length == 0) return matched;
+            foreach (Process p in procs)
+            {
+                bool keep = false;
+                try
+                {
+                    if (!p.HasExited && p.MainModule != null && !string.IsNullOrEmpty(p.MainModule.FileName))
+                    {
+                        string exePath = Path.GetFullPath(p.MainModule.FileName);
+                        if (exePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                        {
+                            keep = true;
+                        }
+                    }
+                }
+                catch { }
+                if (keep) matched.Add(p);
+                else { try { p.Dispose(); } catch { } }
+            }
+            return matched;
+        }
+
+        private bool EnsureProcessInDirClosed(string procName, string dirScope, string displayLabel)
+        {
+            List<Process> matched = GetProcessesInDir(procName, dirScope);
+            if (matched.Count == 0) return true;
+            try
+            {
+                if (MessageBox.Show(this,
+                    displayLabel + " vẫn đang chạy trong thư mục cài đặt (có thể đang thu gọn ở khay hệ thống nên khóa file).\n\n" +
+                    "Bạn có muốn đóng hoàn toàn " + displayLabel + " ngay bây giờ để tiếp tục không?",
+                    "Đóng tiến trình đang chạy", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                {
+                    return false;
+                }
+                foreach (Process p in matched)
+                {
+                    try
+                    {
+                        if (!p.HasExited)
+                        {
+                            try { p.CloseMainWindow(); } catch { }
+                            if (!p.WaitForExit(1500) && !p.HasExited)
+                            {
+                                p.Kill();
+                                p.WaitForExit(4000);
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
+            finally
+            {
+                foreach (Process p in matched)
+                {
+                    try { p.Dispose(); } catch { }
+                }
+            }
+            Thread.Sleep(250);
+            List<Process> left = GetProcessesInDir(procName, dirScope);
+            int remaining = left.Count;
+            foreach (Process p in left)
+            {
+                try { p.Dispose(); } catch { }
+            }
+            if (remaining > 0)
+            {
+                MessageBox.Show(this,
+                    "Không thể tự đóng " + displayLabel + " (có thể đang chạy với quyền Administrator). Vui lòng tắt thủ công rồi thử lại.",
+                    "Không thể đóng tiến trình", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+            return true;
+        }
+
         private void StartInstallOrUpdate()
         {
             if (_busy) return;
@@ -2587,6 +2677,10 @@ namespace AzurPromiliaVIInstaller
             if (!tw && !string.IsNullOrEmpty(launcherDir) && Helpers.CheckLauncherStatus(_packRoot, launcherDir, false).IndexOf("Đã cài") < 0)
             {
                 if (!EnsureTargetProcessClosed("AZUPRO_JP_Gamelauncher", "Launcher gốc (AZUPRO_JP_Gamelauncher.exe)")) return;
+            }
+            if (tw && !string.IsNullOrEmpty(launcherDir) && Helpers.CheckLauncherStatus(_packRoot, launcherDir, true).IndexOf("Đã cài") < 0)
+            {
+                if (!EnsureProcessInDirClosed("launcher", launcherDir, "JIMI Launcher (launcher.exe)")) return;
             }
             SetBusy(true, "Đang chuẩn bị cài đặt...");
             SetProgress(0, null);
@@ -2720,6 +2814,7 @@ namespace AzurPromiliaVIInstaller
             string launcherDir = _txtLauncherPath.Text.Trim();
             if (!string.IsNullOrEmpty(gameDir) && !EnsureTargetProcessClosed(procName, "Game " + procName + ".exe")) return;
             if (!tw && !string.IsNullOrEmpty(launcherDir) && !EnsureTargetProcessClosed("AZUPRO_JP_Gamelauncher", "Launcher gốc (AZUPRO_JP_Gamelauncher.exe)")) return;
+            if (tw && !string.IsNullOrEmpty(launcherDir) && !EnsureProcessInDirClosed("launcher", launcherDir, "JIMI Launcher (launcher.exe)")) return;
             SetBusy(true, "Đang khôi phục bản gốc...");
             SetProgress(35, "Đang khôi phục bản gốc...");
             ThreadPool.QueueUserWorkItem(_ =>
