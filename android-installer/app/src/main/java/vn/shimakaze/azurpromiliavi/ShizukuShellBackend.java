@@ -424,6 +424,7 @@ final class ShizukuShellBackend {
                 File staged = new File(stDir, rel);
                 if (!staged.isFile()) staged = new File(stDir, "android_game/" + rel);
                 if (!staged.isFile()) staged = new File(stDir, "android_perf/" + rel);
+                if (!staged.isFile()) staged = new File(stDir, "android_deblur/" + rel);
                 if (!staged.isFile() || staged.length() != size || !sha256File(staged).equals(tgtSha)) {
                     if (legacy) {
                         stagedFiles.add(null);

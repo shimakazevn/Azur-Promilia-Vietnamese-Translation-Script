@@ -1,13 +1,58 @@
-﻿{
-    "runtime_login_verified":  false,
-    "files":  [
-
-              ],
-    "region":  "jp",
-    "readonly_files":  [
-
-                       ],
-    "game_version":  "1.0.2",
-    "resource_version":  "3299062",
-    "format":  1
+{
+  "format": 1,
+  "region": "jp",
+  "game_version": "1.0.2",
+  "resource_version": "3299062",
+  "files": [
+    {
+      "relative_path": "StreamingAssets/.res/default_package/6ffhq8vxxcxhajv2smenba.r",
+      "source_sha256": "a6d16f6bf54574079699057abe500a394cd6d7f8cfef70c8a7ca9978ed07d5d6",
+      "target_sha256": "8f1e44219c451af2d16ac7aa14b5c1fb98d693bbe07e5b3668ad601523c516f1",
+      "size": 5242318,
+      "crc32": 1931806871,
+      "segments": []
+    },
+    {
+      "relative_path": "StreamingAssets/.res/default_package/f4izs5z5g3dowxewfbsww.r",
+      "source_sha256": "dfca7050aa65e6370ff22b2edb7005e28328d50b400b0854cd91032a8220cda1",
+      "target_sha256": "1773f99f4a9861f6fa412622664192c158b461242bacfd4c5d83c21da6e5673f",
+      "size": 5236872,
+      "crc32": 3357752854,
+      "segments": []
+    },
+    {
+      "relative_path": "StreamingAssets/.res/default_package/vrvljtvqpritdz11tc6eg.r",
+      "source_sha256": "d0a8b601a4ea6d59c04e288ae66be25de533e8c65b97ce9c7398fe6ff9a934b1",
+      "target_sha256": "0114ad665f64052168c7e5a733179cb80976aafb86f6f520f130773dc4232fac",
+      "size": 4744960,
+      "crc32": 4132850739,
+      "segments": []
+    },
+    {
+      "relative_path": ".res/default_package/BundleFiles/7dzod5svmcfvkdo6uga.r",
+      "kind": "bundle_container",
+      "size": 4722083,
+      "crc32": 549950603,
+      "source_sha256": "1d9a6b0a2d8fbc0dc1edceae0179cb4743da3c5e48bbe368c61124e31f6a1790",
+      "target_sha256": "1790b5babd94e285d696f5218ab758df5bd563e8380022e4897dba34ae8b01db"
+    },
+    {
+      "relative_path": ".res/default_package/BundleFiles/d8iesszulsgqq4gcfb3wag.r",
+      "kind": "bundle_container",
+      "size": 5195906,
+      "crc32": 3433545898,
+      "source_sha256": "9c8b88d3ec4e5797691cf5fd31a914c6db38f7e2832b50ec08c4f00c5e64b72b",
+      "target_sha256": "963be2acb7d286ab2232f843d1d8d1fe8c910b19e7cfc2b7db5660c986b9f264"
+    },
+    {
+      "relative_path": ".res/default_package/BundleFiles/q5vigyp2aktv7lbyfymta.r",
+      "kind": "bundle_container",
+      "size": 4744958,
+      "crc32": 2715720418,
+      "source_sha256": "301a4fe181168c9ff9ad1350192868671e837fb7e9a0545d5869c8bd4c40c816",
+      "target_sha256": "88a98c9ec64b7d6e22df3a464afd0a696bfa11c3de27b15dae69712f33e97a5b"
+    }
+  ],
+  "readonly_files": [],
+  "runtime_login_verified": false
 }
