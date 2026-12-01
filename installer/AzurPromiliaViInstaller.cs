@@ -2158,7 +2158,7 @@ namespace AzurPromiliaVIInstaller
                 lLbl.Text = tw ? "Thư mục Launcher TW (JIMI launcher.exe):" : "Thư mục Launcher JP (AZUPRO_JP_Gamelauncher):";
             _launcherInputRow.IsEnabled = true;
             _launcherLabelRow.Opacity = 1.0;
-            _btnLaunch.Content = tw ? "Mở Game (TW)" : "Mở Launcher";
+            _btnLaunch.Content = "Mở Launcher";
         }
 
         private void SwitchServer(string server)
@@ -2986,8 +2986,8 @@ namespace AzurPromiliaVIInstaller
                 PauseBgmForGameLaunch();
                 Process.Start(new ProcessStartInfo
                 {
-                    FileName = hasGame ? Path.Combine(gameDir, "AzurPromilia.exe") : Path.Combine(lDir, "launcher.exe"),
-                    WorkingDirectory = hasGame ? gameDir : lDir,
+                    FileName = hasLhr ? Path.Combine(lDir, "launcher.exe") : Path.Combine(gameDir, "AzurPromilia.exe"),
+                    WorkingDirectory = hasLhr ? lDir : gameDir,
                     UseShellExecute = true
                 });
                 return;
@@ -3118,7 +3118,16 @@ namespace AzurPromiliaVIInstaller
             }
             catch { /* Never block launching the game when offline */ }
 
-            if (tw && !string.IsNullOrEmpty(g) && File.Exists(Path.Combine(g, "AzurPromilia.exe")))
+            if (tw && !string.IsNullOrEmpty(l) && File.Exists(Path.Combine(l, "launcher.exe")))
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = Path.Combine(l, "launcher.exe"),
+                    WorkingDirectory = l,
+                    UseShellExecute = true
+                });
+            }
+            else if (tw && !string.IsNullOrEmpty(g) && File.Exists(Path.Combine(g, "AzurPromilia.exe")))
             {
                 Process.Start(new ProcessStartInfo
                 {

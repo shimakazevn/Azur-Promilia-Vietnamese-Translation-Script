@@ -162,8 +162,8 @@
     },
     {
       "path": "tools/tw-deblur-deployment.json",
-      "size": 247760,
-      "sha256": "0bc2329e4d673507241a7359c8b91b2c14535a6cf9a518227dd9fdb26a2fa33b"
+      "size": 228778,
+      "sha256": "561639d55481eee8bf77b862d6daded5ca40d3d693a5d36e6b6a10aaa8d54ed5"
     },
     {
       "path": "tools/tw-deployment-vi.json",

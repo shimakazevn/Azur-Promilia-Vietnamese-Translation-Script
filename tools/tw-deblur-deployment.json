@@ -1,16 +1,51 @@
 {
   "format": 1,
   "region": "tw",
-  "resource_version": "3273850",
-  "builtin_version": "3060618",
+  "resource_version": "3293973",
+  "language": "vi",
+  "status": "ready",
+  "payload_root": "payload-vi/tw_deblur",
+  "backup_dir": ".tw-deblur-3293973-backup",
   "files": [
     {
+      "relative_path": ".res/default_package/BundleFiles/995kpf4cm71no6pm0e2w.r",
+      "size": 5195369,
+      "crc32": 3262374898,
+      "source_sha256": "ff18717d6a1c623b95e25350b04d9e4cfe4ba89846d7778d8837eb187f373f19",
+      "target_sha256": "89bb33d1393b3b6530a22d76b9c8edee279f50af6c51b916771320227f44d7e1",
+      "preserve_external_changes": false
+    },
+    {
+      "relative_path": ".res/default_package/BundleFiles/yg4d54flkkmyx56dewygw.r",
+      "size": 4726715,
+      "crc32": 633344417,
+      "source_sha256": "80a35de7861360786b0fdf7a28dc3616b8b65e25dd0698c311bb89d7065e9d58",
+      "target_sha256": "d0e89812164733dee8b92b90b25f9193431e5102c36ef4c0b397e6018b9f3fe4",
+      "preserve_external_changes": false
+    },
+    {
+      "relative_path": ".res/default_package/BundleFiles/zq2kcmsjptb8v9aiqe8jq.r",
+      "size": 5242439,
+      "crc32": 2841222249,
+      "source_sha256": "b39c38dee6115c9c96cd3b2d34c682a3890d7bbb78be1f13dbd52d930c6a0d04",
+      "target_sha256": "999eb96d7b8599eba5c5f4b945c9e82fa20a132467e09f4d99bb31ccdbf1e279",
+      "preserve_external_changes": false
+    },
+    {
       "relative_path": ".res/default_package/BundleFiles/d3svzxgozq953wetzjanua.r",
-      "source_sha256": "c23df67d9b181202546daf11591b2da81093c68f7df7542be74fe678e4cb058b",
-      "target_sha256": "60f10aa4dc23b90a55f491265cb88e5ac5e4d814c23a3e975d1b0074dd151433",
       "size": 5242352,
       "crc32": 1170051029,
-      "segments": []
+      "source_sha256": "c23df67d9b181202546daf11591b2da81093c68f7df7542be74fe678e4cb058b",
+      "target_sha256": "60f10aa4dc23b90a55f491265cb88e5ac5e4d814c23a3e975d1b0074dd151433",
+      "preserve_external_changes": false
+    },
+    {
+      "relative_path": ".res/default_package/BundleFiles/myg5m2gjklyloi8wu9owla.r",
+      "size": 5217160,
+      "crc32": 2833064480,
+      "source_sha256": "f396ad695e62a5ccbaf8422da4dba1cc8b1832eb936be25a317550d736f9c6ac",
+      "target_sha256": "b487bb6f30898c39dfcf865705aae04a3ba45c66725a4465a19a499bcc3650f9",
+      "preserve_external_changes": false
     },
     {
       "relative_path": "StreamingAssets/.res/default_package/s6ppge3l6q1q9htrof7qcq.r",
@@ -9872,463 +9907,8 @@
           "crc32": 179045794
         }
       ]
-    },
-    {
-      "relative_path": ".res/default_package/BundleFiles/995kpf4cm71no6pm0e2w.r",
-      "source_sha256": "ff18717d6a1c623b95e25350b04d9e4cfe4ba89846d7778d8837eb187f373f19",
-      "target_sha256": "242707391d2be29d9a211e4103427d91f968617dd72e3bff2b9d5c8e769e18f6",
-      "size": 5197750,
-      "crc32": 3102548556
-    },
-    {
-      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_3273850.bytes",
-      "source_sha256": "464f1b7a0c0ec5f1b38f27a814a127f61b6ec2bb1d8e4e5ba8cbcd0407d91195",
-      "target_sha256": "74265e711fd4d655da3960076885b22f66e8a6b9c30c4702665d6e4a32ae1496",
-      "size": 55592978,
-      "crc32": 4256847304,
-      "manifest_ranges": [
-        {
-          "offset": 36110530,
-          "length": 2,
-          "target_hex": "6122"
-        },
-        {
-          "offset": 36110538,
-          "length": 4,
-          "target_hex": "c4e06dfa"
-        },
-        {
-          "offset": 36110622,
-          "length": 2,
-          "target_hex": "f7a0"
-        },
-        {
-          "offset": 36110678,
-          "length": 2,
-          "target_hex": "7b73"
-        },
-        {
-          "offset": 36110734,
-          "length": 2,
-          "target_hex": "7209"
-        },
-        {
-          "offset": 36110790,
-          "length": 2,
-          "target_hex": "8748"
-        },
-        {
-          "offset": 36110846,
-          "length": 2,
-          "target_hex": "c770"
-        },
-        {
-          "offset": 36110902,
-          "length": 2,
-          "target_hex": "e3a9"
-        },
-        {
-          "offset": 36110958,
-          "length": 2,
-          "target_hex": "ddc3"
-        },
-        {
-          "offset": 36111014,
-          "length": 2,
-          "target_hex": "4bf4"
-        },
-        {
-          "offset": 36111070,
-          "length": 2,
-          "target_hex": "833c"
-        },
-        {
-          "offset": 36111126,
-          "length": 2,
-          "target_hex": "fd4e"
-        },
-        {
-          "offset": 36111182,
-          "length": 2,
-          "target_hex": "7a89"
-        },
-        {
-          "offset": 36111238,
-          "length": 2,
-          "target_hex": "af91"
-        },
-        {
-          "offset": 36111294,
-          "length": 2,
-          "target_hex": "b9b6"
-        },
-        {
-          "offset": 36111350,
-          "length": 2,
-          "target_hex": "6b59"
-        },
-        {
-          "offset": 36111406,
-          "length": 2,
-          "target_hex": "4cc2"
-        },
-        {
-          "offset": 36111462,
-          "length": 2,
-          "target_hex": "b2e0"
-        },
-        {
-          "offset": 36111518,
-          "length": 2,
-          "target_hex": "ec3f"
-        },
-        {
-          "offset": 36111574,
-          "length": 2,
-          "target_hex": "c67a"
-        },
-        {
-          "offset": 36111630,
-          "length": 2,
-          "target_hex": "64a7"
-        },
-        {
-          "offset": 36111686,
-          "length": 2,
-          "target_hex": "e9d3"
-        },
-        {
-          "offset": 36111742,
-          "length": 2,
-          "target_hex": "82f7"
-        },
-        {
-          "offset": 36111798,
-          "length": 2,
-          "target_hex": "1226"
-        },
-        {
-          "offset": 36111854,
-          "length": 2,
-          "target_hex": "2a48"
-        },
-        {
-          "offset": 36111910,
-          "length": 2,
-          "target_hex": "db6d"
-        },
-        {
-          "offset": 36111966,
-          "length": 2,
-          "target_hex": "ac8f"
-        },
-        {
-          "offset": 36112022,
-          "length": 2,
-          "target_hex": "5b40"
-        },
-        {
-          "offset": 36112078,
-          "length": 2,
-          "target_hex": "f67a"
-        },
-        {
-          "offset": 36112134,
-          "length": 2,
-          "target_hex": "dbab"
-        },
-        {
-          "offset": 36112190,
-          "length": 2,
-          "target_hex": "bd31"
-        },
-        {
-          "offset": 36112246,
-          "length": 2,
-          "target_hex": "155d"
-        },
-        {
-          "offset": 36112302,
-          "length": 2,
-          "target_hex": "d18b"
-        },
-        {
-          "offset": 36112358,
-          "length": 2,
-          "target_hex": "b0c6"
-        },
-        {
-          "offset": 36112414,
-          "length": 3,
-          "target_hex": "c80134"
-        },
-        {
-          "offset": 36112470,
-          "length": 2,
-          "target_hex": "d047"
-        },
-        {
-          "offset": 36112526,
-          "length": 2,
-          "target_hex": "ab72"
-        },
-        {
-          "offset": 36112582,
-          "length": 2,
-          "target_hex": "c2bf"
-        },
-        {
-          "offset": 36112638,
-          "length": 2,
-          "target_hex": "a0f8"
-        },
-        {
-          "offset": 36112694,
-          "length": 2,
-          "target_hex": "2040"
-        },
-        {
-          "offset": 36112750,
-          "length": 2,
-          "target_hex": "0f79"
-        },
-        {
-          "offset": 36112806,
-          "length": 2,
-          "target_hex": "4fc6"
-        },
-        {
-          "offset": 36112862,
-          "length": 3,
-          "target_hex": "af0436"
-        },
-        {
-          "offset": 36112918,
-          "length": 2,
-          "target_hex": "2940"
-        },
-        {
-          "offset": 36112974,
-          "length": 2,
-          "target_hex": "7d94"
-        },
-        {
-          "offset": 36113030,
-          "length": 2,
-          "target_hex": "d2dd"
-        },
-        {
-          "offset": 36113086,
-          "length": 2,
-          "target_hex": "ec5d"
-        },
-        {
-          "offset": 36113142,
-          "length": 2,
-          "target_hex": "120c"
-        },
-        {
-          "offset": 36113198,
-          "length": 2,
-          "target_hex": "403c"
-        },
-        {
-          "offset": 36113254,
-          "length": 2,
-          "target_hex": "fdc0"
-        },
-        {
-          "offset": 36113310,
-          "length": 2,
-          "target_hex": "1ef1"
-        },
-        {
-          "offset": 36113366,
-          "length": 2,
-          "target_hex": "2d2c"
-        },
-        {
-          "offset": 36113422,
-          "length": 2,
-          "target_hex": "4e52"
-        },
-        {
-          "offset": 36113478,
-          "length": 2,
-          "target_hex": "4b65"
-        },
-        {
-          "offset": 36113534,
-          "length": 2,
-          "target_hex": "3686"
-        },
-        {
-          "offset": 36113590,
-          "length": 2,
-          "target_hex": "e4b6"
-        },
-        {
-          "offset": 36113646,
-          "length": 2,
-          "target_hex": "dc65"
-        },
-        {
-          "offset": 36113702,
-          "length": 2,
-          "target_hex": "3bb3"
-        },
-        {
-          "offset": 36113758,
-          "length": 2,
-          "target_hex": "4be5"
-        },
-        {
-          "offset": 36113814,
-          "length": 2,
-          "target_hex": "e1f8"
-        },
-        {
-          "offset": 36113870,
-          "length": 2,
-          "target_hex": "ffb6"
-        },
-        {
-          "offset": 36113926,
-          "length": 2,
-          "target_hex": "6388"
-        },
-        {
-          "offset": 36113982,
-          "length": 2,
-          "target_hex": "71a5"
-        },
-        {
-          "offset": 36114038,
-          "length": 2,
-          "target_hex": "cb31"
-        },
-        {
-          "offset": 36114094,
-          "length": 2,
-          "target_hex": "b85c"
-        },
-        {
-          "offset": 36114150,
-          "length": 2,
-          "target_hex": "5575"
-        },
-        {
-          "offset": 36114206,
-          "length": 2,
-          "target_hex": "1c82"
-        },
-        {
-          "offset": 36114262,
-          "length": 2,
-          "target_hex": "e24a"
-        },
-        {
-          "offset": 36114318,
-          "length": 2,
-          "target_hex": "7264"
-        },
-        {
-          "offset": 36114374,
-          "length": 2,
-          "target_hex": "4aef"
-        },
-        {
-          "offset": 36114430,
-          "length": 2,
-          "target_hex": "49bc"
-        },
-        {
-          "offset": 36114486,
-          "length": 3,
-          "target_hex": "920445"
-        },
-        {
-          "offset": 36114542,
-          "length": 2,
-          "target_hex": "8e94"
-        },
-        {
-          "offset": 36114598,
-          "length": 2,
-          "target_hex": "9d3f"
-        },
-        {
-          "offset": 36114654,
-          "length": 2,
-          "target_hex": "2d8e"
-        },
-        {
-          "offset": 36114710,
-          "length": 2,
-          "target_hex": "bc17"
-        },
-        {
-          "offset": 36114766,
-          "length": 2,
-          "target_hex": "8ad5"
-        },
-        {
-          "offset": 36114822,
-          "length": 2,
-          "target_hex": "de84"
-        },
-        {
-          "offset": 36114878,
-          "length": 2,
-          "target_hex": "e716"
-        },
-        {
-          "offset": 36114934,
-          "length": 2,
-          "target_hex": "c9a4"
-        },
-        {
-          "offset": 36114990,
-          "length": 2,
-          "target_hex": "c16f"
-        },
-        {
-          "offset": 36115046,
-          "length": 2,
-          "target_hex": "b70d"
-        },
-        {
-          "offset": 36115102,
-          "length": 2,
-          "target_hex": "184a"
-        },
-        {
-          "offset": 36115158,
-          "length": 3,
-          "target_hex": "41004e"
-        },
-        {
-          "offset": 55164274,
-          "length": 2,
-          "target_hex": "b64f"
-        },
-        {
-          "offset": 55164286,
-          "length": 4,
-          "target_hex": "4c22edb8"
-        }
-      ]
-    },
-    {
-      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_3273850.hash",
-      "source_sha256": "c6f891fc26f03827832b1b01b312c9d09a245a9c9a54e98a5e8da7023473e929",
-      "target_sha256": "a07426c499b9299c98cc59629df4daec4b3788a20d8028b17aa15114266018a4",
-      "size": 32,
-      "crc32": 3541679772,
-      "manifest_hash_for": ".res/default_package/ManifestFiles/0release_default_package_3273850.bytes"
     }
   ],
   "readonly_files": [],
-  "runtime_login_verified": false,
-  "backup_dir": ".tw-deblur-3273850-backup"
+  "runtime_login_verified": false
 }
