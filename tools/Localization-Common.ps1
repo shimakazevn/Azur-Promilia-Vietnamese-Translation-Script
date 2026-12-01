@@ -1311,6 +1311,26 @@ function Resolve-GameDeploymentContext($Plan, [string]$DataDir) {
     }
 }
 
+function Copy-SiblingBackup([string]$GameRoot, [string]$BackupPath, [string]$RelativePath, [string]$ExpectedSourceSha) {
+    if (-not $GameRoot -or -not $ExpectedSourceSha -or -not [IO.Directory]::Exists($GameRoot)) { return $false }
+    try {
+        foreach ($dir in [IO.Directory]::GetDirectories($GameRoot, '*backup*')) {
+            $name = [IO.Path]::GetFileName($dir)
+            if ($name -notmatch '^\.(?:vi|en|zhcn)-') { continue }
+            $cand = Join-Path $dir ($RelativePath -replace '/', '\')
+            if (-not [IO.File]::Exists($cand)) { continue }
+            if ((Get-FileSha256 $cand) -ne $ExpectedSourceSha) { continue }
+            $parent = [IO.Path]::GetDirectoryName($BackupPath)
+            if ($parent -and -not [IO.Directory]::Exists($parent)) {
+                [IO.Directory]::CreateDirectory($parent) | Out-Null
+            }
+            [IO.File]::Copy($cand, $BackupPath, $true)
+            return ((Get-FileSha256 $BackupPath) -eq $ExpectedSourceSha)
+        }
+    } catch {}
+    return $false
+}
+
 function Invoke-GameCRCZH {
     param(
         [Parameter(Mandatory = $true)][hashtable]$Config,
@@ -1548,9 +1568,12 @@ function Invoke-GameCRCZH {
                     $src = Resolve-SafeChild $payloadRoot $e.relative_path
                     Assert-GameResource $src $e $true
                     if (-not [IO.File]::Exists($bk)) {
-                        if ($inTarget) { throw "缺少原版备份：$($e.relative_path)" }
-                        $needsNewBackup = $true
-                        $needBackupBytes += [long]$e.size
+                        if ($inTarget) {
+                            if (-not (Copy-SiblingBackup $root $bk $e.relative_path $e.source_sha256)) { continue }
+                        } else {
+                            $needsNewBackup = $true
+                            $needBackupBytes += [long]$e.size
+                        }
                     } elseif (-not $inTarget -and -not (Test-ManifestRanges $curBytes $e.manifest_ranges $bkBytes)) {
                         throw "文件版本不匹配：$($e.relative_path)"
                     }
@@ -1649,9 +1672,16 @@ function Invoke-GameCRCZH {
                 $src = Resolve-SafeChild $payloadRoot $e.relative_path
                 Assert-GameResource $src $e $true
                 if (-not [IO.File]::Exists($bk)) {
-                    if ($h -ne $e.source_sha256) { throw "缺少原版备份：$($e.relative_path)" }
-                    $needsNewBackup = $true
-                    $needBackupBytes += [long]$e.size
+                    if ($h -eq $e.target_sha256) {
+                        if (-not (Copy-SiblingBackup $root $bk $e.relative_path $e.source_sha256)) { continue }
+                    } elseif ($h -ne $e.source_sha256) {
+                        if (-not (Copy-SiblingBackup $root $bk $e.relative_path $e.source_sha256)) {
+                            throw "缺少原版备份：$($e.relative_path)"
+                        }
+                    } else {
+                        $needsNewBackup = $true
+                        $needBackupBytes += [long]$e.size
+                    }
                 } else {
                     if ((Get-FileSha256 $bk) -ne $e.source_sha256) { throw "原版备份不匹配：$bk" }
                 }
