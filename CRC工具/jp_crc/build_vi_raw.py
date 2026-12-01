@@ -127,9 +127,16 @@ def read_table_index(plain: bytes):
 def sanitize_translations(work_dir: Path | None = None, new_ver: str | None = "3273853") -> dict[str, str]:
     """Build the JP->VI mapping from the translation JSONs in ``work_dir``.
 
-    Defaults (no args) reproduce the old behaviour exactly: reads from the
-    module-level WORK dir and the ``new_3273853_*`` files. Pass ``new_ver=None``
-    to skip the new-strings block (e.g. when the caller already merged them).
+    Loads the base (ast_* + vstr_*) plus EVERY ``new_*`` delta whose version
+    is <= ``new_ver``, in ascending version order (a newer delta overrides
+    an older one for the same source string). Translations accumulate
+    across versions: a string translated in an older delta stays
+    translated. ``new_ver=None`` loads ALL deltas found (no cap);
+    ``new_ver=""`` (empty string) skips all deltas (base only). The old
+    behaviour loaded base + exactly ONE ``new_{new_ver}`` file, which
+    silently dropped older deltas whenever the target version had no delta
+    of its own (e.g. 3299062 dropped the 2,172 new_3273853 entries because
+    no new_3299062 file exists, so a rebuild lost 2,118 pool strings).
     """
     work = work_dir if work_dir is not None else WORK
     ast_unique = json.loads((work / "ast_unique.json").read_text("utf-8"))
@@ -153,14 +160,27 @@ def sanitize_translations(work_dir: Path | None = None, new_ver: str | None = "3
     for idx, (_, src) in enumerate(vstr_unique):
         if str(idx) in vstr_vi_raw:
             mapping[src] = clean(src, vstr_vi_raw[str(idx)])
-    new_u_path = work / f"new_{new_ver}_unique.json"
-    new_v_path = work / f"new_{new_ver}_vi.json"
-    if new_ver is not None and new_u_path.is_file() and new_v_path.is_file():
-        new_unique = json.loads(new_u_path.read_text("utf-8"))
-        new_vi = json.loads(new_v_path.read_text("utf-8"))
-        for idx, src in enumerate(new_unique):
-            if str(idx) in new_vi:
-                mapping[src] = clean(src, new_vi[str(idx)])
+    # Every new_* delta up to new_ver (None = all), ascending version order.
+    # "" means base only (the CLI passes empty --new-ver to disable deltas).
+    if new_ver != "":
+        cap = int(new_ver) if new_ver is not None else None
+        deltas: list[tuple[int, Path, Path]] = []
+        for u_path in sorted(work.glob("new_*_unique.json")):
+            m = re.fullmatch(r"new_(\d+)_unique\.json", u_path.name)
+            if not m:
+                continue
+            ver = int(m.group(1))
+            if cap is not None and ver > cap:
+                continue
+            v_path = work / f"new_{ver}_vi.json"
+            if v_path.is_file():
+                deltas.append((ver, u_path, v_path))
+        for _ver, u_path, v_path in sorted(deltas):
+            new_unique = json.loads(u_path.read_text("utf-8"))
+            new_vi = json.loads(v_path.read_text("utf-8"))
+            for idx, src in enumerate(new_unique):
+                if str(idx) in new_vi:
+                    mapping[src] = clean(src, new_vi[str(idx)])
     return mapping
 
 
@@ -433,7 +453,7 @@ def main(argv: list[str] | None = None):
     orig_pool = read_orig(args.pool_rel, args.pool_sha, live=args.live)
     orig_table = read_orig(args.table_rel, args.table_sha, live=args.live)
     jp_kids = extract_live_jp_kids(orig_pool, orig_table)
-    trans_map = sanitize_translations(work_dir=args.work, new_ver=args.new_ver or None)
+    trans_map = sanitize_translations(work_dir=args.work, new_ver=args.new_ver)
     print(f"Loaded {len(trans_map)} translations for {len(jp_kids)} non-empty JP kids")
     pool_mp = args.live / f".res/raw_base_package/ManifestFiles/0release_raw_base_package_{args.manifest_ver}.bytes"
     table_mp = args.live / f".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_{args.manifest_ver}.bytes"
