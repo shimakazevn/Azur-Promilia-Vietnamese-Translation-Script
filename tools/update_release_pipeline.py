@@ -9,6 +9,7 @@ Typical usage:
 from __future__ import annotations
 
 import argparse
+from array import array
 from datetime import datetime, timedelta, timezone
 import gzip
 import hashlib
@@ -41,7 +42,8 @@ sys.path.insert(0, str(ROOT / "CRC工具" / "resource_decode"))
 import crcchain as C  # noqa: E402
 import nofog  # noqa: E402
 import vi_codec as V  # noqa: E402
-from build_vi_raw import read_table_index, sanitize_translations  # noqa: E402
+from build_vi_raw import read_table_index, sanitize_translations, solve_columns  # noqa: E402
+from crcpatch import patch_crc  # noqa: E402
 
 
 class PendingTranslationError(RuntimeError):
@@ -532,18 +534,24 @@ def tw_public_report(report: dict) -> dict:
     }
 
 
+def tw_raise_if_pending(report: dict) -> None:
+    pending = report.get("pending", [])
+    if not pending:
+        return
+    tw_ver = str(report["new_ver"])
+    export = tw_pack_dir(tw_ver) / f"pending_translation_{tw_ver}.json"
+    export.parent.mkdir(parents=True, exist_ok=True)
+    export.write_text(json.dumps(pending, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    report["pending_export"] = str(export)
+    raise PendingTranslationError(
+        f"Found {len(pending)} new/changed untranslated TW strings in {tw_ver}; exported to {export}. "
+        "No auto-translation performed."
+    )
+
+
 def guard_tw_update(report: dict) -> dict:
     """Legacy behavior: stop on untranslated strings or any structural change."""
-    pending = report.get("pending", [])
-    if pending:
-        tw_ver = str(report["new_ver"])
-        export = tw_pack_dir(tw_ver) / f"pending_translation_{tw_ver}.json"
-        export.parent.mkdir(parents=True, exist_ok=True)
-        export.write_text(json.dumps(pending, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
-        raise PendingTranslationError(
-            f"Found {len(pending)} new/changed untranslated TW strings in {tw_ver}; exported to {export}. "
-            "No auto-translation performed."
-        )
+    tw_raise_if_pending(report)
 
     structural = report.get("structural_changes", [])
     packs_added = report.get("packs_added", [])
@@ -555,6 +563,363 @@ def guard_tw_update(report: dict) -> dict:
             "Manual rebuild required (auto-rebuild is a separate task)."
         )
     return tw_public_report(report)
+
+
+def tw_staging_dir(ver: str) -> Path:
+    return SCRATCH / "tw_rebuild" / ver / "staging"
+
+
+def tw_write_staged_file(staging: Path, rel: str, data: bytes) -> Path:
+    out = staging / rel
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(data)
+    return out
+
+
+def tw_copy_payload_to_staging(staging: Path, rel: str) -> Path:
+    src = PAYLOAD_VI / "tw_game" / rel
+    if not src.is_file():
+        raise FileNotFoundError(f"TW payload file missing: {src}")
+    return tw_write_staged_file(staging, rel, src.read_bytes())
+
+
+def tw_build_pool_bytes(pool_src: Path, row_vi: dict[tuple[str, int], str]) -> tuple[bytes, dict[str, int]]:
+    pool_raw = pool_src.read_bytes()
+    pool_plain = V.decode_mmap(pool_raw)
+    ht, b0, os0, hs0, cap0, cnt0 = struct.unpack_from("<6I", pool_plain, 0)
+    st_total, st_base, st_offs, st_start, st_cnt = struct.unpack_from("<5I", pool_plain, ht)
+    if cnt0 != st_cnt or ht + st_total != len(pool_plain):
+        raise PendingTranslationError("TW pool layout unexpected; refusing to rebuild")
+
+    b_offs = struct.unpack_from(f"<{cap0}I", pool_plain, struct.unpack_from("<6I", pool_plain, 0)[2] - 4120)
+    items: list[tuple[int, int]] = []
+    for bo in b_offs:
+        if bo == 0:
+            continue
+        p = bo - 4120
+        n = struct.unpack_from("<I", pool_plain, p)[0]
+        for j in range(n):
+            h, k = struct.unpack_from("<Qi", pool_plain, p + 4 + 12 * j)
+            items.append((h, k))
+
+    old_string_offsets = array("I")
+    old_string_offsets.frombytes(pool_plain[st_offs - 4120 : st_start - 4120])
+    old_payload = pool_plain[st_start - 4120 :]
+    vi_to_new: dict[str, int] = {}
+    new_rel_offsets: list[int] = []
+    new_payload = bytearray()
+    cur_end = len(old_payload)
+    for v in dict.fromkeys(row_vi.values()):
+        nid = cnt0 + len(vi_to_new)
+        vi_to_new[v] = nid
+        b = v.encode("utf-8")
+        new_rel_offsets.append(cur_end)
+        new_payload += struct.pack("<i", len(b)) + b
+        cur_end += 4 + len(b)
+    new_cnt = cnt0 + len(vi_to_new)
+    full_payload = bytes(old_payload) + bytes(new_payload)
+    string_total = 20 + 4 * new_cnt + len(full_payload)
+    desired = len(pool_raw) - 4120
+    hash_total = desired - string_total
+
+    chosen = None
+    for cap in (1048573, 786433, 524287, 393209, 262139, 196597, 131071, 65521):
+        occupied = len({h % cap for h, _ in items})
+        used = 24 + 4 * cap + 4 * occupied + 12 * len(items)
+        if hash_total - used >= 4:
+            chosen = (cap, used)
+            break
+    if chosen is None:
+        raise PendingTranslationError(f"TW pool hash capacity does not fit (hash_total={hash_total})")
+    cap, used = chosen
+
+    buckets: dict[int, list[tuple[int, int]]] = {}
+    for h, k in items:
+        buckets.setdefault(h % cap, []).append((h, k))
+    hash_start = 4120 + 24 + 4 * cap
+    offsets = array("I", [0]) * cap
+    bucket_payload = bytearray()
+    for bi, entries in sorted(buckets.items()):
+        offsets[bi] = hash_start + len(bucket_payload)
+        bucket_payload += struct.pack("<I", len(entries))
+        for h, k in entries:
+            bucket_payload += struct.pack("<Qi", h, k)
+
+    new_string_start = 4120 + hash_total + 20 + 4 * new_cnt
+    delta = new_string_start - st_start
+    all_offsets = array("I", (x + delta for x in old_string_offsets))
+    all_offsets.extend(new_string_start + rel for rel in new_rel_offsets)
+
+    raw_plain = (
+        struct.pack("<6I", hash_total, 4120, 4144, hash_start, cap, new_cnt)
+        + offsets.tobytes()
+        + bytes(bucket_payload)
+        + bytes(hash_total - used)
+        + struct.pack("<5I", string_total, 4120 + hash_total, 4120 + hash_total + 20, new_string_start, new_cnt)
+        + all_offsets.tobytes()
+        + full_payload
+    )
+    if len(raw_plain) != desired:
+        raise PendingTranslationError(f"TW rebuilt pool size mismatch: got {len(raw_plain)}, want {desired}")
+
+    cand = bytearray(V.encode_mmap(raw_plain, pool_raw))
+    target_crc = zlib.crc32(pool_raw) & 0xFFFFFFFF
+    if not patch_crc(cand, target_crc, 4120 + used):
+        raise PendingTranslationError("TW pool CRC patch failed")
+    return bytes(cand), vi_to_new
+
+
+def tw_build_table_bytes(table_src: Path, row_vi: dict[tuple[str, int], str], vi_to_new: dict[str, int]) -> bytes:
+    orig_raw = table_src.read_bytes()
+    source_plain = V.decode_mmap(orig_raw)
+    plain = bytearray(source_plain)
+    si_new = read_table_index(source_plain)
+
+    row_kid = {rk: vi_to_new[v] for rk, v in row_vi.items() if v in vi_to_new}
+    for tn, toff in si_new[1]["cht"].items():
+        p = toff - 4120
+        n = struct.unpack_from("<I", plain, p)[0]
+        ts = p + 4
+        _, _, *lens = struct.unpack_from(">6I", plain, ts + 8)
+        s = ts + 36 + sum(lens)
+        _, isz = struct.unpack_from("<II", plain, s)
+        for pos in range(s + 8 + isz, ts + n, 12):
+            rk = (tn, struct.unpack_from("<q", plain, pos)[0])
+            nk = row_kid.get(rk)
+            if nk is not None:
+                struct.pack_into("<i", plain, pos + 8, nk)
+
+    n_idx = struct.unpack_from("<I", plain, 0)[0]
+    pos, entries = 4, []
+    for _ in range(n_idx):
+        start = pos
+        sz = struct.unpack_from("<I", plain, pos)[0]
+        pos += 4 + sz + 4
+        entries.append((start, pos))
+    swaps = []
+    for i in range(0, min(192, len(entries) - 1), 2):
+        a, m = entries[i]
+        _, b = entries[i + 1]
+        swaps.append((a, b, bytes(plain[m:b] + plain[a:m])))
+
+    cand = bytearray(V.encode_mmap(bytes(plain), orig_raw))
+    base_crc = zlib.crc32(cand) & 0xFFFFFFFF
+    cols = []
+    for a, b, repl in swaps:
+        q, r = 4120 + a, 4120 + b
+        saved = bytes(cand[q:r])
+        diff = bytes(x ^ y for x, y in zip(plain[a:b], repl))
+        cand[q:r] = bytes(x ^ y for x, y in zip(saved, diff))
+        cols.append((zlib.crc32(cand) & 0xFFFFFFFF) ^ base_crc)
+        cand[q:r] = saved
+
+    orig_crc = zlib.crc32(orig_raw) & 0xFFFFFFFF
+    mask, rank = solve_columns(cols, orig_crc ^ base_crc)
+    for i, (a, b, repl) in enumerate(swaps):
+        if (mask >> i) & 1:
+            plain[a:b] = repl
+    assert read_table_index(bytes(plain)) == si_new
+
+    final = V.encode_mmap(bytes(plain), orig_raw)
+    if len(final) != len(orig_raw) or (zlib.crc32(final) & 0xFFFFFFFF) != orig_crc:
+        raise PendingTranslationError(f"TW table CRC/size patch failed (rank={rank})")
+    return final
+
+
+def tw_find_changed_ast_bundle(old_ast_pack: Path, new_ast_pack: Path, old_m: dict, new_m: dict) -> tuple[int, int]:
+    old_pi, _ = C.find_pack(old_m, old_ast_pack.name)
+    new_pi, _ = C.find_pack(new_m, new_ast_pack.name)
+    old_segs = C.segments(old_m, old_pi)
+    new_segs = C.segments(new_m, new_pi)
+    changed = []
+    for bi, _, _ in old_segs:
+        ob = old_m["bundles"][bi]
+        nbis = [ni for ni, _, _ in new_segs if tw_bundle_key(new_m, ni) == tw_bundle_key(old_m, bi)]
+        if not nbis:
+            continue
+        nbi = nbis[0]
+        nb = new_m["bundles"][nbi]
+        if (ob["size"], ob["crc"]) != (nb["size"], nb["crc"]):
+            changed.append((bi, nbi))
+    if len(changed) != 1:
+        raise PendingTranslationError(
+            f"Expected exactly 1 changed AST bundle by hash key, got {len(changed)} for {old_ast_pack.name} -> {new_ast_pack.name}"
+        )
+    return changed[0]
+
+
+def tw_manifest_ranges_for_ast(old_mf: dict, new_mf_bytes: bytes, pack_index: int, changed_bundle: int) -> list[dict]:
+    bpos = old_mf["bundle_count_offset"] + 4 + changed_bundle * 56
+    ppos = old_mf["pack_count_offset"] + 4 + pack_index * 48
+    ranges = [
+        {"offset": bpos, "length": 8, "target_hex": new_mf_bytes[bpos:bpos + 8].hex()},
+        {"offset": bpos + 8, "length": 4, "target_hex": new_mf_bytes[bpos + 8:bpos + 12].hex()},
+    ]
+    for bi2, _, _ in C.segments(old_mf, pack_index):
+        if bi2 > changed_bundle:
+            op = old_mf["bundle_count_offset"] + 4 + bi2 * 56 + 36
+            ranges.append({"offset": op, "length": 8, "target_hex": new_mf_bytes[op:op + 8].hex()})
+    ranges += [
+        {"offset": ppos + 32, "length": 8, "target_hex": new_mf_bytes[ppos + 32:ppos + 40].hex()},
+        {"offset": ppos + 44, "length": 4, "target_hex": new_mf_bytes[ppos + 44:ppos + 48].hex()},
+    ]
+    return ranges
+
+
+def tw_compare_staging(staging: Path, plan: dict) -> list[dict]:
+    checks = []
+    for entry in plan.get("files", []):
+        rel = entry["relative_path"]
+        p = staging / rel
+        if not p.is_file():
+            checks.append({"relative_path": rel, "ok": False, "error": "missing_in_staging"})
+            continue
+        data = p.read_bytes()
+        actual = {
+            "size": len(data),
+            "crc32": zlib.crc32(data) & 0xFFFFFFFF,
+            "sha256": sha256_bytes(data),
+        }
+        exp = {
+            "size": int(entry["size"]),
+            "crc32": int(entry["crc32"]),
+            "sha256": str(entry["target_sha256"]),
+        }
+        ok = actual == exp
+        item = {"relative_path": rel, "ok": ok, "actual": actual, "expected": exp}
+        if not ok:
+            item["error"] = "mismatch"
+        checks.append(item)
+    return checks
+
+
+def rebuild_tw_payload(tw_ver: str, analysis: dict, plan: dict) -> dict:
+    """Rebuild TW VI payload into staging and compare against tw-deployment-vi.json."""
+    tw_raise_if_pending(analysis)
+    row_vi = analysis.get("_row_vi") or {}
+    if not row_vi:
+        raise PendingTranslationError("TW rebuild requested without translation map; set include_translation_map=True")
+
+    staging = tw_staging_dir(tw_ver)
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir(parents=True, exist_ok=True)
+
+    old_m = analysis["_old_manifests"]
+    new_m = analysis["_new_manifests"]
+    pool_new_path = Path(analysis["_pool_new"])
+    table_new_path = Path(analysis["_table_new"])
+
+    def _pkg_for_pack(pack_path: Path) -> str:
+        name = pack_path.name
+        for pkg, m in new_m.items():
+            try:
+                C.find_pack(m, name)
+                return pkg
+            except ValueError:
+                continue
+        raise PendingTranslationError(f"Cannot locate manifest package for TW pack: {name}")
+
+    pool_pkg = _pkg_for_pack(pool_new_path)
+    table_pkg = _pkg_for_pack(table_new_path)
+
+    pool_bytes, vi_to_new = tw_build_pool_bytes(pool_new_path, row_vi)
+    pool_rel = next(e["relative_path"] for e in plan["files"] if e["relative_path"].startswith(".res/raw_base_package/BundleFiles/"))
+    tw_write_staged_file(staging, pool_rel, pool_bytes)
+    pool_mf = (tw_manifest_dir(tw_ver) / f"0release_{pool_pkg}_{tw_ver}.bytes").read_bytes()
+    pool_errs = C.verify(pool_mf, staging / pool_rel)
+    if pool_errs:
+        raise PendingTranslationError(f"TW pool verify failed: {pool_errs}")
+
+    table_bytes = tw_build_table_bytes(table_new_path, row_vi, vi_to_new)
+    table_rel = next(e["relative_path"] for e in plan["files"] if e["relative_path"].startswith(".res/raw_streaming_package/BundleFiles/"))
+    tw_write_staged_file(staging, table_rel, table_bytes)
+    table_mf = (tw_manifest_dir(tw_ver) / f"0release_{table_pkg}_{tw_ver}.bytes").read_bytes()
+    table_errs = C.verify(table_mf, staging / table_rel)
+    if table_errs:
+        raise PendingTranslationError(f"TW table verify failed: {table_errs}")
+
+    # AST rebuild by content/hash key, no hardcoded bundle index/name.
+    old_def_mf_path = tw_manifest_dir(analysis["old_ver"]) / f"0release_default_package_{analysis['old_ver']}.bytes"
+    new_def_mf_path = tw_manifest_dir(tw_ver) / f"0release_default_package_{tw_ver}.bytes"
+    old_def_mf_bytes = old_def_mf_path.read_bytes()
+    new_def_mf_bytes = new_def_mf_path.read_bytes()
+    old_def_m = old_m["default_package"]
+    new_def_m = new_m["default_package"]
+
+    old_ast_entry = next(e for e in plan["files"] if e["relative_path"].startswith(".res/default_package/BundleFiles/"))
+    old_ast_name = Path(old_ast_entry["relative_path"]).name
+    old_vi_ast_path = PAYLOAD_VI / "tw_game" / old_ast_entry["relative_path"]
+    if not old_vi_ast_path.is_file():
+        raise FileNotFoundError(f"Old TW VI AST pack missing: {old_vi_ast_path}")
+
+    old_ast_pack_path = tw_fetch_pack(analysis["old_ver"], old_ast_name, old_def_m)
+    target_ast_rel = old_ast_entry["relative_path"]
+    new_ast_name = Path(target_ast_rel).name
+    new_ast_pack_path = tw_fetch_pack(tw_ver, new_ast_name, new_def_m)
+
+    changed = []
+    old_pi_m, _ = C.find_pack(old_def_m, old_ast_name)
+    new_pi_m, _ = C.find_pack(new_def_m, new_ast_name)
+    for bi, _, _ in C.segments(old_def_m, old_pi_m):
+        ob = old_def_m["bundles"][bi]
+        nbis = [ni for ni, _, _ in C.segments(new_def_m, new_pi_m) if tw_bundle_key(new_def_m, ni) == tw_bundle_key(old_def_m, bi)]
+        if not nbis:
+            continue
+        nb = new_def_m["bundles"][nbis[0]]
+        if (ob["size"], ob["crc"]) != (nb["size"], nb["crc"]):
+            changed.append((bi, nbis[0]))
+
+    if not changed:
+        # Same-version or unchanged AST: keep current VI payload files.
+        tw_copy_payload_to_staging(staging, target_ast_rel)
+        for ext in ("bytes", "hash"):
+            rel = f".res/default_package/ManifestFiles/0release_default_package_{tw_ver}.{ext}"
+            tw_copy_payload_to_staging(staging, rel)
+        rep = {"skipped": "ast_unchanged"}
+    else:
+        if len(changed) != 1:
+            raise PendingTranslationError(
+                f"Expected exactly 1 changed AST bundle by hash key, got {len(changed)} for {old_ast_name} -> {new_ast_name}"
+            )
+        old_ast_bi, new_ast_bi = changed[0]
+        old_pi, _ = C.find_pack(C.parse(old_def_mf_bytes), old_ast_name)
+        old_seg = next(s for s in C.segments(C.parse(old_def_mf_bytes), old_pi) if s[0] == old_ast_bi)
+        vi_seg = old_vi_ast_path.read_bytes()[old_seg[1]:old_seg[1] + old_seg[2]]
+
+        new_pack_bytes, rebuilt_def_mf, rebuilt_def_hash, rep = C.rebuild(new_def_mf_bytes, new_ast_pack_path, {new_ast_bi: vi_seg})
+        tw_write_staged_file(staging, target_ast_rel, new_pack_bytes)
+        ast_errs = C.verify(rebuilt_def_mf, staging / target_ast_rel)
+        if ast_errs:
+            raise PendingTranslationError(f"TW AST verify failed: {ast_errs}")
+        tw_write_staged_file(staging, f".res/default_package/ManifestFiles/0release_default_package_{tw_ver}.bytes", rebuilt_def_mf)
+        tw_write_staged_file(staging, f".res/default_package/ManifestFiles/0release_default_package_{tw_ver}.hash", rebuilt_def_hash)
+
+    for pkg in ("raw_base_package", "raw_streaming_package"):
+        mf_bytes = (tw_manifest_dir(tw_ver) / f"0release_{pkg}_{tw_ver}.bytes").read_bytes()
+        hash_bytes = (tw_manifest_dir(tw_ver) / f"0release_{pkg}_{tw_ver}.hash").read_bytes()
+        tw_write_staged_file(staging, f".res/{pkg}/ManifestFiles/0release_{pkg}_{tw_ver}.bytes", mf_bytes)
+        tw_write_staged_file(staging, f".res/{pkg}/ManifestFiles/0release_{pkg}_{tw_ver}.hash", hash_bytes)
+
+    # Copy built-in/static payload files as-is from current payload.
+    for entry in plan.get("files", []):
+        rel = entry["relative_path"]
+        if (staging / rel).exists():
+            continue
+        if "ManifestFiles" in rel:
+            continue
+        tw_copy_payload_to_staging(staging, rel)
+
+    checks = tw_compare_staging(staging, plan)
+    ok_count = sum(1 for c in checks if c["ok"])
+    return {
+        "staging_dir": str(staging),
+        "ok": ok_count == len(checks),
+        "ok_count": ok_count,
+        "total": len(checks),
+        "checks": checks,
+        "ast": rep,
+    }
 
 
 def diff_tw_manifests(tw_ver: str, dry_run: bool, new_report: dict | None = None) -> dict:
@@ -1038,6 +1403,7 @@ def main() -> None:
     ap.add_argument("--android-ver", default=None, help="Explicit Android JP resource_version (used with --fetch-cdn)")
     ap.add_argument("--tw-ver", default=None, help="Explicit TW resource_version (requires --fetch-cdn; no auto-detect, no JIMI API)")
     ap.add_argument("--tw-rebuild", action="store_true", help="Opt in to TW auto-rebuild (requires --fetch-cdn --tw-ver; analysis only for now)")
+    ap.add_argument("--tw-extra-vi", type=Path, default=TOOLS / "tw_extra_vi.json", help="Path to TW extra VI dictionary JSON (default: tools/tw_extra_vi.json)")
     ap.add_argument("--fetch-cdn", action="store_true", help="Fetch clean original manifests/packs from Yostar/TW CDN")
     ap.add_argument("--android-serial", default=None, help="ADB device serial (optional)")
     ap.add_argument("--skip-pc", action="store_true")
@@ -1063,14 +1429,32 @@ def main() -> None:
         if not re.fullmatch(r"\d+", args.tw_ver):
             raise ValueError(f"--tw-ver must be digits only, got {args.tw_ver!r}")
         fetched = fetch_tw_manifests(args.tw_ver)
+        tw_extra_path = args.tw_extra_vi
+        if not tw_extra_path.is_absolute():
+            tw_extra_path = (ROOT / tw_extra_path).resolve()
         if args.tw_rebuild:
-            # Step 1 is analysis-only: never let an unfinished rebuild flow reach
-            # repo writes, setup/build or publish.
-            tw_analysis = analyze_tw_update(args.tw_ver, True, fetched)
+            tw_analysis = analyze_tw_update(
+                args.tw_ver,
+                True,
+                fetched,
+                include_translation_map=True,
+                tw_extra_path=tw_extra_path,
+            )
+            tw_raise_if_pending(tw_analysis)
+            tw_plan = json.loads((TOOLS / "tw-deployment-vi.json").read_text(encoding="utf-8-sig"))
+            rebuild_report = rebuild_tw_payload(args.tw_ver, tw_analysis, tw_plan)
             tw_report = tw_public_report(tw_analysis)
             tw_report.update({
                 "rebuild_requested": True,
-                "rebuild_status": "analysis_only_not_implemented",
+                "rebuild_status": "staging_compared",
+                "rebuild": {
+                    "staging_dir": rebuild_report["staging_dir"],
+                    "ok": rebuild_report["ok"],
+                    "ok_count": rebuild_report["ok_count"],
+                    "total": rebuild_report["total"],
+                    "checks": rebuild_report["checks"],
+                    "ast": rebuild_report.get("ast"),
+                },
             })
         else:
             tw_report.update(diff_tw_manifests(args.tw_ver, args.dry_run, fetched))
@@ -1088,9 +1472,11 @@ def main() -> None:
             "tw": tw_report,
             "dry_run": True,
             "forced_dry_run": True,
-            "blocked": "TW auto-rebuild not implemented yet; step 1 analysis only.",
+            "blocked": "TW rebuild wrote staging only; no payload/deployment JSON/publish was modified.",
         }
         print(json.dumps(summary, ensure_ascii=False, indent=2))
+        if not tw_report.get("rebuild", {}).get("ok", False):
+            raise SystemExit(2)
         return
 
     pc_report = {"skipped": True}
