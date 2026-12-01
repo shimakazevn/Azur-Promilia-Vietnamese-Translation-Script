@@ -7,7 +7,7 @@ function Test-InstallRoot([string]$Id, [string]$Path) {
     if ([string]::IsNullOrWhiteSpace($Path) -or -not [IO.Path]::IsPathRooted($Path)) { return $false }
     Assert-NoReparse $Path
     switch ($Id) {
-        'tw_game' { return ([IO.File]::Exists((Join-Path $Path 'AzurPromilia.exe')) -and [IO.Directory]::Exists((Join-Path $Path 'AzurPromilia_Data'))) }
+        'tw_game' { return ([IO.File]::Exists((Join-Path $Path 'AzurPromilia.exe')) -and ([IO.Directory]::Exists((Join-Path $Path 'AzurPromilia_Data')) -or [IO.Directory]::Exists((Join-Path $Path 'AzurPromiliaTW_Data')))) }
         'jp_deblur' { return (Test-InstallRoot 'jp_game' $Path) }
         'tw_deblur' { return (Test-InstallRoot 'tw_game' $Path) }
         'jp_game' { return ([IO.File]::Exists((Join-Path $Path 'AzurPromiliaJP.exe')) -and [IO.Directory]::Exists((Join-Path $Path 'AzurPromiliaJP_Data'))) }
