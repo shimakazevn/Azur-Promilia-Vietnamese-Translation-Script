@@ -155,8 +155,8 @@
     },
     {
       "path": "tools/Apply-CRCZH.ps1",
-      "size": 2764,
-      "sha256": "037ca680e7a18114249a87e99680ddf9f86bbb381666acbf73b70787552b81f8"
+      "size": 2840,
+      "sha256": "ab13429c4d1600730a49b57a7c887f384987435b2d4daca628ae60faca4d00f5"
     },
     {
       "path": "tools/Apply-JPCRCZH.ps1",
@@ -180,13 +180,13 @@
     },
     {
       "path": "tools/Localization-Common.ps1",
-      "size": 88922,
-      "sha256": "2694d0229e90c66aec154e3eead1f83e6b2275f642838ad4423ef0b6d0119bf0"
+      "size": 89590,
+      "sha256": "47bcce778a94abeaba9acc7aa0bc77cebe97953fcddb9dda43f5b87becaa0fbb"
     },
     {
       "path": "tools/Locate-Installations.ps1",
-      "size": 11873,
-      "sha256": "f0b3ab6a781dfc28a19f32e05207c7f9993d6cc987d88426e44cb53980d91d6e"
+      "size": 11943,
+      "sha256": "67e1f15fc9c2f6390b600d37450a57bc6fd9b911bda33107110462218c05b495"
     },
     {
       "path": "tools/Manage-Localization.ps1",

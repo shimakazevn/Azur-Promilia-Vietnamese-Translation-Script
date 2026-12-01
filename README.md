@@ -27,8 +27,8 @@ Truy cập [Releases](https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Tr
   - Giao diện Launcher kèm ảnh động & nhạc nền chính thức Azur Promilia (có nút bật/tắt ngay trên thanh tiêu đề), tự nhận diện `AZUPRO_JP` / `AzurPromilia_TC` & `AZUPRO_JP_Gamelauncher`, tải gói từ GitHub Releases, kiểm tra SHA-256 + CRC32, tạo shortcut Desktop tự cập nhật khi mở game.
   - **Tùy chọn Uncensored (gỡ mờ — Tắt làm mờ nhân vật khi zoom gần / ngước camera):** **Mặc định TẮT** để an toàn tối đa. Hỗ trợ bản TW (`7` file, ghép manifest độc lập không xung đột với Việt hóa). Bạn có thể bật/tắt bất kỳ lúc nào bằng nút **`Bật / Tắt Uncensored`** ngay trong giao diện GUI cài đặt.
 - **Cách 2 (Bản Full Offline)**:
-  - **Server Nhật (JP):** Tải **`AzurPromilia-Localization-Full-vi-v1.0.17.zip`**, giải nén rồi chạy `AzurPromilia-VI-Setup.exe` hoặc `双击运行.bat`.
-  - **Server Đài Loan (TW):** Tải **`AzurPromilia-Localization-TW-vi-v1.0.17.zip`** (kèm gói Uncensored TW), giải nén rồi chạy `AzurPromilia-VI-Setup.exe` hoặc `双击运行.bat`.
+  - **Server Nhật (JP):** Tải **`AzurPromilia-Localization-Full-vi-v1.0.18.zip`**, giải nén rồi chạy `AzurPromilia-VI-Setup.exe` hoặc `双击运行.bat`.
+  - **Server Đài Loan (TW):** Tải **`AzurPromilia-Localization-TW-vi-v1.0.18.zip`** (kèm gói Uncensored TW), giải nén rồi chạy `AzurPromilia-VI-Setup.exe` hoặc `双击运行.bat`.
 
 ### B. Trên Android Mobile (`com.Yostar.AzurpromiliaJP` — Resource `3299060`, Không cần Root)
 
@@ -48,7 +48,7 @@ Bản Mobile áp dụng kỹ thuật CRC32 đè trực tiếp vào 7 gói `.r` t
 
 #### Cách 2 — Cài nhanh qua cáp USB bằng máy tính (ADB 1-Click)
 1. Bật **USB Debugging** trên điện thoại rồi cắm cáp vào PC.
-2. Tải **`AzurPromilia-Localization-Android-vi-v1.0.17.zip`**, giải nén rồi chạy **`CaiDat-Android-ADB.bat`**.
+2. Tải **`AzurPromilia-Localization-Android-vi-v1.0.18.zip`**, giải nén rồi chạy **`CaiDat-Android-ADB.bat`**.
 
 ## Thao tác bằng script (`双击运行.bat` — PC)
 
@@ -77,5 +77,5 @@ Khi dùng bản Full ZIP offline, chạy **`双击运行.bat`** (hỗ trợ kéo
 - Chi tiết thuật toán CRC32, bộ giải mã (`CRC工具/resource_decode/` gồm `nofog.py`, `decode_mmap.py`, `reencrypt_bundle.py`), đường dẫn CDN và kiểm thử tự động nằm trong [tools/README.md](tools/README.md) và `tests/run_tests.py`.
 - Cập nhật tự động 1 lệnh khi game có patch mới: `python tools/update_release_pipeline.py --fetch-cdn --version auto --publish`
 - Cập nhật TW: `python tools/update_release_pipeline.py --fetch-cdn --tw-ver <resource_version mới>` (thêm `--dry-run` để chỉ kiểm tra/diff). Không cần file của bạn TW nữa: pipeline tải thẳng từ CDN `.../project-3/cht/windows/`, verify `.hash`/CRC32, diff pack/file và chặn chuỗi mới bằng `PendingTranslationError`. Chỉ bắt traffic lại khi JIMI đổi host/CDN; auto-rebuild TW làm ở bước riêng.
-- Đóng gói release Việt hóa thủ công: `python build_release.py --payload payload-vi --version v1.0.17 --language vi`
+- Đóng gói release Việt hóa thủ công: `python build_release.py --payload payload-vi --version v1.0.18 --language vi`
 - Báo lỗi tại [Issues](https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/issues). Mã nguồn theo giấy phép [LICENSE](LICENSE) (Apache 2.0).
