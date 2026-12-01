@@ -1302,11 +1302,9 @@ def analyze_jp_raw_update(jp_ver: str, dry_run: bool, new_report: dict | None = 
 
     old_kids = extract_live_jp_kids(read_source_bytes(pool_old), read_source_bytes(table_old))
     new_kids = extract_live_jp_kids(read_source_bytes(pool_new), read_source_bytes(table_new))
-    # Pass the target version explicitly: the "3273853" default in
-    # sanitize_translations is stale. Note: this loads base + the target
-    # version's delta only; strings translated in older new_* deltas but
-    # not yet merged into base may re-appear as pending (fail-safe: they
-    # get re-translated, never silently skipped).
+    # Pass the target version explicitly as the upper bound: sanitize_translations
+    # loads base + EVERY new_* delta with version <= jp_ver, so strings
+    # translated in older deltas stay translated (they are not dropped).
     trans_map = sanitize_translations(new_ver=jp_ver)
     new_kid_ids = sorted(set(new_kids) - set(old_kids))
     changed_kid_ids = sorted(k for k in set(new_kids) & set(old_kids) if old_kids[k] != new_kids[k])
@@ -1653,6 +1651,19 @@ def rebuild_jp_raw_payload(jp_ver: str, analysis: dict, plan: dict) -> dict:
         jp_copy_payload_to_staging(staging, rel)
 
     expected_plan = jp_expected_plan(plan, jp_ver, staging, new_m, ast_rep)
+    if str(analysis.get("old_ver")) == str(jp_ver):
+        # Same-version rebuild must reproduce the shipped payload
+        # byte-for-byte. The expected-plan compare below is tautological
+        # (expected_plan is derived from staging, so it always passes);
+        # compare against the OLD plan here so a dropped/changed string is
+        # caught instead of promoted. (3299062 once lost 2,118 pool strings
+        # to an incomplete trans_map and the tautological check passed it.)
+        old_checks = jp_compare_dir(staging, plan, missing_error="missing_in_staging")
+        bad_old = [c for c in old_checks if not c["ok"]]
+        if bad_old:
+            raise PendingTranslationError(
+                f"JP same-version rebuild for {jp_ver} does not reproduce shipped payload: {bad_old[:3]}"
+            )
     checks = jp_compare_dir(staging, expected_plan, missing_error="missing_in_staging")
     ok_count = sum(1 for c in checks if c["ok"])
     return {
