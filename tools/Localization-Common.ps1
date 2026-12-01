@@ -1580,6 +1580,11 @@ function Invoke-GameCRCZH {
                     if ($inTarget) { continue }
                 } else {
                     if ($h -eq $e.source_sha256) { continue }
+                    if (-not [IO.File]::Exists($bk)) {
+                        if (Copy-SiblingBackup $root $bk $e.relative_path $e.source_sha256) {
+                            $bkBytes = [IO.File]::ReadAllBytes($bk)
+                        }
+                    }
                     if ([IO.File]::Exists($bk)) {
                         if (Test-ManifestRanges $curBytes $e.manifest_ranges $bkBytes) { continue }
                     } else {
@@ -1689,6 +1694,9 @@ function Invoke-GameCRCZH {
                 $exp = $e.target_sha256
             } else {
                 if ($h -eq $e.source_sha256) { continue }
+                if (-not [IO.File]::Exists($bk)) {
+                    Copy-SiblingBackup $root $bk $e.relative_path $e.source_sha256 | Out-Null
+                }
                 Assert-GameResource $bk $e $false
                 $src = $bk
                 $exp = $e.source_sha256
