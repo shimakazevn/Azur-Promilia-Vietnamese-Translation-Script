@@ -35,6 +35,7 @@ $config = @{
     FallbackDeploymentFile = if ($Language -eq 'zhcn') { 'crc-deployment.json' } else { '' }
     ExeName                = 'AzurPromilia.exe'
     DataDirName            = 'AzurPromilia_Data'
+    DataDirNames           = @('AzurPromilia_Data', 'AzurPromiliaTW_Data')
     GameProcName           = 'AzurPromilia'
     BackupDirName          = $backupName
     PayloadSubdir          = $payloadSubdir

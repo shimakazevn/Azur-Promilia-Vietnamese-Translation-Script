@@ -576,7 +576,7 @@ class TestGameScriptsEndToEnd(unittest.TestCase):
                 p = run_ps(script, ['-Action', action, '-Hint', str(game_root)])
                 out = p.stdout.decode('utf-8', 'replace')
                 self.assertEqual(p.returncode, 1, out)
-                self.assertIn('游戏资源版本低于补丁基线', out)
+                self.assertIn('thấp hơn phiên bản bản Việt hóa yêu cầu', out)
                 self.assertIn('3221744', out)
                 self.assertIn('3221745', out)
         self.assertFalse((game_root / backup_name).exists())
@@ -1252,7 +1252,7 @@ class TestHotfixManifestRelocation(unittest.TestCase):
                     result = run_ps(fx['script'], ['-Action', action, '-Hint', str(fx['game_root'])])
                     output = result.stdout.decode('utf-8', 'replace')
                     self.assertEqual(result.returncode, 1, output)
-                    self.assertIn('游戏资源版本低于补丁基线', output)
+                    self.assertIn('thấp hơn phiên bản bản Việt hóa yêu cầu', output)
                     self.assertIn('3221744', output)
                     self.assertIn('3221745', output)
             target = fx['data_root'] / '.res/default_package/BundleFiles' / fx['new_def_name']
