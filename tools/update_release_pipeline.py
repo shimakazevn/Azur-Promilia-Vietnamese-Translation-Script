@@ -42,7 +42,7 @@ sys.path.insert(0, str(ROOT / "CRC工具" / "resource_decode"))
 import crcchain as C  # noqa: E402
 import nofog  # noqa: E402
 import vi_codec as V  # noqa: E402
-from build_vi_raw import read_table_index, sanitize_translations, solve_columns  # noqa: E402
+from build_vi_raw import build_jp_pool_bytes, build_jp_table_bytes, extract_live_jp_kids, read_source_bytes, read_table_index, sanitize_translations, solve_columns  # noqa: E402
 from crcpatch import patch_crc  # noqa: E402
 
 
@@ -187,7 +187,7 @@ def tw_bundle_key(m: dict, bundle_index: int) -> tuple[int, int]:
     return tuple(m["hashes"][m["bundles"][bundle_index]["nameIndex"]])
 
 
-def tw_old_pack_for_new(old_m: dict, new_m: dict, new_pack_index: int) -> int:
+def tw_old_pack_for_new(old_m: dict, new_m: dict, new_pack_index: int, label: str = "TW") -> int:
     """Locate the old pack corresponding to a new pack by content, then bundle hash."""
     npk = new_m["packs"][new_pack_index]
     direct = [i for i, p in enumerate(old_m["packs"]) if (p["size"], p["crc"]) == (npk["size"], npk["crc"])]
@@ -204,7 +204,7 @@ def tw_old_pack_for_new(old_m: dict, new_m: dict, new_pack_index: int) -> int:
     if votes:
         return max(sorted(votes), key=lambda i: votes[i])
     raise PendingTranslationError(
-        f"TW pack {C.name_of(npk)} has no counterpart in the old manifest (size={npk['size']}, crc={npk['crc']})."
+        f"{label} pack {C.name_of(npk)} has no counterpart in the old manifest (size={npk['size']}, crc={npk['crc']})."
     )
 
 
@@ -1052,6 +1052,687 @@ def diff_tw_manifests(tw_ver: str, dry_run: bool, new_report: dict | None = None
     return guard_tw_update(analyze_tw_update(tw_ver, dry_run, new_report))
 
 
+# ---- JP raw auto-rebuild (CDN-only, no local game) ----
+# Mirrors the TW rebuild path above (fetch -> analyze -> rebuild staging ->
+# verify 11/11 -> backup/apply). JP deltas vs TW:
+#   * JP manifests are NOT plan files (they live in readonly_files), so the
+#     expected plan stays 11 files and post-verify reads manifests from the
+#     CDN cache (jp_manifest_dir), never from the payload dir.
+#   * JP plan entries carry "segments" (+ "patched_segments" for the AST
+#     pack); segment CRC32 is recomputed from the staged VI bytes, never
+#     copied from the original manifest.
+#   * resources.assets has no "crc32" key in the JP plan: compare size +
+#     SHA256 only.
+#   * The pending guard is kid-keyed (extract_live_jp_kids), not
+#     (table, row)-keyed; the translation map IS sanitize_translations().
+JP_PACKS = ("raw_base_package", "raw_streaming_package", "default_package")
+JP_AST_PATH_ID = -1792657902486032720
+
+
+def jp_manifest_dir(ver: str) -> Path:
+    # Keep the existing flat layout (main() already downloads JP manifests
+    # here); TW uses a "manifests/" subdir, JP does not. Cosmetic only.
+    return SCRATCH / "cdn" / "windows" / ver
+
+
+def jp_pack_dir(ver: str) -> Path:
+    return SCRATCH / "cdn" / "windows" / ver / "packs"
+
+
+def fetch_jp_manifests(jp_ver: str) -> dict:
+    """Fetch JP CDN manifests for jp_ver exactly; verify gunzip + .hash MD5."""
+    if not re.fullmatch(r"\d+", jp_ver):
+        raise ValueError(f"--pc-ver must be digits only, got {jp_ver!r}")
+
+    plan_path = TOOLS / "jp-deployment-vi.json"
+    plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
+    old_ver = str(plan["resource_version"])
+    packs = list(JP_PACKS)
+    cache = jp_manifest_dir(jp_ver)
+    cache.mkdir(parents=True, exist_ok=True)
+
+    fetched: list[str] = []
+    for pkg in packs:
+        name = f"0release_{pkg}_{jp_ver}"
+        mf_path = cache / f"{name}.bytes"
+        hash_path = cache / f"{name}.hash"
+        if not mf_path.is_file():
+            download_cdn_file("windows", mf_path.name, mf_path, timeout=180)
+            fetched.append(mf_path.name)
+        if not hash_path.is_file():
+            download_cdn_file("windows", hash_path.name, hash_path, timeout=180)
+            fetched.append(hash_path.name)
+        verify_manifest_hash(mf_path.read_bytes(), hash_path.read_bytes(), mf_path.name)
+
+    return {
+        "old_ver": old_ver,
+        "new_ver": jp_ver,
+        "packs": packs,
+        "cache": str(cache),
+        "fetched_now": fetched,
+        "hash_verified": len(packs),
+    }
+
+
+def jp_fetch_pack(ver: str, pack_name: str, manifest: dict) -> Path:
+    """Download a flat JP .r pack and verify exact size/CRC32 against its manifest."""
+    stem = pack_name[:-2] if pack_name.endswith(".r") else pack_name
+    filename = f"{stem}.r"
+    dest = jp_pack_dir(ver) / filename
+    if not dest.is_file():
+        download_cdn_file("windows", filename, dest, timeout=180)
+    try:
+        pi, pk = C.find_pack(manifest, filename)
+    except ValueError as exc:
+        raise PendingTranslationError(f"JP pack {pack_name} ({ver}) not found in its manifest: {exc}") from exc
+    data = dest.read_bytes()
+    actual_crc = zlib.crc32(data) & 0xFFFFFFFF
+    if len(data) != pk["size"] or actual_crc != pk["crc"]:
+        raise PendingTranslationError(
+            f"JP pack {pack_name} ({ver}) size/crc mismatch vs manifest: "
+            f"got {len(data)}/{actual_crc}, expected {pk['size']}/{pk['crc']}"
+        )
+    return dest
+
+
+def jp_ast_vi_map() -> dict:
+    """Load the AST JP->VI key map (repo scratch first, Gemini fallback).
+
+    Same lookup as check_ast_and_rebuild; do not "fix" the fallback path
+    here, it is Hieu's live WORK location.
+    """
+    ast_vi_path = ROOT / "scratch/vi_build/ast_vi.json"
+    if not ast_vi_path.is_file():
+        ast_vi_path = Path(r"C:\Users\Shimakaze\.gemini\antigravity\brain\6277206b-4249-4355-8158-74755c1fe94b\scratch\vi_build\ast_vi.json")
+    return json.loads(ast_vi_path.read_text(encoding="utf-8")) if ast_vi_path.is_file() else {}
+
+
+def jp_ast_pending(old_m: dict, new_m: dict, plan: dict, jp_ver: str) -> list[dict]:
+    """New untranslated AST keys if the AST bundle changed; [] if unchanged.
+
+    The AST bundle is located by bundle key from the plan's
+    patched_segments (never by hardcoded bundle index). A changed AST
+    segment is UnityPy-scanned for ast_staticTextKeyConfig keys and
+    compared with ast_vi.json, mirroring check_ast_and_rebuild.
+    """
+    ast_entry = next(e for e in plan["files"] if e["relative_path"].startswith(".res/default_package/BundleFiles/"))
+    patched = ast_entry.get("patched_segments") or []
+    if not patched:
+        raise PendingTranslationError("JP AST entry has no patched_segments; cannot locate the AST bundle.")
+    old_ast_bi = patched[0]["bundle_index"]
+    old_def_m = old_m["default_package"]
+    new_def_m = new_m["default_package"]
+    key = tw_bundle_key(old_def_m, old_ast_bi)
+    new_bis = [i for i, b in enumerate(new_def_m["bundles"]) if tw_bundle_key(new_def_m, i) == key]
+    if not new_bis:
+        raise PendingTranslationError("JP AST bundle vanished in the new manifest; manual rebuild required.")
+    new_ast_bi = new_bis[0]
+    ob = old_def_m["bundles"][old_ast_bi]
+    nb = new_def_m["bundles"][new_ast_bi]
+    if (ob["size"], ob["crc"]) == (nb["size"], nb["crc"]):
+        return []
+
+    import UnityPy
+
+    ast_name = Path(ast_entry["relative_path"]).name
+    new_ast_pack = jp_fetch_pack(jp_ver, ast_name, new_def_m)
+    new_pi, _ = C.find_pack(new_def_m, ast_name)
+    seg = next(s for s in C.segments(new_def_m, new_pi) if s[0] == new_ast_bi)
+    seg_bytes = new_ast_pack.read_bytes()[seg[1] : seg[1] + seg[2]]
+    env = UnityPy.load(seg_bytes)
+    ast_obj = next((o for o in env.objects if o.path_id == JP_AST_PATH_ID), None)
+    if ast_obj is None:
+        raise PendingTranslationError("JP AST bundle changed but holds no ast_staticTextKeyConfig; manual rebuild required.")
+    cur_map = {e["key"]: e["value"] for e in ast_obj.read_typetree().get("list", [])}
+    ast_vi = jp_ast_vi_map()
+    missing = {k: v for k, v in cur_map.items() if k not in ast_vi and TW_CJK_RE.search(v or "")}
+    if not missing:
+        return []
+    out = SCRATCH / "pc" / jp_ver / "new_ast_strings.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(missing, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return [{"table": "ast", "row_id": k, "old_source": "", "new_source": v} for k, v in sorted(missing.items())]
+
+
+def analyze_jp_raw_update(jp_ver: str, dry_run: bool, new_report: dict | None = None) -> dict:
+    """Analyze JP CDN manifests against jp-deployment-vi.json without raising the final guard.
+
+    Mirrors analyze_tw_update. The returned dict keeps private ``_`` keys
+    for the later auto-rebuild steps. JP always builds the translation map
+    (it IS the pending guard); there is no include_translation_map flag.
+    """
+    plan_path = TOOLS / "jp-deployment-vi.json"
+    plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
+    old_ver = str(plan["resource_version"])
+    new_report = new_report or fetch_jp_manifests(jp_ver)
+    packs = list(new_report["packs"])
+    old_report = fetch_jp_manifests(old_ver)
+    if old_report["packs"] != packs:
+        raise PendingTranslationError(
+            f"JP manifest pack set changed: old={old_report['packs']}, new={packs}. Manual rebuild required."
+        )
+
+    def load(pkg: str, ver: str) -> dict:
+        return C.parse((jp_manifest_dir(ver) / f"0release_{pkg}_{ver}.bytes").read_bytes())
+
+    old_m = {pkg: load(pkg, old_ver) for pkg in packs}
+    new_m = {pkg: load(pkg, jp_ver) for pkg in packs}
+    old_names = {C.name_of(p): p for m in old_m.values() for p in m["packs"]}
+    new_names = {C.name_of(p): p for m in new_m.values() for p in m["packs"]}
+    packs_added = sorted(set(new_names) - set(old_names))
+    packs_removed = sorted(set(old_names) - set(new_names))
+
+    file_status: list[dict] = []
+    raw_pack_pairs: list[tuple[str, str, str, str]] = []  # (pkg, old_name, new_name, rel)
+    for entry in plan["files"]:
+        rel = entry["relative_path"]
+        if "ManifestFiles" in rel:
+            file_status.append({"relative_path": rel, "status": "MANIFEST"})
+            continue
+        om = tw_manifest_for_rel(old_m, rel)
+        nm = tw_manifest_for_rel(new_m, rel)
+        base = Path(rel).name
+        new_pack_indices = [i for i, p in enumerate(nm["packs"]) if C.name_of(p) == base]
+        if new_pack_indices:
+            new_pi = new_pack_indices[0]
+            old_pi = tw_old_pack_for_new(om, nm, new_pi, label="JP")
+            op, np = om["packs"][old_pi], nm["packs"][new_pi]
+            status = "UNCHANGED" if (op["size"], op["crc"]) == (np["size"], np["crc"]) else "CHANGED"
+            file_status.append({
+                "relative_path": rel,
+                "status": status,
+                "old_name": C.name_of(op),
+                "new_name": C.name_of(np),
+            })
+            if rel.startswith((".res/raw_base_package/", ".res/raw_streaming_package/")):
+                pkg = "raw_base_package" if "raw_base_package" in rel else "raw_streaming_package"
+                raw_pack_pairs.append((pkg, C.name_of(op), C.name_of(np), rel))
+            continue
+
+        # Basename not in the new manifest: try bundle-key matching, then
+        # fall back to verifying the shipped VI payload against the plan
+        # (built-in/static files are not tracked by the resource manifest).
+        # resources.assets has no "crc32" key: compare size + SHA256 only.
+        if "crc32" in entry:
+            size, crc = int(entry["size"]), int(entry["crc32"])
+            old_bis = [i for i, b in enumerate(om["bundles"]) if b["size"] == size and b["crc"] == crc]
+            if old_bis:
+                key = tw_bundle_key(om, old_bis[0])
+                new_bis = [i for i, b in enumerate(nm["bundles"]) if tw_bundle_key(nm, i) == key]
+                if not new_bis:
+                    file_status.append({"relative_path": rel, "status": "REMOVED"})
+                    continue
+                nb = nm["bundles"][new_bis[0]]
+                status = "UNCHANGED" if nb["size"] == size and nb["crc"] == crc else "CHANGED"
+                file_status.append({
+                    "relative_path": rel,
+                    "status": status,
+                    "old_bundle": old_bis[0],
+                    "new_bundle": new_bis[0],
+                })
+                continue
+        local = PAYLOAD_VI / "jp_game" / rel
+        if not local.is_file():
+            raise PendingTranslationError(f"JP built-in payload file missing: {local}")
+        data = local.read_bytes()
+        crc_ok = True
+        if "crc32" in entry:
+            crc_ok = (zlib.crc32(data) & 0xFFFFFFFF) == int(entry["crc32"])
+        if len(data) != int(entry["size"]) or not crc_ok or sha256_bytes(data) != str(entry.get("target_sha256", "")):
+            raise PendingTranslationError(f"JP built-in payload file changed vs deployment plan: {rel}")
+        file_status.append({"relative_path": rel, "status": "BUILTIN_OK"})
+
+    pool_old = pool_new = table_old = table_new = None
+    for pkg, old_name, new_name, rel in raw_pack_pairs:
+        old_path = jp_fetch_pack(old_ver, old_name, old_m[pkg])
+        new_path = jp_fetch_pack(jp_ver, new_name, new_m[pkg])
+        try:
+            si = read_table_index(V.decode_mmap(new_path.read_bytes()))
+            has_jp = "jp" in si[1]
+        except Exception:
+            has_jp = False
+        if has_jp:
+            table_old, table_new = old_path, new_path
+        else:
+            pool_old, pool_new = old_path, new_path
+    if not (pool_old and pool_new and table_old and table_new):
+        raise PendingTranslationError(
+            "Could not locate JP pool/table packs from manifest content; refusing to guess pack names."
+        )
+
+    old_kids = extract_live_jp_kids(read_source_bytes(pool_old), read_source_bytes(table_old))
+    new_kids = extract_live_jp_kids(read_source_bytes(pool_new), read_source_bytes(table_new))
+    # Pass the target version explicitly: the "3273853" default in
+    # sanitize_translations is stale. Note: this loads base + the target
+    # version's delta only; strings translated in older new_* deltas but
+    # not yet merged into base may re-appear as pending (fail-safe: they
+    # get re-translated, never silently skipped).
+    trans_map = sanitize_translations(new_ver=jp_ver)
+    new_kid_ids = sorted(set(new_kids) - set(old_kids))
+    changed_kid_ids = sorted(k for k in set(new_kids) & set(old_kids) if old_kids[k] != new_kids[k])
+    pending: list[dict] = []
+    for kid in new_kid_ids + changed_kid_ids:
+        src = new_kids[kid]
+        if TW_CJK_RE.search(src) and src not in trans_map:
+            pending.append({"kid": kid, "old_source": old_kids.get(kid, ""), "new_source": src})
+
+    pending.extend(jp_ast_pending(old_m, new_m, plan, jp_ver))
+
+    structural = [
+        f for f in file_status
+        if f["status"] not in ("UNCHANGED", "MANIFEST", "BUILTIN_OK")
+    ]
+    report = {
+        "old_ver": old_ver,
+        "new_ver": jp_ver,
+        "packs_added": packs_added,
+        "packs_removed": packs_removed,
+        "file_status": file_status,
+        "jp_kids_old": len(old_kids),
+        "jp_kids_new": len(new_kids),
+        "pending_strings": len(pending),
+        "dry_run": dry_run,
+        "pending": pending,
+        "structural_changes": structural,
+        "_trans_map": trans_map,
+        "_old_kids": old_kids,
+        "_new_kids": new_kids,
+        "_packs": packs,
+        "_old_manifests": old_m,
+        "_new_manifests": new_m,
+        "_pool_old": str(pool_old) if pool_old else None,
+        "_pool_new": str(pool_new) if pool_new else None,
+        "_table_old": str(table_old) if table_old else None,
+        "_table_new": str(table_new) if table_new else None,
+        "_raw_pack_pairs": raw_pack_pairs,
+    }
+    return report
+
+
+def jp_public_report(report: dict) -> dict:
+    """Strip private analysis keys before putting a report into CLI summary."""
+    return {
+        k: v for k, v in report.items()
+        if not k.startswith("_") and k not in ("pending", "structural_changes")
+    }
+
+
+def jp_raise_if_pending(report: dict) -> None:
+    pending = report.get("pending", [])
+    if not pending:
+        return
+    jp_ver = str(report["new_ver"])
+    export = jp_pack_dir(jp_ver) / f"pending_translation_{jp_ver}.json"
+    export.parent.mkdir(parents=True, exist_ok=True)
+    export.write_text(json.dumps(pending, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    report["pending_export"] = str(export)
+    raise PendingTranslationError(
+        f"Found {len(pending)} new/changed untranslated JP strings in {jp_ver}; exported to {export}. "
+        "No auto-translation performed."
+    )
+
+
+def jp_staging_dir(ver: str) -> Path:
+    return SCRATCH / "jp_rebuild" / ver / "staging"
+
+
+def jp_payload_files(plan: dict) -> list[Path]:
+    root = PAYLOAD_VI / "jp_game"
+    return [root / e["relative_path"] for e in plan.get("files", [])]
+
+
+def jp_copy_payload_to_staging(staging: Path, rel: str) -> Path:
+    src = PAYLOAD_VI / "jp_game" / rel
+    if not src.is_file():
+        raise FileNotFoundError(f"JP payload file missing: {src}")
+    return tw_write_staged_file(staging, rel, src.read_bytes())
+
+
+def jp_backup_payload(plan: dict, jp_ver: str) -> dict:
+    backup_root = SCRATCH / f"jp_{jp_ver}_backup_before_apply"
+    latest = backup_root / "latest"
+    previous = backup_root / "previous"
+    if previous.exists():
+        shutil.rmtree(previous)
+    if latest.exists():
+        latest.replace(previous)
+    latest.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for src in jp_payload_files(plan):
+        if not src.is_file():
+            continue
+        rel = src.relative_to(PAYLOAD_VI / "jp_game")
+        dst = latest / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+        copied.append(str(rel))
+    plan_backup = latest / "jp-deployment-vi.json"
+    plan_backup.write_text((TOOLS / "jp-deployment-vi.json").read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+    return {"backup_dir": str(latest), "previous_dir": str(previous) if previous.exists() else None, "files": len(copied)}
+
+
+def jp_compare_dir(root: Path, plan: dict, missing_error: str = "missing_file") -> list[dict]:
+    """Per plan entry: size + SHA256, plus CRC32 only when the entry has one.
+
+    resources.assets has no "crc32" key in the JP plan (tw_compare_dir
+    would raise KeyError on it); do not invent one.
+    """
+    checks = []
+    for entry in plan.get("files", []):
+        rel = entry["relative_path"]
+        p = root / rel
+        if not p.is_file():
+            checks.append({"relative_path": rel, "ok": False, "error": missing_error})
+            continue
+        data = p.read_bytes()
+        actual = {"size": len(data), "sha256": sha256_bytes(data)}
+        exp = {"size": int(entry["size"]), "sha256": str(entry["target_sha256"])}
+        if "crc32" in entry:
+            actual["crc32"] = zlib.crc32(data) & 0xFFFFFFFF
+            exp["crc32"] = int(entry["crc32"])
+        ok = actual == exp
+        item = {"relative_path": rel, "ok": ok, "actual": actual, "expected": exp}
+        if not ok:
+            item["error"] = "mismatch"
+        checks.append(item)
+    return checks
+
+
+def jp_plan_segments(manifest: dict, rel: str, staged_data: bytes) -> list[dict] | None:
+    """Segments for a plan entry: bundle layout from the manifest, CRC32 from staged bytes.
+
+    Returns None when rel is not tracked by the manifest (leave the plan
+    segments unchanged). Never copy the original manifest's CRC32: the
+    staged file is the VI pack, whose CRC32 differs from the original.
+    """
+    try:
+        segs, _pk = get_manifest_segs(manifest, rel)
+    except ValueError:
+        return None
+    return [
+        {
+            "bundle_index": s["bundle_index"],
+            "offset": s["offset"],
+            "size": s["size"],
+            "crc32": zlib.crc32(staged_data[s["offset"] : s["offset"] + s["size"]]) & 0xFFFFFFFF,
+        }
+        for s in segs
+    ]
+
+
+def jp_expected_plan(old_plan: dict, jp_ver: str, staging: Path, new_m: dict, ast_rep: dict) -> dict:
+    """Build expected deployment plan for JP staging verification/promotion."""
+    plan = json.loads(json.dumps(old_plan, ensure_ascii=False))
+    plan["resource_version"] = str(jp_ver)
+    plan["status"] = "ready"
+    old_ver = str(old_plan.get("resource_version", ""))
+    ver_re = re.compile(rf"(?<=_){re.escape(old_ver)}(?=\.(?:bytes|hash)$)")
+    ast_rel = next(
+        (e["relative_path"] for e in plan.get("files", []) if e["relative_path"].startswith(".res/default_package/BundleFiles/")),
+        None,
+    )
+    # Rebuilt default manifest (AST-changed case) lives in staging; the
+    # original new manifest is used for every other entry.
+    ast_manifest = None
+    if ast_rep.get("changed"):
+        rebuilt_mf_path = staging / f".res/default_package/ManifestFiles/0release_default_package_{jp_ver}.bytes"
+        if rebuilt_mf_path.is_file():
+            ast_manifest = C.parse(rebuilt_mf_path.read_bytes())
+    new_files = []
+    for entry in plan.get("files", []):
+        rel = ver_re.sub(str(jp_ver), entry["relative_path"])
+        src = staging / rel
+        if not src.is_file():
+            src_old = staging / entry["relative_path"]
+            if src_old.is_file():
+                rel = entry["relative_path"]
+                src = src_old
+            else:
+                raise FileNotFoundError(f"Staging missing expected file for plan: {rel}")
+        data = src.read_bytes()
+        entry["relative_path"] = rel
+        entry["size"] = len(data)
+        if "crc32" in entry:
+            entry["crc32"] = zlib.crc32(data) & 0xFFFFFFFF
+        entry["target_sha256"] = sha256_bytes(data)
+        if "manifest" in entry and old_ver in entry["manifest"]:
+            entry["manifest"] = entry["manifest"].replace(old_ver, jp_ver)
+        if "segments" in entry:
+            manifest = ast_manifest if (rel == ast_rel and ast_manifest is not None) else tw_manifest_for_rel(new_m, rel)
+            segs = jp_plan_segments(manifest, rel, data)
+            if segs is not None:
+                entry["segments"] = segs
+            if "patched_segments" in entry and entry.get("segments"):
+                if ast_rep.get("changed") and ast_rep.get("new_bi") is not None:
+                    target_bi = ast_rep["new_bi"]
+                elif entry["patched_segments"]:
+                    target_bi = entry["patched_segments"][0]["bundle_index"]
+                else:
+                    target_bi = None
+                if target_bi is not None:
+                    seg = next((s for s in entry["segments"] if s["bundle_index"] == target_bi), None)
+                    if seg is None:
+                        raise PendingTranslationError(f"JP AST expected plan has no segment for bundle {target_bi}")
+                    entry["patched_segments"] = [seg]
+        new_files.append(entry)
+    plan["files"] = new_files
+    # readonly_files are left untouched: with no local game they cannot be
+    # re-hashed (ApplicationFootPrint / BuildinCatalog are local-only).
+    # The normal local-game update_pc_deployment refreshes them later.
+    return plan
+
+
+def rebuild_jp_raw_payload(jp_ver: str, analysis: dict, plan: dict) -> dict:
+    """Rebuild JP VI payload into staging and compare against jp-deployment-vi.json."""
+    jp_raise_if_pending(analysis)
+    # Built-ins (StreamingAssets / resources.assets) only change on CLIENT
+    # updates, never on resource updates. A CHANGED built-in here means the
+    # client changed: refuse to ship the stale copy, handle it manually.
+    for f in analysis.get("file_status", []):
+        if f["status"] == "CHANGED" and (f["relative_path"].startswith("StreamingAssets/") or f["relative_path"] == "resources.assets"):
+            raise PendingTranslationError(
+                f"JP built-in payload file changed in {jp_ver}: {f['relative_path']}. "
+                "Built-ins only change on client updates; manual rebuild required."
+            )
+    trans_map = analysis.get("_trans_map") or {}
+    if not trans_map:
+        raise PendingTranslationError("JP rebuild requested without translation map")
+
+    staging = jp_staging_dir(jp_ver)
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir(parents=True, exist_ok=True)
+
+    old_m = analysis["_old_manifests"]
+    new_m = analysis["_new_manifests"]
+    pool_new_path = Path(analysis["_pool_new"])
+    table_new_path = Path(analysis["_table_new"])
+
+    def _pkg_for_pack(pack_path: Path) -> str:
+        # pkg from manifest content, never path-inferred (the table pack
+        # path contains no "raw_streaming_package" substring).
+        name = pack_path.name
+        for pkg, m in new_m.items():
+            try:
+                C.find_pack(m, name)
+                return pkg
+            except ValueError:
+                continue
+        raise PendingTranslationError(f"Cannot locate manifest package for JP pack: {name}")
+
+    pool_pkg = _pkg_for_pack(pool_new_path)
+    table_pkg = _pkg_for_pack(table_new_path)
+
+    try:
+        pool_bytes, kid_map, _vi_to_new = build_jp_pool_bytes(
+            read_source_bytes(pool_new_path), trans_map, analysis["_new_kids"]
+        )
+    except AssertionError as exc:
+        raise PendingTranslationError(f"JP pool rebuild failed (layout changed?): {exc}") from exc
+    pool_rel = next(e["relative_path"] for e in plan["files"] if e["relative_path"].startswith(".res/raw_base_package/BundleFiles/"))
+    tw_write_staged_file(staging, pool_rel, pool_bytes)
+    pool_mf = (jp_manifest_dir(jp_ver) / f"0release_{pool_pkg}_{jp_ver}.bytes").read_bytes()
+    pool_errs = C.verify(pool_mf, staging / pool_rel)
+    if pool_errs:
+        raise PendingTranslationError(f"JP pool verify failed: {pool_errs}")
+
+    try:
+        table_bytes, _rank, _swapped = build_jp_table_bytes(read_source_bytes(table_new_path), kid_map)
+    except AssertionError as exc:
+        raise PendingTranslationError(f"JP table rebuild failed (layout changed?): {exc}") from exc
+    table_rel = next(e["relative_path"] for e in plan["files"] if e["relative_path"].startswith(".res/raw_streaming_package/BundleFiles/"))
+    tw_write_staged_file(staging, table_rel, table_bytes)
+    table_mf = (jp_manifest_dir(jp_ver) / f"0release_{table_pkg}_{jp_ver}.bytes").read_bytes()
+    table_errs = C.verify(table_mf, staging / table_rel)
+    if table_errs:
+        raise PendingTranslationError(f"JP table verify failed: {table_errs}")
+
+    # AST rebuild by content/hash key, no hardcoded bundle index/name.
+    old_def_mf_path = jp_manifest_dir(analysis["old_ver"]) / f"0release_default_package_{analysis['old_ver']}.bytes"
+    new_def_mf_path = jp_manifest_dir(jp_ver) / f"0release_default_package_{jp_ver}.bytes"
+    old_def_mf_bytes = old_def_mf_path.read_bytes()
+    new_def_mf_bytes = new_def_mf_path.read_bytes()
+    old_def_m = old_m["default_package"]
+    new_def_m = new_m["default_package"]
+
+    old_ast_entry = next(e for e in plan["files"] if e["relative_path"].startswith(".res/default_package/BundleFiles/"))
+    old_ast_name = Path(old_ast_entry["relative_path"]).name
+    old_vi_ast_path = PAYLOAD_VI / "jp_game" / old_ast_entry["relative_path"]
+    if not old_vi_ast_path.is_file():
+        raise FileNotFoundError(f"Old JP VI AST pack missing: {old_vi_ast_path}")
+
+    old_ast_pack_path = jp_fetch_pack(analysis["old_ver"], old_ast_name, old_def_m)
+    target_ast_rel = old_ast_entry["relative_path"]
+    new_ast_name = Path(target_ast_rel).name
+    new_ast_pack_path = jp_fetch_pack(jp_ver, new_ast_name, new_def_m)
+
+    changed = []
+    old_pi_m, _ = C.find_pack(old_def_m, old_ast_name)
+    new_pi_m, _ = C.find_pack(new_def_m, new_ast_name)
+    for bi, _, _ in C.segments(old_def_m, old_pi_m):
+        ob = old_def_m["bundles"][bi]
+        nbis = [ni for ni, _, _ in C.segments(new_def_m, new_pi_m) if tw_bundle_key(new_def_m, ni) == tw_bundle_key(old_def_m, bi)]
+        if not nbis:
+            continue
+        nb = new_def_m["bundles"][nbis[0]]
+        if (ob["size"], ob["crc"]) != (nb["size"], nb["crc"]):
+            changed.append((bi, nbis[0]))
+
+    if not changed:
+        # Same-version or unchanged AST: keep current VI payload file.
+        jp_copy_payload_to_staging(staging, target_ast_rel)
+        ast_rep = {"skipped": "ast_unchanged"}
+    else:
+        if len(changed) != 1:
+            raise PendingTranslationError(
+                f"Expected exactly 1 changed AST bundle by hash key, got {len(changed)} for {old_ast_name} -> {new_ast_name}"
+            )
+        old_ast_bi, new_ast_bi = changed[0]
+        old_pi, _ = C.find_pack(C.parse(old_def_mf_bytes), old_ast_name)
+        old_seg = next(s for s in C.segments(C.parse(old_def_mf_bytes), old_pi) if s[0] == old_ast_bi)
+        vi_seg = old_vi_ast_path.read_bytes()[old_seg[1] : old_seg[1] + old_seg[2]]
+
+        new_pack_bytes, rebuilt_def_mf, rebuilt_def_hash, rep = C.rebuild(new_def_mf_bytes, new_ast_pack_path, {new_ast_bi: vi_seg})
+        tw_write_staged_file(staging, target_ast_rel, new_pack_bytes)
+        ast_errs = C.verify(rebuilt_def_mf, staging / target_ast_rel)
+        if ast_errs:
+            raise PendingTranslationError(f"JP AST verify failed: {ast_errs}")
+        tw_write_staged_file(staging, f".res/default_package/ManifestFiles/0release_default_package_{jp_ver}.bytes", rebuilt_def_mf)
+        tw_write_staged_file(staging, f".res/default_package/ManifestFiles/0release_default_package_{jp_ver}.hash", rebuilt_def_hash)
+        ast_rep = {"changed": True, "old_bi": old_ast_bi, "new_bi": new_ast_bi, "rebuild": rep}
+
+    # Copy built-in/static payload files as-is from current payload.
+    # (Manifests are NOT plan files for JP, so nothing is staged here
+    # except the rebuilt default manifest above, used by post-verify.)
+    for entry in plan.get("files", []):
+        rel = entry["relative_path"]
+        if (staging / rel).exists():
+            continue
+        if "ManifestFiles" in rel:
+            continue
+        jp_copy_payload_to_staging(staging, rel)
+
+    expected_plan = jp_expected_plan(plan, jp_ver, staging, new_m, ast_rep)
+    checks = jp_compare_dir(staging, expected_plan, missing_error="missing_in_staging")
+    ok_count = sum(1 for c in checks if c["ok"])
+    return {
+        "staging_dir": str(staging),
+        "ok": ok_count == len(checks),
+        "ok_count": ok_count,
+        "total": len(checks),
+        "checks": checks,
+        "ast": ast_rep,
+        "expected_plan": expected_plan,
+    }
+
+
+def jp_promote_staging(rebuild_report: dict, jp_ver: str) -> dict:
+    ok_count = rebuild_report.get("ok_count", 0)
+    total = rebuild_report.get("total", 0)
+    if not rebuild_report.get("ok"):
+        raise PendingTranslationError(f"Refusing to promote JP staging: rebuild verification not {ok_count}/{total} OK")
+    plan = rebuild_report["expected_plan"]
+    staging = Path(rebuild_report["staging_dir"])
+    backup = jp_backup_payload(plan, jp_ver)
+
+    changed = []
+    for entry in plan["files"]:
+        rel = entry["relative_path"]
+        src = staging / rel
+        dst = PAYLOAD_VI / "jp_game" / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        data = src.read_bytes()
+        before = dst.read_bytes() if dst.is_file() else None
+        if before != data:
+            dst.write_bytes(data)
+            changed.append(rel)
+
+    plan_txt = json.dumps(plan, ensure_ascii=False, indent=2) + "\n"
+    plan_path = TOOLS / "jp-deployment-vi.json"
+    before_plan = plan_path.read_text(encoding="utf-8") if plan_path.is_file() else None
+    plan_changed = before_plan != plan_txt
+    if plan_changed:
+        plan_path.write_text(plan_txt, encoding="utf-8", newline="\n")
+
+    payload_checks = jp_compare_dir(PAYLOAD_VI / "jp_game", plan, missing_error="missing_in_payload")
+    ok = all(c["ok"] for c in payload_checks)
+    if not ok:
+        bad = [c for c in payload_checks if not c["ok"]]
+        raise PendingTranslationError(f"JP payload post-verify failed: {bad[:3]}")
+
+    # C.verify for rebuilt packs. JP manifests are NOT in the payload dir:
+    # pool/table verify against the CDN cache, AST against the rebuilt
+    # manifest in staging (changed case) or the CDN cache (unchanged case).
+    for pkg in ("raw_base_package", "raw_streaming_package"):
+        mf = (jp_manifest_dir(jp_ver) / f"0release_{pkg}_{jp_ver}.bytes").read_bytes()
+        pack_rel = next(e["relative_path"] for e in plan["files"] if e["relative_path"].startswith(f".res/{pkg}/BundleFiles/"))
+        errs = C.verify(mf, PAYLOAD_VI / "jp_game" / pack_rel)
+        if errs:
+            raise PendingTranslationError(f"JP post-verify C.verify failed for {pack_rel}: {errs}")
+
+    ast_rel = next(e["relative_path"] for e in plan["files"] if e["relative_path"].startswith(".res/default_package/BundleFiles/"))
+    ast_rep = rebuild_report.get("ast") or {}
+    if ast_rep.get("changed"):
+        # Rebuilt pack: verify against the rebuilt manifest from staging.
+        def_mf = (staging / f".res/default_package/ManifestFiles/0release_default_package_{jp_ver}.bytes").read_bytes()
+        ast_errs = C.verify(def_mf, PAYLOAD_VI / "jp_game" / ast_rel)
+        if ast_errs:
+            raise PendingTranslationError(f"JP post-verify C.verify failed for {ast_rel}: {ast_errs}")
+    # AST unchanged: the pack is copied as-is from the current payload and
+    # already verified by jp_compare_dir (size/crc32/SHA256 vs the plan).
+    # No manifest on disk matches the VI AST pack (C.rebuild does not
+    # CRC-patch; it writes a new manifest, and JP payloads carry no
+    # manifests), so there is nothing meaningful to C.verify here.
+
+    return {
+        "backup": backup,
+        "changed_files": changed,
+        "plan_changed": plan_changed,
+        "payload_ok": ok,
+        "payload_checks": payload_checks,
+    }
+
+
 def load_pc_manifests(pc_data: Path, ver: str) -> dict[str, dict]:
     manifests = {}
     for pkg in ("raw_base_package", "raw_streaming_package", "default_package"):
@@ -1530,6 +2211,8 @@ def main() -> None:
     ap.add_argument("--tw-rebuild", action="store_true", help="Opt in to TW auto-rebuild (requires --fetch-cdn --tw-ver)")
     ap.add_argument("--tw-rebuild-apply", action="store_true", help="Promote verified TW staging to payload-vi/tw_game (requires --tw-rebuild)")
     ap.add_argument("--tw-extra-vi", type=Path, default=TOOLS / "tw_extra_vi.json", help="Path to TW extra VI dictionary JSON (default: tools/tw_extra_vi.json)")
+    ap.add_argument("--jp-rebuild", action="store_true", help="Opt in to JP raw auto-rebuild (requires --fetch-cdn --pc-ver)")
+    ap.add_argument("--jp-rebuild-apply", action="store_true", help="Promote verified JP staging to payload-vi/jp_game (requires --jp-rebuild)")
     ap.add_argument("--fetch-cdn", action="store_true", help="Fetch clean original manifests/packs from Yostar/TW CDN")
     ap.add_argument("--android-serial", default=None, help="ADB device serial (optional)")
     ap.add_argument("--skip-pc", action="store_true")
@@ -1548,6 +2231,15 @@ def main() -> None:
             raise ValueError("--tw-rebuild requires --fetch-cdn --tw-ver")
         if args.publish and not args.tw_rebuild_apply:
             raise ValueError("--publish with --tw-rebuild requires --tw-rebuild-apply so payload is promoted only after staging+post-verify pass")
+    if args.jp_rebuild_apply and not args.jp_rebuild:
+        raise ValueError("--jp-rebuild-apply requires --jp-rebuild")
+    if args.jp_rebuild:
+        if not args.fetch_cdn or args.pc_ver is None:
+            raise ValueError("--jp-rebuild requires --fetch-cdn --pc-ver")
+        if args.publish and not args.jp_rebuild_apply:
+            raise ValueError("--publish with --jp-rebuild requires --jp-rebuild-apply so payload is promoted only after staging+post-verify pass")
+    if args.tw_rebuild and args.jp_rebuild:
+        raise ValueError("--tw-rebuild and --jp-rebuild cannot be combined in one run; rebuild one track at a time")
 
     tw_report: dict = {"skipped": True}
     tw_analysis: dict | None = None
@@ -1626,6 +2318,70 @@ def main() -> None:
             return
         # Applied + publish requested: fall through to normal publish flow.
         # Guards above already enforced: fetch, analyze (no pending), staging 14/14, apply post-verify 14/14.
+
+    jp_report: dict = {"skipped": True}
+    jp_analysis: dict | None = None
+    if args.jp_rebuild:
+        if not re.fullmatch(r"\d+", str(args.pc_ver)):
+            raise ValueError(f"--pc-ver must be digits only, got {args.pc_ver!r}")
+        fetched_jp = fetch_jp_manifests(args.pc_ver)
+        jp_analysis = analyze_jp_raw_update(args.pc_ver, True, fetched_jp)
+        jp_raise_if_pending(jp_analysis)
+        jp_plan = json.loads((TOOLS / "jp-deployment-vi.json").read_text(encoding="utf-8-sig"))
+        jp_rebuild_report = rebuild_jp_raw_payload(args.pc_ver, jp_analysis, jp_plan)
+        jp_report = jp_public_report(jp_analysis)
+        jp_report.update({
+            "rebuild_requested": True,
+            "rebuild_status": "staging_compared",
+            "rebuild": {
+                "staging_dir": jp_rebuild_report["staging_dir"],
+                "ok": jp_rebuild_report["ok"],
+                "ok_count": jp_rebuild_report["ok_count"],
+                "total": jp_rebuild_report["total"],
+                "checks": jp_rebuild_report["checks"],
+                "ast": jp_rebuild_report.get("ast"),
+            },
+        })
+        if args.jp_rebuild_apply:
+            jp_apply_report = jp_promote_staging(jp_rebuild_report, args.pc_ver)
+            jp_report["rebuild_status"] = "applied" if jp_apply_report["payload_ok"] else "apply_failed"
+            jp_report["apply"] = {
+                "backup_dir": jp_apply_report["backup"]["backup_dir"],
+                "previous_backup_dir": jp_apply_report["backup"]["previous_dir"],
+                "changed_files": jp_apply_report["changed_files"],
+                "plan_changed": jp_apply_report["plan_changed"],
+                "payload_ok": jp_apply_report["payload_ok"],
+                "payload_ok_count": sum(1 for c in jp_apply_report["payload_checks"] if c["ok"]),
+                "payload_total": len(jp_apply_report["payload_checks"]),
+            }
+
+    if jp_analysis is not None:
+        jp_applied = bool(args.jp_rebuild_apply and jp_report.get("apply", {}).get("payload_ok"))
+        if not jp_report.get("rebuild", {}).get("ok", False):
+            raise SystemExit(2)
+        if args.jp_rebuild_apply and not jp_applied:
+            raise SystemExit(2)
+        if not jp_applied or not args.publish:
+            jp_summary = {
+                "target_release": rel_ver,
+                "pc": jp_report,
+                "android": {"skipped": True},
+                "tw": tw_report,
+                "dry_run": not jp_applied,
+                "forced_dry_run": not jp_applied,
+                "blocked": None if jp_applied else "JP rebuild wrote staging only; no payload/deployment JSON/publish was modified.",
+            }
+            if jp_applied:
+                ok_c = jp_report["apply"]["payload_ok_count"]
+                tot_c = jp_report["apply"]["payload_total"]
+                jp_summary["note"] = f"JP staging promoted to payload-vi/jp_game after {ok_c}/{tot_c} staging+payload verification. No publish/build/release executed."
+            print(json.dumps(jp_summary, ensure_ascii=False, indent=2))
+            return
+        # Applied + publish requested: fall through to normal publish flow.
+        # Guards above already enforced: fetch, analyze (no pending),
+        # staging 11/11, apply post-verify 11/11. Pass --skip-pc when no
+        # local game is installed, or the PC block below fails detecting
+        # the version.
 
     pc_report = {"skipped": True}
     if not args.skip_pc:
