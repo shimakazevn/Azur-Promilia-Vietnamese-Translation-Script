@@ -1542,8 +1542,8 @@ def main() -> None:
     if args.tw_rebuild:
         if not args.fetch_cdn or args.tw_ver is None:
             raise ValueError("--tw-rebuild requires --fetch-cdn --tw-ver")
-        if args.publish:
-            raise ValueError("--tw-rebuild cannot be combined with --publish in this step")
+        if args.publish and not args.tw_rebuild_apply:
+            raise ValueError("--publish with --tw-rebuild requires --tw-rebuild-apply so payload is promoted only after staging+post-verify pass")
 
     tw_report: dict = {"skipped": True}
     tw_analysis: dict | None = None
@@ -1602,23 +1602,26 @@ def main() -> None:
 
     if tw_analysis is not None:
         applied = bool(args.tw_rebuild_apply and tw_report.get("apply", {}).get("payload_ok"))
-        summary = {
-            "target_release": rel_ver,
-            "pc": {"skipped": True},
-            "android": {"skipped": True},
-            "tw": tw_report,
-            "dry_run": not applied,
-            "forced_dry_run": not applied,
-            "blocked": None if applied else "TW rebuild wrote staging only; no payload/deployment JSON/publish was modified.",
-        }
-        if applied:
-            summary["note"] = "TW staging promoted to payload-vi/tw_game after 14/14 staging+payload verification. No publish/build/release executed."
-        print(json.dumps(summary, ensure_ascii=False, indent=2))
         if not tw_report.get("rebuild", {}).get("ok", False):
             raise SystemExit(2)
-        if args.tw_rebuild_apply and not tw_report.get("apply", {}).get("payload_ok", False):
+        if args.tw_rebuild_apply and not applied:
             raise SystemExit(2)
-        return
+        if not applied or not args.publish:
+            summary = {
+                "target_release": rel_ver,
+                "pc": {"skipped": True},
+                "android": {"skipped": True},
+                "tw": tw_report,
+                "dry_run": not applied,
+                "forced_dry_run": not applied,
+                "blocked": None if applied else "TW rebuild wrote staging only; no payload/deployment JSON/publish was modified.",
+            }
+            if applied:
+                summary["note"] = "TW staging promoted to payload-vi/tw_game after 14/14 staging+payload verification. No publish/build/release executed."
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
+            return
+        # Applied + publish requested: fall through to normal publish flow.
+        # Guards above already enforced: fetch, analyze (no pending), staging 14/14, apply post-verify 14/14.
 
     pc_report = {"skipped": True}
     if not args.skip_pc:
