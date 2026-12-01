@@ -4,6 +4,12 @@ Fork Việt hóa & đa ngôn ngữ từ [xiayuan0817/Azur-Promilia-Chinese-Trans
 
 > **Lưu ý an toàn:** Không chỉnh sửa hay ký lại APK gốc hay tệp thực thi `.exe`/`.dll`. Tất cả file `.r` Việt hóa và gói **Bỏ làm mờ (Deblur)** đều bảo toàn dung lượng và mã kiểm tra CRC32 gốc (hoặc ghép `manifest_ranges` rời rạc chuẩn YooAsset cho bản TW). Dự án chưa kiểm thử chống gian lận — nếu gặp lỗi đăng nhập, hãy bấm **Khôi phục bản gốc**.
 
+## ⚠️ Use at your own risk
+
+⚠️ **Use at your own risk:** this localization modifies game files. The game's anti-cheat is currently lenient and no bans have been reported, but the publisher may tighten detection at any time. Tampering with game data (e.g. cheats) will result in a ban if detected. If your account is banned, it is not the repo owner's fault.
+
+⚠️ **Tự dùng tự chịu trách nhiệm:** bản Việt hóa can thiệp vào file game. Hiện tại anti-cheat của game khá thoải mái nên chưa ghi nhận trường hợp bị ban, nhưng nhà phát hành có thể cập nhật quét chặt hơn bất cứ lúc nào. Các can thiệp vào dữ liệu game (như cheat) nếu bị quét sẽ bị ban. Nếu tài khoản của bạn bị ban, đó không phải lỗi của chủ repo.
+
 ## Trạng thái các bản dịch
 
 | Ngôn ngữ | Trạng thái | Tải về & Chi tiết |
