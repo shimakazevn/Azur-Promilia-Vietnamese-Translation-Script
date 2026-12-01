@@ -2089,7 +2089,144 @@ def detect_android_state(serial: str | None) -> tuple[str | None, str | None]:
     return (dev, str(max(vers))) if vers else (dev, None)
 
 
-def update_android_deployment(serial: str | None, an_ver: str | None, dry_run: bool) -> dict:
+def update_android_deblur(
+    serial: str | None,
+    new_m: dict,
+    new_ver: str,
+    old_ver: str,
+    fetch_cdn: bool,
+    dry_run: bool,
+    pc_game: Path | None = None,
+) -> dict:
+    """Verify kept Android Uncensored packs and rebuild rotated packs via nofog.py."""
+    plan_path = TOOLS / "android-deblur-deployment.json"
+    if not plan_path.is_file():
+        return {"skipped": True}
+    plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
+    deblur_dir = PAYLOAD_VI / "android_deblur"
+    kept, missing = [], []
+
+    for item in plan.get("files", []):
+        rp = item["relative_path"]
+        try:
+            _, pk = C.find_pack(new_m, rp)
+            if pk["size"] == item["size"] and pk["crc"] == item["crc32"]:
+                kept.append(item)
+            else:
+                missing.append(item)
+        except ValueError:
+            missing.append(item)
+
+    if not missing:
+        if plan.get("resource_version") != new_ver and not dry_run:
+            plan["resource_version"] = new_ver
+            plan_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+        return {"changed": False, "kept": len(kept), "rebuilt": []}
+
+    # Locate candidate Android pack IDs via changed packs vs old manifest, plus PC nameIndex hints if available.
+    cand_pids: set[int] = set()
+    old_cache = SCRATCH / "android" / old_ver / "manifests" / f"0release_default_package_{old_ver}.bytes"
+    if old_cache.is_file() and old_ver != new_ver:
+        old_m = C.parse(old_cache)
+        old_sigs = {(p["size"], p["crc"]) for p in old_m["packs"]}
+        for pi, pk in enumerate(new_m["packs"]):
+            if (pk["size"], pk["crc"]) not in old_sigs:
+                cand_pids.add(pi)
+
+    if pc_game is not None and (TOOLS / "jp-deblur-deployment.json").is_file():
+        pc_data = pc_game / "AzurPromiliaJP_Data"
+        jp_deb = json.loads((TOOLS / "jp-deblur-deployment.json").read_text(encoding="utf-8-sig"))
+        jp_ver = str(jp_deb.get("resource_version", ""))
+        pc_mf = pc_data / f".res/default_package/ManifestFiles/0release_default_package_{jp_ver}.bytes"
+        if pc_mf.is_file():
+            pm = C.parse(pc_mf)
+            mod_nameidx: set[int] = set()
+            for jf in jp_deb.get("files", []):
+                rp_j = jf["relative_path"]
+                orig_j = pc_data / rp_j
+                deb_j = PAYLOAD_VI / "jp_deblur" / rp_j
+                if orig_j.is_file() and deb_j.is_file():
+                    try:
+                        pi_j, _ = C.find_pack(pm, rp_j)
+                    except ValueError:
+                        continue
+                    ob_j, db_j = orig_j.read_bytes(), deb_j.read_bytes()
+                    for bi_j, off_j, sz_j in C.segments(pm, pi_j):
+                        if ob_j[off_j:off_j + sz_j] != db_j[off_j:off_j + sz_j]:
+                            mod_nameidx.add(pm["bundles"][bi_j]["nameIndex"])
+            hint_pids = {b["packId"] for b in new_m["bundles"] if b["nameIndex"] in mod_nameidx}
+            if hint_pids:
+                cand_pids = (cand_pids & hint_pids) if cand_pids else hint_pids
+
+    print(f"[Android Uncensored] {len(missing)} replaced pack(s); scanning {len(cand_pids)} candidate(s)...")
+    if dry_run:
+        return {"changed": True, "kept": len(kept), "missing": [x["relative_path"] for x in missing], "scan_count": len(cand_pids)}
+
+    nofog.setup(DEBLUR_KEY_HEX)
+    work_in = SCRATCH / "android" / new_ver / "deblur_in"
+    work_out = SCRATCH / "android" / new_ver / "deblur_out"
+    for d in (work_in, work_out):
+        if d.exists():
+            shutil.rmtree(d)
+        d.mkdir(parents=True, exist_ok=True)
+
+    rebuilt = []
+    for pid in sorted(cand_pids):
+        pk = new_m["packs"][pid]
+        pname = C.name_of(pk)
+        rel = f"default_package/BundleFiles/{pname}"
+        src = work_in / pname
+        if serial:
+            run_cmd(["adb", "-s", serial, "pull", f"/sdcard/Android/data/{ANDROID_PKG}/files/.res/{rel}", str(src)], check=False)
+        if not src.is_file() and fetch_cdn:
+            download_cdn_file("android", pname, src)
+        if not src.is_file():
+            continue
+        ok = nofog.process_file(src, work_out)
+        if not ok:
+            raise RuntimeError(f"Android nofog failed on {rel}")
+        dst = work_out / pname
+        src_sha, dst_sha = sha256_file(src), sha256_file(dst)
+        if dst_sha == src_sha:
+            continue
+        dst_b = dst.read_bytes()
+        if len(dst_b) != pk["size"] or (zlib.crc32(dst_b) & 0xFFFFFFFF) != pk["crc"]:
+            raise RuntimeError(f"Pack CRC mismatch after Android nofog on {rel}")
+        for bi, off, sz in C.segments(new_m, pid):
+            if (zlib.crc32(dst_b[off:off + sz]) & 0xFFFFFFFF) != new_m["bundles"][bi]["crc"]:
+                raise RuntimeError(f"Segment CRC mismatch after Android nofog on {rel} bi={bi}")
+        rebuilt.append({
+            "relative_path": rel,
+            "size": len(dst_b),
+            "crc32": zlib.crc32(dst_b) & 0xFFFFFFFF,
+            "source_sha256": src_sha,
+            "target_sha256": dst_sha,
+        })
+        pay_dst = deblur_dir / rel
+        pay_dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(dst, pay_dst)
+
+    for old_item in missing:
+        old_p = deblur_dir / old_item["relative_path"]
+        if old_p.is_file():
+            old_p.unlink()
+
+    by_rel = {f["relative_path"]: f for f in kept}
+    for r in rebuilt:
+        by_rel[r["relative_path"]] = r
+    plan["resource_version"] = new_ver
+    plan["files"] = list(by_rel.values())
+    plan_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    return {"changed": True, "kept": len(kept), "rebuilt": [r["relative_path"] for r in rebuilt]}
+
+
+def update_android_deployment(
+    serial: str | None,
+    an_ver: str | None,
+    dry_run: bool,
+    fetch_cdn: bool = False,
+    pc_game: Path | None = None,
+) -> dict:
     """Verify Android 328xxxx packs against pulled device manifests and sync configs."""
     plan_path = TOOLS / "android-deployment-vi.json"
     perf_path = TOOLS / "android-perf-vi.json"
@@ -2142,7 +2279,10 @@ def update_android_deployment(serial: str | None, an_ver: str | None, dry_run: b
         jtxt = re.sub(r'(an\.put\("resource_version",\s*")\d+("\))', rf"\g<1>{an_ver}\2", jtxt)
         main_java.write_text(jtxt, encoding="utf-8", newline="\n")
 
-    return {"changed": True, "old_ver": old_ver, "new_ver": an_ver}
+    deblur_report = update_android_deblur(
+        serial, manifests["default_package"], an_ver, old_ver, fetch_cdn, dry_run, pc_game=pc_game
+    )
+    return {"changed": True, "old_ver": old_ver, "new_ver": an_ver, "deblur": deblur_report}
 
 
 def bump_version(cur_ver: str) -> str:
@@ -2422,7 +2562,7 @@ def main() -> None:
                 fn = f"0release_{pkg}_{an_ver_target}.bytes"
                 if not (cdn_an / fn).is_file():
                     download_cdn_file("android", fn, cdn_an / fn)
-        an_report = update_android_deployment(serial, an_ver_target, args.dry_run)
+        an_report = update_android_deployment(serial, an_ver_target, args.dry_run, fetch_cdn=args.fetch_cdn, pc_game=args.pc_game)
         an_ver = an_report["new_ver"]
     else:
         serial = None
@@ -2461,6 +2601,7 @@ def main() -> None:
             dist / f"AzurPromilia-Localization-TW-vi-{rel_ver}.zip",
             dist / f"AzurPromilia-Localization-Android-vi-{rel_ver}.zip",
             dist / f"AzurPromilia-Localization-Android-Perf-vi-{rel_ver}.zip",
+            dist / f"AzurPromilia-Localization-Android-Uncensored-vi-{rel_ver}.zip",
             ROOT / "AzurPromilia-VI-Setup.exe",
             dist / "latest-vi.json",
             dist / "SHA256SUMS.txt",

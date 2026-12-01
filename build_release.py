@@ -533,6 +533,41 @@ def main():
                     'sha256': sha256(perf_zip),
                     'url': f'{base_dl}/{perf_zip.name}',
                 }
+            deblur_an_path = ROOT / 'tools' / 'android-deblur-deployment.json'
+            deblur_an_dir = ROOT / 'payload-vi' / 'android_deblur'
+            if deblur_an_path.is_file() and deblur_an_dir.is_dir():
+                deblur_an = json.loads(deblur_an_path.read_text('utf-8-sig'))
+                an_deb_entries = []
+                an_deb_files_meta = []
+                for fitem in deblur_an.get('files', []):
+                    drel = fitem['relative_path']
+                    dsrc = child(deblur_an_dir, drel)
+                    if dsrc.stat().st_size != fitem['size'] or sha256(dsrc) != fitem['target_sha256']:
+                        raise ValueError(f'Android Uncensored payload verify failed: {drel}')
+                    an_deb_entries.append((dsrc, f'android_deblur/{drel}'))
+                    an_deb_files_meta.append({
+                        'relative_path': drel,
+                        'size': fitem['size'],
+                        'crc32': fitem['crc32'],
+                        'source_sha256': fitem['source_sha256'],
+                        'target_sha256': fitem['target_sha256'],
+                    })
+                if an_deb_entries:
+                    an_deb_entries.append((deblur_an_path, 'tools/android-deblur-deployment.json'))
+                    an_deb_zip = output / f'AzurPromilia-Localization-Android-Uncensored-vi-{args.version}.zip'
+                    if an_deb_zip.exists():
+                        an_deb_zip.unlink()
+                    archive(an_deb_zip, an_deb_entries, 'AzurPromilia-VI-Android-Uncensored')
+                    sums_items.append(an_deb_zip)
+                    android_obj['uncensored'] = {
+                        'resource_version': str(deblur_an.get('resource_version', android_plan.get('resource_version', ''))),
+                        'file_count': len(an_deb_files_meta),
+                        'files': an_deb_files_meta,
+                        'filename': an_deb_zip.name,
+                        'zip_size': an_deb_zip.stat().st_size,
+                        'sha256': sha256(an_deb_zip),
+                        'url': f'{base_dl}/{an_deb_zip.name}',
+                    }
             if apk_info:
                 android_obj['apk'] = apk_info
 
@@ -566,7 +601,7 @@ def main():
                 'sha256': sha256(setup_exe) if setup_exe.is_file() else '',
                 'url': f'{base_dl}/AzurPromilia-VI-Setup.exe',
             },
-            'notes': f'{args.version}: Cập nhật Việt hóa JP PC ({jp_res_ver}) + Bỏ làm mờ JP ({jp_res_ver}) & Android ({an_res_ver}), giữ nguyên TW PC ({tw_res_ver}) + Mod Đồ Họa Mobile.',
+            'notes': f'{args.version}: Cập nhật Việt hóa JP PC ({jp_res_ver}) + Uncensored JP ({jp_res_ver}) & Android ({an_res_ver}), giữ nguyên TW PC ({tw_res_ver}) + Mod Đồ Họa Mobile.',
         }
         if tw_obj:
             latest['tw_package'] = tw_obj

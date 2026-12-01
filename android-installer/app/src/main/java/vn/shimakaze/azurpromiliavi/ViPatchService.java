@@ -336,6 +336,7 @@ public class ViPatchService extends IViPatchService.Stub {
                 File staged = new File(stDir, rel);
                 if (!staged.isFile()) staged = new File(stDir, "android_game/" + rel);
                 if (!staged.isFile()) staged = new File(stDir, "android_perf/" + rel);
+                if (!staged.isFile()) staged = new File(stDir, "android_deblur/" + rel);
                 if (!staged.isFile() || staged.length() != size || !sha256(staged).equals(tgtSha)) {
                     if (legacy) {
                         stagedList.add(null);

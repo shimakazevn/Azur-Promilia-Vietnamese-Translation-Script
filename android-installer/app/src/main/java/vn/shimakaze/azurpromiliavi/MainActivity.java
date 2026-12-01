@@ -129,6 +129,7 @@ public class MainActivity extends Activity {
     private TextView tvGameModeStatus;
     private TextView tvCustomScaleLabel;
     private TextView tvInGamePerfStatus;
+    private TextView tvUncensoredStatus;
     private TextView tvLog;
 
     private Spinner spPerfPreset;
@@ -148,6 +149,7 @@ public class MainActivity extends Activity {
     private Button btnApplyGameMode;
     private Button btnResetGameMode;
     private Button btnToggleInGamePerf;
+    private Button btnToggleUncensored;
 
     private volatile JSONObject lastGameMode = null;
     private volatile JSONObject lastPerfCaps = null;   // detectPerfCapabilities() result
@@ -167,6 +169,7 @@ public class MainActivity extends Activity {
     private JSONObject remoteInfo = null;
     private String currentPlanJson = "";
     private JSONObject lastProbe = null;
+    private volatile JSONObject lastUncensoredProbe = null;
     private File pendingInstallApk = null;
 
     // Demo/version-safety flags (chỉ truyền qua adb intent extra, không đổi dữ liệu game).
@@ -541,6 +544,18 @@ public class MainActivity extends Activity {
         btnToggleInGamePerf = makeButton(cPerf, "Bật Mở Khóa Đồ Họa In-Game", "#0F766E", "#FFFFFF", 0);
         btnToggleInGamePerf.setOnClickListener(v -> toggleInGamePerfMod());
 
+        View divUnc = new View(this);
+        divUnc.setBackgroundColor(Color.parseColor("#23304A"));
+        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        ulp.topMargin = dp(10);
+        ulp.bottomMargin = dp(8);
+        cPerf.addView(divUnc, ulp);
+
+        tvUncensoredStatus = makeBodyText(cPerf,
+                "🔞 Uncensored (gỡ mờ — Mặc định TẮT): Tải riêng gói Uncensored (~25 MB) tắt làm mờ nhân vật khi zoom sát.");
+        btnToggleUncensored = makeButton(cPerf, "Bật Uncensored (gỡ mờ)", "#0F766E", "#FFFFFF", 0);
+        btnToggleUncensored.setOnClickListener(v -> toggleUncensoredMod());
+
         // Card 4: Activity Log
         LinearLayout cLog = makeCard(root, "Nhật ký xử lý");
         tvLog = new TextView(this);
@@ -772,6 +787,7 @@ public class MainActivity extends Activity {
         setBtnEnabled(btnApplyGameMode, sysReady);
         setBtnEnabled(btnResetGameMode, sysReady);
         updateInGamePerfUi();
+        updateUncensoredUi();
         if (!binderAlive || !permGranted || !backendReady) {
             lastGameMode = null;
             lastPerfCaps = null;
@@ -1099,6 +1115,16 @@ public class MainActivity extends Activity {
                 android.util.Log.i("AzurVI", "Probe(" + (patchService != null && !shellBackendReady ? "UserService" : "Shell") + "): " + res);
                 JSONObject obj = new JSONObject(res);
                 lastProbe = obj;
+                String uncPlanJson = getUncensoredPlanJson();
+                if (!uncPlanJson.isEmpty()) {
+                    try {
+                        lastUncensoredProbe = new JSONObject(backendProbeGameState(getGameFilesDir(), uncPlanJson));
+                    } catch (Throwable ignored) {
+                        lastUncensoredProbe = null;
+                    }
+                } else {
+                    lastUncensoredProbe = null;
+                }
                 runOnUiThread(() -> {
                     renderProbeState(obj);
                     updateGameModeUi();
@@ -1111,6 +1137,7 @@ public class MainActivity extends Activity {
 
     private void renderProbeState(JSONObject obj) {
         updateInGamePerfUi();
+        updateUncensoredUi();
         if (!isPackageInstalled(GAME_PKG)) {
             tvGameStatus.setText("❌ Chưa cài game Azur Promilia JP (" + GAME_PKG + ").");
             return;
@@ -1172,6 +1199,7 @@ public class MainActivity extends Activity {
         }
         tvGameStatus.setText(sb.toString());
         updateInGamePerfUi();
+        updateUncensoredUi();
     }
 
     // -------------------------------------------------------------------------
@@ -1371,6 +1399,7 @@ public class MainActivity extends Activity {
             updateGameStatusText(lastProbe);
         }
         updateInGamePerfUi();
+        updateUncensoredUi();
         boolean gameAlreadyVi = lastProbe != null
                 && lastProbe.optInt("total", 0) > 0
                 && lastProbe.optInt("vi_count", 0) == lastProbe.optInt("total", 0);
@@ -1636,6 +1665,170 @@ public class MainActivity extends Activity {
             btnToggleInGamePerf.setBackground(makeCardBg("#0F766E", "#334155", 10));
         }
         setBtnEnabled(btnToggleInGamePerf, ready);
+    }
+
+    private JSONObject getUncensoredRemoteObj() {
+        JSONObject an = remoteInfo != null ? remoteInfo.optJSONObject("android") : null;
+        return an != null ? an.optJSONObject("uncensored") : null;
+    }
+
+    private String getUncensoredPlanJson() {
+        try {
+            JSONObject u = getUncensoredRemoteObj();
+            if (u != null && u.optJSONArray("files") != null && u.optJSONArray("files").length() > 0) {
+                JSONObject p = new JSONObject();
+                p.put("resource_version", u.optString("resource_version", "3299060"));
+                p.put("files", u.getJSONArray("files"));
+                return p.toString();
+            }
+        } catch (Throwable ignored) {
+        }
+        try (InputStream is = getAssets().open("android-deblur-deployment.json")) {
+            return new String(readAllBytes(is), StandardCharsets.UTF_8);
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private void updateUncensoredUi() {
+        if (tvUncensoredStatus == null || btnToggleUncensored == null) return;
+        boolean gameInstalled = isPackageInstalled(GAME_PKG);
+        JSONObject p = lastUncensoredProbe;
+        int total = p != null ? p.optInt("total", 0) : 0;
+        int on = p != null ? p.optInt("vi_count", 0) : 0;
+        int off = p != null ? p.optInt("orig_count", 0) : 0;
+
+        if (!gameInstalled || !isBackendReady()) {
+            tvUncensoredStatus.setText("🔞 Uncensored (gỡ mờ — Mặc định TẮT): Tải riêng gói Uncensored (~25 MB) tắt làm mờ nhân vật khi zoom sát.");
+            btnToggleUncensored.setText("Bật Uncensored (gỡ mờ)");
+            btnToggleUncensored.setBackground(makeCardBg("#0F766E", "#334155", 10));
+            setBtnEnabled(btnToggleUncensored, false);
+            return;
+        }
+        if (p == null || total == 0) {
+            tvUncensoredStatus.setText("ℹ️ Uncensored (gỡ mờ): Chưa hỗ trợ bản này.");
+            btnToggleUncensored.setText("Chưa hỗ trợ");
+            btnToggleUncensored.setBackground(makeCardBg("#334155", "#475569", 10));
+            setBtnEnabled(btnToggleUncensored, false);
+            return;
+        }
+        if (on == total) {
+            tvUncensoredStatus.setText("✅ Uncensored (gỡ mờ): Đang BẬT (" + on + "/" + total + ")");
+            btnToggleUncensored.setText("Tắt Uncensored (khôi phục gốc)");
+            btnToggleUncensored.setBackground(makeCardBg("#7C2D12", "#334155", 10));
+        } else if (off == total) {
+            tvUncensoredStatus.setText("🛡️ Uncensored (gỡ mờ): Đang TẮT (0/" + total + " — mặc định Tắt)");
+            btnToggleUncensored.setText("Bật Uncensored (gỡ mờ)");
+            btnToggleUncensored.setBackground(makeCardBg("#0F766E", "#334155", 10));
+        } else {
+            tvUncensoredStatus.setText("⚠️ Uncensored (gỡ mờ): Bật dở dang (" + on + "/" + total + ")");
+            btnToggleUncensored.setText(on > 0 ? "Tắt Uncensored (khôi phục gốc)" : "Bật Uncensored (gỡ mờ)");
+            btnToggleUncensored.setBackground(makeCardBg(on > 0 ? "#7C2D12" : "#0F766E", "#334155", 10));
+        }
+        setBtnEnabled(btnToggleUncensored, !busy);
+    }
+
+    private void toggleUncensoredMod() {
+        withVersionGate(this::toggleUncensoredModInternal);
+    }
+
+    private void toggleUncensoredModInternal() {
+        if (busy || !isBackendReady()) return;
+        final String uncPlanJson = getUncensoredPlanJson();
+        if (uncPlanJson.isEmpty()) {
+            toast("Chưa có manifest Uncensored cho bản này.");
+            return;
+        }
+        JSONObject p = lastUncensoredProbe;
+        final boolean turnOn = !(p != null && p.optInt("total", 0) > 0 && p.optInt("vi_count", 0) > 0);
+        setBusy(true);
+        workerExecutor.execute(() -> {
+            File staging = new File(getExternalFilesDir(null), "staging_uncensored");
+            try {
+                JSONObject uncPlan = new JSONObject(uncPlanJson);
+                JSONArray files = uncPlan.getJSONArray("files");
+                if (!turnOn) {
+                    log("Đang đóng game & tắt Uncensored (khôi phục file gốc)...");
+                    backendForceStopGame(GAME_PKG);
+                    setProgressUi(true, 60, "Đang khôi phục file gốc Uncensored...");
+                    String res = backendRestoreFromBackup(getGameFilesDir(), uncPlan.toString());
+                    if (res == null || !res.startsWith("OK:")) {
+                        throw new RuntimeException(res == null ? "Shizuku null" : res.replaceFirst("^ERR:", ""));
+                    }
+                    log("🔄 Đã TẮT Uncensored (khôi phục " + res.substring(3) + " file gốc).");
+                    runOnUiThread(() -> {
+                        setBusy(false);
+                        setProgressUi(false, 100, "");
+                        probeGameAsync();
+                        toast("Đã tắt Uncensored (khôi phục nguyên bản)!");
+                    });
+                    return;
+                }
+
+                JSONObject uncRem = getUncensoredRemoteObj();
+                if (uncRem == null || uncRem.optString("url", "").isEmpty()) {
+                    throw new RuntimeException("Chưa có thông tin gói Uncensored từ GitHub. Bấm 'Check cập nhật' rồi thử lại!");
+                }
+                String dlUrl = uncRem.getString("url");
+                String zipSha = uncRem.optString("sha256", "").toLowerCase(Locale.ROOT);
+                long dlSize = uncRem.optLong("zip_size", 0);
+                File zipFile = new File(getExternalFilesDir(null), "uncensored_patch_download.zip");
+
+                boolean cachedOk = zipFile.isFile() && !zipSha.isEmpty() && sha256File(zipFile).equals(zipSha);
+                if (cachedOk) {
+                    log("Dùng lại gói Uncensored đã lưu cục bộ (SHA-256 khớp).");
+                } else {
+                    log("Đang tải gói Uncensored (gỡ mờ)...");
+                    downloadFile(dlUrl, zipFile, dlSize, "Tải Uncensored");
+                    if (!zipSha.isEmpty()) {
+                        String got = sha256File(zipFile);
+                        if (!got.equals(zipSha)) {
+                            zipFile.delete();
+                            throw new RuntimeException("SHA-256 file ZIP Uncensored không khớp! (" + got + ")");
+                        }
+                    }
+                }
+
+                deleteRecursive(staging);
+                staging.mkdirs();
+                setProgressUi(true, 65, "Đang giải nén " + files.length() + " file Uncensored...");
+                for (int i = 0; i < files.length(); i++) {
+                    JSONObject it = files.getJSONObject(i);
+                    String rel = it.getString("relative_path").replace('\\', '/');
+                    long sz = it.getLong("size");
+                    String tgtSha = it.getString("target_sha256").toLowerCase(Locale.ROOT);
+                    File outF = new File(staging, rel);
+                    if (!extractEntryMatchingSha(zipFile, rel, sz, tgtSha, outF)) {
+                        throw new RuntimeException("Thiếu hoặc sai SHA-256 file " + rel + " trong gói ZIP.");
+                    }
+                }
+
+                log("Đang đóng game & cài " + files.length() + " file Uncensored...");
+                backendForceStopGame(GAME_PKG);
+                setProgressUi(true, 90, "Đang ghi file & kiểm tra SHA-256...");
+                String result = backendInstallFromStaging(staging.getAbsolutePath(), getGameFilesDir(), uncPlan.toString());
+                deleteRecursive(staging);
+
+                if (result == null || !result.startsWith("OK:")) {
+                    throw new RuntimeException(result == null ? "Không nhận được phản hồi Shizuku" : result.replaceFirst("^ERR:", ""));
+                }
+                log("✅ ĐÃ BẬT Uncensored (gỡ mờ) (" + files.length() + " file)!");
+                runOnUiThread(() -> {
+                    setBusy(false);
+                    setProgressUi(false, 100, "");
+                    probeGameAsync();
+                    toast("Đã bật Uncensored (gỡ mờ)!");
+                });
+            } catch (Throwable t) {
+                deleteRecursive(staging);
+                log("❌ Lỗi Uncensored: " + t.getMessage());
+                runOnUiThread(() -> {
+                    setBusy(false);
+                    setProgressUi(false, 0, "");
+                    toast("Lỗi: " + t.getMessage());
+                });
+            }
+        });
     }
 
     private void applySelectedGameMode() {

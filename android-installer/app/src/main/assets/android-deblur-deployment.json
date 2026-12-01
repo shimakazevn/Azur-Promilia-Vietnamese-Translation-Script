@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "region": "jp_android",
+  "package_name": "com.Yostar.AzurpromiliaJP",
+  "resource_version": "3299060",
+  "files": [
+    {
+      "relative_path": "default_package/BundleFiles/m0xnq0ozqzqt7qjntg8q.r",
+      "size": 5161863,
+      "crc32": 4091652396,
+      "source_sha256": "ef9a2249acc58d588e8a94d4903c8637499c397fd26dd3c3e9beaf460f1d5ce8",
+      "target_sha256": "6d37a963276c2818859e1dfb64c3c2003e95a39fe69d2d69f85ccc680fa085d5"
+    },
+    {
+      "relative_path": "default_package/BundleFiles/2okqfazlezgixsu3ovt5ag.r",
+      "size": 4750901,
+      "crc32": 1074713585,
+      "source_sha256": "5bd955d7de3a187f02af3d5e71c88d2be3d301e95eb88ab924a246915d2a24c5",
+      "target_sha256": "ee72d2e6813712bef221b86a430d7c012b9db446211551c15a1831f2c6fbdde6"
+    },
+    {
+      "relative_path": "default_package/BundleFiles/3kff8mm0b319cyptoclykq.r",
+      "size": 4208940,
+      "crc32": 3297229130,
+      "source_sha256": "61ab871b096052b0317018923b91999873f4710e4dcd8128101203d038faf4bb",
+      "target_sha256": "23c988fc56151be21c14efa898c4493764e97985badeea2770369b1726c2f805"
+    },
+    {
+      "relative_path": "default_package/BundleFiles/cc8ernuwe9tsblmuuefgka.r",
+      "size": 4731248,
+      "crc32": 1907379121,
+      "source_sha256": "9ac83dd7ce652f514514a3f8ecc07a099bbac26e5acb6718fe4783ca32d6ff78",
+      "target_sha256": "1efa40119d77b6732e4bbb87cd8221a92b767de9f488753d175e8d327bf8ef02"
+    },
+    {
+      "relative_path": "default_package/BundleFiles/kdjs0nfclk8xhruog5ewlw.r",
+      "size": 5215616,
+      "crc32": 2978047425,
+      "source_sha256": "dcfab133df86abe45a6b1b3142859042a3e9720d6f1363864b69cb41f202fdce",
+      "target_sha256": "f9a388b944c0d134a0f18b0d20450479855346815e0e68d03ee1eaf4116dd0e0"
+    },
+    {
+      "relative_path": "default_package/BundleFiles/vjusduccaxdnxnpatasfxq.r",
+      "size": 5242047,
+      "crc32": 2939923303,
+      "source_sha256": "051cd8ca3490e11e6e04f50eeb6e971eb3e20c8087681fbc9a8ef11d84eebbef",
+      "target_sha256": "4fa2c7e10140afd4218af4626749b7255e8d7931c69bc1d19b45aa162d8d3f0f"
+    }
+  ]
+}

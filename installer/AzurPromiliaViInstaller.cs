@@ -859,12 +859,14 @@ namespace AzurPromiliaVIInstaller
                             else return "File khác (" + Path.GetFileName(p) + ")";
                         }
                     }
+                    if (rawFiles.Count == 0) return "Chưa hỗ trợ bản này";
                     if (on == rawFiles.Count) return string.Format("Đang BẬT ({0}/{1})", on, rawFiles.Count);
                     if (off == rawFiles.Count) return string.Format("Đang TẮT ({0}/{1})", off, rawFiles.Count);
                     return string.Format("Bật dở dang ({0}/{1})", on, rawFiles.Count);
                 }
 
                 if (tw) return "Chờ tải gói TW";
+                if (FallbackDeblurEntries.Length == 0) return "Chưa hỗ trợ bản này";
                 int fOn = 0, fOff = 0;
                 foreach (string[] e in FallbackDeblurEntries)
                 {
@@ -2115,12 +2117,15 @@ namespace AzurPromiliaVIInstaller
                 ls.IndexOf("Đã cài") >= 0 ? Color.FromRgb(110, 235, 160) : Color.FromRgb(150, 210, 255));
 
             bool deblurOn = ds.IndexOf("Đang BẬT") >= 0;
+            bool deblurUnsupported = ds.IndexOf("Chưa hỗ trợ") >= 0;
             _lblDeblurStatus.Text = ds;
             _lblDeblurStatus.Foreground = new SolidColorBrush(
+                deblurUnsupported ? Color.FromRgb(170, 185, 210) :
                 deblurOn ? Color.FromRgb(255, 200, 100) :
                 ds.IndexOf("Đang TẮT") >= 0 ? Color.FromRgb(145, 215, 175) :
                 Color.FromRgb(170, 185, 210));
-            _btnDeblurToggle.Content = deblurOn ? "Tắt Uncensored" : "Bật Uncensored";
+            _btnDeblurToggle.Content = deblurUnsupported ? "Chưa hỗ trợ" : (deblurOn ? "Tắt Uncensored" : "Bật Uncensored");
+            _btnDeblurToggle.IsEnabled = !_busy && !deblurUnsupported;
         }
 
         private void SyncLocalVersionFromStatus(string preferredVersion)
