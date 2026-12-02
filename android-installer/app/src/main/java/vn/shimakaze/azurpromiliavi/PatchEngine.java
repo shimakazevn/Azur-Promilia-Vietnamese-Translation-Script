@@ -967,6 +967,31 @@ public final class PatchEngine {
                 if (an != null) sup = an.optString("resource_version", "");
             }
             if (!sup.trim().isEmpty()) o.put("supported_resource_version", sup.trim());
+            if (remoteInfo != null) {
+                JSONObject an = remoteInfo.optJSONObject("android");
+                JSONObject perfRem = an != null ? an.optJSONObject("perf") : null;
+                String rPerfSha = perfRem != null ? perfRem.optString("perf_target_sha256", "").toLowerCase(Locale.ROOT) : "";
+                String rPerfRel = perfRem != null ? perfRem.optString("relative_path", "").replace('\\', '/') : "";
+                JSONArray arr = o.optJSONArray("files");
+                if (!rPerfSha.isEmpty() && arr != null) {
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject it = arr.optJSONObject(i);
+                        if (it == null) continue;
+                        String rel = it.optString("relative_path", "").replace('\\', '/');
+                        String tgt = it.optString("target_sha256", "").toLowerCase(Locale.ROOT);
+                        if (tgt.equals(rPerfSha)) continue;
+                        if (!rPerfRel.isEmpty() ? rPerfRel.equals(rel) : !it.optString("perf_target_sha256", "").isEmpty()) {
+                            String existing = it.optString("perf_target_sha256", "").toLowerCase(Locale.ROOT);
+                            if (existing.isEmpty()) {
+                                it.put("perf_target_sha256", rPerfSha);
+                            } else if (!existing.equals(rPerfSha) && it.optString("perf_target_sha256_alt", "").isEmpty()) {
+                                it.put("perf_target_sha256_alt", rPerfSha);
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
             if (forInstall) {
                 boolean legacy = legacyInstallApproved;
                 legacyInstallApproved = false;
@@ -1748,6 +1773,13 @@ public final class PatchEngine {
                 singleItem.put("source_sha256", srcSha);
                 singleItem.put("target_sha256", desiredSha);
                 singleItem.put("perf_target_sha256", altSha);
+                String altSha2 = "";
+                if (!remotePerfSha.isEmpty() && !localPerfSha.isEmpty() && !remotePerfSha.equals(localPerfSha)) {
+                    altSha2 = desiredSha.equals(remotePerfSha) ? localPerfSha : remotePerfSha;
+                }
+                if (!altSha2.isEmpty() && !altSha2.equals(desiredSha)) {
+                    singleItem.put("perf_target_sha256_alt", altSha2);
+                }
                 JSONObject singlePlan = new JSONObject();
                 singlePlan.put("resource_version", resVer);
                 singlePlan.put("files", new JSONArray().put(singleItem));
@@ -1761,9 +1793,16 @@ public final class PatchEngine {
                 if (result == null || !result.startsWith("OK:")) {
                     throw new RuntimeException(result == null ? "Không nhận được phản hồi Shizuku" : result.replaceFirst("^ERR:", ""));
                 }
+                if ("OK:0".equals(result.trim())) {
+                    // Verify disk actually has desiredSha; otherwise fail loudly instead of silently faking success
+                    JSONObject post = new JSONObject(backendProbeGameState(getGameFilesDir(), singlePlan.toString()));
+                    if (post.optInt("vi_count", 0) == 0) {
+                        throw new RuntimeException("Không ghi được file Mod Đồ họa xuống dữ liệu game (OK:0).");
+                    }
+                }
                 log(turnOn
-                        ? "[OK] Đã BẬT Mod Mở Khóa Đồ Họa In-Game. Vào game -> Cài đặt -> Đồ họa -> chọn lại Preset để áp dụng."
-                        : "[OK] Đã TẮT Mod In-Game, khôi phục bảng đồ họa Việt hóa chuẩn.");
+                        ? "[OK] Đã BẬT Mod Mở Khóa Đồ Họa In-Game (" + result + "). Vào game -> Cài đặt -> Đồ họa -> chọn lại Preset để áp dụng."
+                        : "[OK] Đã TẮT Mod In-Game (" + result + "), khôi phục bảng đồ họa Việt hóa chuẩn.");
                 setBusy(false);
                 setProgressUi(false, 100, "");
                 probeGameAsync();
@@ -1884,6 +1923,12 @@ public final class PatchEngine {
 
                 if (result == null || !result.startsWith("OK:")) {
                     throw new RuntimeException(result == null ? "Không nhận được phản hồi Shizuku" : result.replaceFirst("^ERR:", ""));
+                }
+                if ("OK:0".equals(result.trim())) {
+                    JSONObject post = new JSONObject(backendProbeGameState(getGameFilesDir(), uncPlan.toString()));
+                    if (post.optInt("vi_count", 0) == 0) {
+                        throw new RuntimeException("Không ghi được gói Uncensored xuống dữ liệu game (OK:0).");
+                    }
                 }
                 log("[OK] Đã BẬT Uncensored (" + files.length() + " file).");
                 setBusy(false);

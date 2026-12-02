@@ -222,9 +222,9 @@ fun PatchTab(
         SectionCategoryHeader("Gói mở rộng In-Game")
         SettingGroupCard {
             val perfTitleContent: @Composable () -> Unit = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = "Mở khóa Đồ họa In-Game",
@@ -233,7 +233,7 @@ fun PatchTab(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     if (state.perfOn) {
-                        StatusTag("Đang BẬT", TulColors.Success)
+                        StatusTag("BẬT", TulColors.Success)
                     }
                 }
             }
@@ -263,9 +263,9 @@ fun PatchTab(
             SettingDivider()
 
             val uncTitleContent: @Composable () -> Unit = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = "Uncensored (Gỡ mờ)",
@@ -274,7 +274,7 @@ fun PatchTab(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     when {
-                        state.uncensoredOn -> StatusTag("Đang BẬT", TulColors.Success)
+                        state.uncensoredOn -> StatusTag("BẬT", TulColors.Success)
                         state.uncensoredPartial -> StatusTag("${state.uncensoredOnCount}/${state.uncensoredTotalCount}", TulColors.Warning)
                     }
                 }
