@@ -420,6 +420,20 @@ public class MainActivity extends Activity {
         tvRemoteStatus = makeBodyText(cGameInfo, "GitHub: đang kiểm tra bản mới nhất...");
         tvRemoteStatus.setTextColor(Color.parseColor("#7DD3FC"));
 
+        LinearLayout cSetupGuide = makeCard(tabRoots[0], "3. Hướng dẫn cài đặt (Mọi loại máy)");
+        makeBodyText(cSetupGuide,
+                "• Máy không Root (Android 11+ — Pixel, Samsung, Xiaomi, OPPO, Vivo, Realme...):\n"
+                + "  1) Bật Tùy chọn nhà phát triển (chạm 7 lần vào Số bản dựng).\n"
+                + "  2) Bật Gỡ lỗi không dây (Wireless Debugging).\n"
+                + "  3) Mở Shizuku → Ghép đôi → nhập mã 6 số → Khởi động.\n"
+                + "  4) Quay lại app này bấm 'Cấp quyền' ở mục (1).\n\n"
+                + "• Lưu ý riêng Xiaomi / HyperOS / ColorOS / FuntouchOS:\n"
+                + "  Bật thêm 'Gỡ lỗi USB (Cài đặt bảo mật)' / 'Tắt giám sát quyền' trong Tùy chọn nhà phát triển nếu Shizuku báo lỗi quyền.\n\n"
+                + "• Máy đã Root (Magisk / KernelSU / APatch):\n"
+                + "  Mở Shizuku → chọn 'Khởi động qua Root' là dùng được ngay.\n\n"
+                + "• Khi game vừa cập nhật bản mới:\n"
+                + "  App giữ nguyên chữ ký APK gốc. Nếu bản tĩnh chưa kịp ra, chọn [Việt hóa Động] để dịch trực tiếp theo nội dung.");
+
         // TAB 1: PATCH (Install / Restore / Launch / In-Game Perf / Uncensored / GameMode)
         LinearLayout cPatch = makeCard(tabRoots[1], "Cài đặt Việt Hóa");
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -569,35 +583,60 @@ public class MainActivity extends Activity {
         btnToggleUncensored = makeButton(cPerf, "Bật Uncensored (gỡ mờ)", "#0F766E", "#FFFFFF", 0);
         btnToggleUncensored.setOnClickListener(v -> toggleUncensoredMod());
 
-        // TAB 2: LOG
+        // TAB 2: LOG (clean monospace terminal card)
         LinearLayout cLog = makeCard(tabRoots[2], "Nhật ký xử lý");
+        LinearLayout rowLogBtns = makeRow(cLog);
+        ((LinearLayout.LayoutParams) rowLogBtns.getLayoutParams()).topMargin = 0;
+        ((LinearLayout.LayoutParams) rowLogBtns.getLayoutParams()).bottomMargin = dp(8);
+        Button btnCopyLog = makeButton(rowLogBtns, "Copy Log", "#1E293B", "#7DD3FC", 1);
+        Button btnClearLog = makeButton(rowLogBtns, "Xóa Log", "#334155", "#E2E8F0", 1);
+        btnCopyLog.setOnClickListener(v -> {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("AzurVI_Log", tvLog.getText()));
+                toast("Đã copy nhật ký!");
+            }
+        });
+        btnClearLog.setOnClickListener(v -> tvLog.setText(""));
+
         tvLog = new TextView(this);
         tvLog.setTextColor(Color.parseColor("#CBD5E1"));
         tvLog.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         tvLog.setTypeface(Typeface.MONOSPACE);
         tvLog.setMovementMethod(new ScrollingMovementMethod());
+        tvLog.setBackground(makeCardBg("#090E17", "#1E293B", 10));
+        tvLog.setPadding(dp(10), dp(10), dp(10), dp(10));
         tvLog.setMinLines(18);
         tvLog.setMaxLines(40);
         cLog.addView(tvLog);
 
-        Button btnClearLog = makeButton(cLog, "Xóa Nhật Ký", "#334155", "#E2E8F0", 0);
-        btnClearLog.setOnClickListener(v -> tvLog.setText(""));
-
-        // TAB 3: SETTING
-        LinearLayout cSetting = makeCard(tabRoots[3], "Cài đặt & Bộ nhớ");
+        // TAB 3: SETTING + ABOUT SEIKOWO TEAM
+        LinearLayout cSetting = makeCard(tabRoots[3], "Bộ nhớ & Cập nhật");
         makeBodyText(cSetting, "Dọn dẹp file ZIP / từ điển tải tạm để giải phóng bộ nhớ (vẫn giữ nguyên bản sao lưu gốc của game).");
         Button btnClearCache = makeButton(cSetting, "Xóa Cache ứng dụng", "#475569", "#F8FAFC", 0);
         btnClearCache.setOnClickListener(v -> clearAppCache());
 
-        LinearLayout rowSettingExtra = makeRow(cSetting);
-        Button btnGuide = makeButton(rowSettingExtra, "Hướng dẫn", "#1E293B", "#E2E8F0", 1);
-        Button btnCheckGit = makeButton(rowSettingExtra, "Check GitHub", "#1E293B", "#7DD3FC", 1);
-        btnGuide.setOnClickListener(v -> showGuideDialog());
+        Button btnCheckGit = makeButton(cSetting, "Kiểm tra cập nhật GitHub", "#1E293B", "#7DD3FC", 0);
         btnCheckGit.setOnClickListener(v -> {
             autoUpdateDialogShown = false;
             checkUpdatesAsync(true);
             probeGameAsync();
         });
+
+        LinearLayout cAbout = makeCard(tabRoots[3], "About — Seikowo Team");
+        makeBodyText(cAbout, "Dự án Việt hóa Azur Promilia (PC & Android) bởi Seikowo Team.\nCảm ơn bạn đã đồng hành và ủng hộ nhóm!");
+
+        LinearLayout rowWeb = makeRow(cAbout);
+        Button btnHome = makeButton(rowWeb, "🌐 Trang chủ", "#1E293B", "#F8FAFC", 1);
+        Button btnDonate = makeButton(rowWeb, "💖 Ủng hộ", "#831843", "#FCE7F3", 1);
+        btnHome.setOnClickListener(v -> openUrl("https://seikowoteam.blogspot.com/"));
+        btnDonate.setOnClickListener(v -> openUrl("https://seikowoteam.blogspot.com/p/ung-ho-chung-toi.html"));
+
+        LinearLayout rowSocial = makeRow(cAbout);
+        Button btnFb = makeButton(rowSocial, "📘 Fanpage", "#1D4ED8", "#FFFFFF", 1);
+        Button btnDiscord = makeButton(rowSocial, "💬 Discord", "#4338CA", "#FFFFFF", 1);
+        btnFb.setOnClickListener(v -> openUrl("https://www.facebook.com/Seikowo.team"));
+        btnDiscord.setOnClickListener(v -> openUrl("https://discord.gg/uDK97hAbYE"));
 
         // Bottom Navigation Bar: Setup | Patch | Log | Setting
         LinearLayout bottomBar = new LinearLayout(this);
