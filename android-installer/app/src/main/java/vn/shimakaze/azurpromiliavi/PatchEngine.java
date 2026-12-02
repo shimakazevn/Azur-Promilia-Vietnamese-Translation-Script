@@ -650,7 +650,33 @@ public final class PatchEngine {
 
     public void onOfflineZipPicked(Uri uri) {
         if (uri == null) return;
+        if (isAlreadyPatchedCurrent()) {
+            toast("Game đã Việt hóa. Hãy Khôi phục bản gốc trước khi cài gói .ZIP khác.");
+            return;
+        }
         withVersionGate(() -> installOfflineZip(uri), false);
+    }
+
+    private boolean hasAnyViInstalled() {
+        boolean staticAny = lastProbe != null && lastProbe.optInt("vi_count", 0) > 0;
+        boolean dynActive = lastDynamicProbe != null && lastDynamicProbe.optBoolean("active", false);
+        return staticAny || dynActive;
+    }
+
+    private boolean isAlreadyPatchedCurrent() {
+        boolean staticFull = lastProbe != null
+                && lastProbe.optInt("total", 0) > 0
+                && lastProbe.optInt("vi_count", 0) == lastProbe.optInt("total", 0);
+        boolean dynActive = lastDynamicProbe != null && lastDynamicProbe.optBoolean("active", false);
+        String vState = lastProbe != null ? lastProbe.optString("version_state", "") : "";
+        boolean hasNew = isRemotePatchNewer(remoteInfo);
+        if (staticFull) {
+            return !hasNew;
+        }
+        if (dynActive) {
+            return !hasNew && !"match".equals(vState);
+        }
+        return false;
     }
 
     // -------------------------------------------------------------------------
@@ -1879,6 +1905,10 @@ public final class PatchEngine {
     // Install / Restore Flows
     // -------------------------------------------------------------------------
     public void startOnlineInstall() {
+        if (isAlreadyPatchedCurrent()) {
+            toast("Đã cài đặt Việt hóa bản mới nhất. Bấm Khôi phục gốc nếu muốn gỡ/cài lại.");
+            return;
+        }
         withVersionGate(this::startOnlineInstallInternal, true);
     }
 
@@ -2492,6 +2522,10 @@ public final class PatchEngine {
 
     public void confirmRestore() {
         if (busy || !isBackendReady()) return;
+        if (!hasAnyViInstalled()) {
+            toast("Game đang ở bản gốc JP, không có dữ liệu Việt hóa để khôi phục.");
+            return;
+        }
         boolean dynActive = lastDynamicProbe != null && lastDynamicProbe.optBoolean("active", false);
         boolean dynBakOk = lastDynamicProbe != null && lastDynamicProbe.optBoolean("backup_ok", false);
         if (dynActive) {
