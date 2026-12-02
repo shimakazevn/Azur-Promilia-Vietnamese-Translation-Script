@@ -310,6 +310,8 @@ def main():
     setup_exe = ROOT / 'AzurPromilia-VI-Setup.exe'
     if args.language == 'vi' and setup_exe.is_file():
         entries['AzurPromilia-VI-Setup.exe'] = setup_exe
+    if args.language == 'vi' and (args.payload / 'vi-dict-jp.bin.gz').is_file():
+        entries['payload-vi/vi-dict-jp.bin.gz'] = args.payload / 'vi-dict-jp.bin.gz'
 
     source_names = ['.gitignore', 'LICENSE', 'README.md', 'build_release.py', '双击运行.bat']
     for opt in ('.gitattributes', '使用说明.txt', 'CaiDat-Android-ADB.bat', 'latest-vi.json'):
@@ -364,6 +366,8 @@ def main():
                 az_entries.append((ROOT / 'tools' / 'Apply-AndroidVI.ps1', 'tools/Apply-AndroidVI.ps1'))
             if (ROOT / 'CaiDat-Android-ADB.bat').is_file():
                 az_entries.append((ROOT / 'CaiDat-Android-ADB.bat', 'CaiDat-Android-ADB.bat'))
+            if (args.payload / 'vi-dict-jp.bin.gz').is_file():
+                az_entries.append((args.payload / 'vi-dict-jp.bin.gz', 'vi-dict-jp.bin.gz'))
 
             az_zip = output / f'AzurPromilia-Localization-Android-vi-{args.version}.zip'
             if az_zip.exists():
@@ -460,6 +464,8 @@ def main():
                 )
                 if setup_exe.is_file():
                     tw_entries['AzurPromilia-VI-Setup.exe'] = setup_exe
+                if (args.payload / 'vi-dict-tw.bin.gz').is_file():
+                    tw_entries['payload-vi/vi-dict-tw.bin.gz'] = args.payload / 'vi-dict-tw.bin.gz'
 
                 tw_zip = output / f'AzurPromilia-Localization-TW-vi-{args.version}.zip'
                 if tw_zip.exists():
@@ -583,6 +589,22 @@ def main():
             if apk_info:
                 android_obj['apk'] = apk_info
 
+        dict_objs = {}
+        for d_name, d_key in (('vi-dict-jp.bin.gz', 'dict_jp'), ('vi-dict-tw.bin.gz', 'dict_tw')):
+            d_src = args.payload / d_name
+            if d_src.is_file():
+                d_dst = output / d_name
+                shutil.copy2(d_src, d_dst)
+                sums_items.append(d_dst)
+                dict_objs[d_key] = {
+                    'filename': d_name,
+                    'size': d_dst.stat().st_size,
+                    'sha256': sha256(d_dst),
+                    'url': f'{base_dl}/{d_name}',
+                }
+        if android_obj and 'dict_jp' in dict_objs:
+            android_obj['dict'] = dict_objs['dict_jp']
+
         deblur_included = any(name.startswith(f'{payload_prefix}jp_deblur/') for name in entries)
         jp_plan_path = ROOT / 'tools' / 'jp-deployment-vi.json'
         jp_plan = json.loads(jp_plan_path.read_text('utf-8-sig')) if jp_plan_path.is_file() else {}
@@ -613,8 +635,12 @@ def main():
                 'sha256': sha256(setup_exe) if setup_exe.is_file() else '',
                 'url': f'{base_dl}/AzurPromilia-VI-Setup.exe',
             },
-            'notes': f'{args.version}: Cập nhật Việt hóa JP PC ({jp_res_ver}) + Uncensored JP ({jp_res_ver}) & Android ({an_res_ver}), giữ nguyên TW PC ({tw_res_ver}) + Mod Đồ Họa Mobile.',
+            'notes': f'{args.version}: Patch Động bất chấp update game (PC JP+TW & Android) + Việt hóa JP PC ({jp_res_ver}, 156 chuỗi mới) + Uncensored JP ({jp_res_ver}) & Android ({an_res_ver}) + TW PC ({tw_res_ver}).',
         }
+        if 'dict_jp' in dict_objs:
+            latest['dict_jp'] = dict_objs['dict_jp']
+        if 'dict_tw' in dict_objs:
+            latest['dict_tw'] = dict_objs['dict_tw']
         if tw_obj:
             latest['tw_package'] = tw_obj
         if android_obj:

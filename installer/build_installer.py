@@ -48,6 +48,7 @@ def main():
         f"/resource:{ASSETS_DIR / 'bgm.mp3'},AzurPromiliaVI.bgm.mp3",
         f"/out:{OUT_EXE}",
         str(SRC),
+        str(HERE / "DynamicRawPatcher.cs"),
     ]
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0:

@@ -3,6 +3,7 @@ package vn.shimakaze.azurpromiliavi;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.ParcelFileDescriptor;
+import android.util.Base64;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -600,6 +601,243 @@ final class ShizukuShellBackend {
                 }
             }
             return "OK:" + restorable.size();
+        } catch (Throwable t) {
+            return "ERR:" + t.getMessage();
+        }
+    }
+
+    /** Liệt kê các pack .r lớn (>= minBytes) trong .res/<pkgName>/BundleFiles, sắp xếp từ lớn đến nhỏ. */
+    static List<String> listLargePackFiles(String gameFilesDir, String pkgName, long minBytes) {
+        List<String> out = new ArrayList<>();
+        try {
+            String script = "gf=\"$1\"; pkg=\"$2\"; min=\"$3\"\n"
+                    + "dir=\"$gf/.res/$pkg/BundleFiles\"\n"
+                    + "[ -d \"$dir\" ] || exit 0\n"
+                    + "for f in $(ls -S \"$dir\"/*.r 2>/dev/null); do\n"
+                    + "  [ -f \"$f\" ] || continue\n"
+                    + "  sz=$(stat -c %s \"$f\" 2>/dev/null || wc -c < \"$f\")\n"
+                    + "  if [ \"$sz\" -ge \"$min\" ] 2>/dev/null; then\n"
+                    + "    sh=$(sha256sum \"$f\" | while read h _; do echo \"$h\"; break; done)\n"
+                    + "    name=\"${f##*/}\"\n"
+                    + "    printf '%s|%s|%s\\n' \"$pkg/BundleFiles/$name\" \"$sz\" \"$sh\"\n"
+                    + "  fi\n"
+                    + "done\n";
+            ExecResult r = exec("sh", "-c", script, "sh", gameFilesDir, pkgName, Long.toString(minBytes));
+            if (r.exitCode == 0) {
+                for (String rawLine : r.stdout.split("\n")) {
+                    String line = rawLine.trim();
+                    if (!line.isEmpty() && line.contains("|")) out.add(line);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    static String[] probeGameFileStat(String gameFilesDir, String relInsideFiles) {
+        try {
+            String script = "p=\"$1/$2\"\n"
+                    + "[ -f \"$p\" ] || { echo '0|'; exit 0; }\n"
+                    + "sz=$(stat -c %s \"$p\" 2>/dev/null || wc -c < \"$p\")\n"
+                    + "sh=$(sha256sum \"$p\" | while read h _; do echo \"$h\"; break; done)\n"
+                    + "printf '%s|%s\\n' \"$sz\" \"$sh\"\n";
+            ExecResult r = exec("sh", "-c", script, "sh", gameFilesDir, relInsideFiles);
+            if (r.exitCode == 0) {
+                String[] parts = r.stdout.trim().split("\\|", -1);
+                if (parts.length >= 2) return new String[]{parts[0].trim(), parts[1].trim().toLowerCase(Locale.ROOT)};
+            }
+        } catch (Throwable ignored) {
+        }
+        return new String[]{"0", ""};
+    }
+
+    static List<String> listSiblingBackupCandidateDirs(String gameFilesDir) {
+        List<String> out = new ArrayList<>();
+        try {
+            String script = "gf=\"$1\"\n"
+                    + "for d in $(ls -dt \"$gf\"/.vi-android-*-backup* \"$gf\"/.zhcn-*-backup* 2>/dev/null); do\n"
+                    + "  [ -d \"$d\" ] && printf '%s\\n' \"${d#$gf/}\"\n"
+                    + "done\n";
+            ExecResult r = exec("sh", "-c", script, "sh", gameFilesDir);
+            if (r.exitCode == 0) {
+                for (String rawLine : r.stdout.split("\n")) {
+                    String line = rawLine.trim();
+                    if (!line.isEmpty()) out.add(line);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    static void copyGameRelativeToLocal(String gameFilesDir, String relInsideFiles, File localDest) throws Exception {
+        File parent = localDest.getParentFile();
+        if (parent != null && !parent.isDirectory()) parent.mkdirs();
+        if (localDest.exists()) localDest.delete();
+        String script = "set -e\n"
+                + "src=\"$1/$2\"; dst=\"$3\"\n"
+                + "[ -f \"$src\" ] || { echo 'ERR:MISSING'; exit 1; }\n"
+                + "cp -f \"$src\" \"$dst\" || { echo 'ERR:CP'; exit 1; }\n"
+                + "chmod 666 \"$dst\" 2>/dev/null || true\n"
+                + "echo 'OK'\n";
+        ExecResult r = exec("sh", "-c", script, "sh", gameFilesDir, relInsideFiles, localDest.getAbsolutePath());
+        if (r.exitCode != 0 || !r.stdout.trim().endsWith("OK") || !localDest.isFile()) {
+            throw new IOException("Không thể đọc file game qua Shizuku: " + relInsideFiles
+                    + " (" + (r.stdout + " " + r.stderr).trim() + ")");
+        }
+    }
+
+    static void installDynamicFile(
+            String gameFilesDir, String liveVer, String relUnderRes,
+            File cleanBackupLocal, File stagedPatchedLocal,
+            String origSha, long expSize, String patchedSha) throws Exception {
+        String script = "set -e\n"
+                + "gf=\"$1\"; ver=\"$2\"; rel=\"$3\"; cln=\"$4\"; stg=\"$5\"; src_sha=\"$6\"; tgt_sha=\"$7\"; exp_sz=\"$8\"\n"
+                + "bak=\"$gf/.vi-android-dynamic-backup-$ver/$rel\"\n"
+                + "dest=\"$gf/.res/$rel\"\n"
+                + "need_bak=1\n"
+                + "if [ -f \"$bak\" ]; then\n"
+                + "  bh=$(sha256sum \"$bak\" | while read h _; do echo \"$h\"; break; done)\n"
+                + "  [ \"$bh\" = \"$src_sha\" ] && need_bak=0\n"
+                + "fi\n"
+                + "if [ \"$need_bak\" -eq 1 ]; then\n"
+                + "  mkdir -p \"${bak%/*}\"\n"
+                + "  cp -f \"$cln\" \"$bak\" || { echo 'ERR:BAKCP'; exit 1; }\n"
+                + "  bh=$(sha256sum \"$bak\" | while read h _; do echo \"$h\"; break; done)\n"
+                + "  [ \"$bh\" = \"$src_sha\" ] || { rm -f \"$bak\"; echo 'ERR:BAKSHA'; exit 1; }\n"
+                + "fi\n"
+                + "mkdir -p \"${dest%/*}\"\n"
+                + "tmp=\"${dest}.vitmp\"\n"
+                + "cp -f \"$stg\" \"$tmp\" || { rm -f \"$tmp\"; echo 'ERR:CPTMP'; exit 1; }\n"
+                + "ts=$(stat -c %s \"$tmp\" 2>/dev/null || wc -c < \"$tmp\")\n"
+                + "th=$(sha256sum \"$tmp\" | while read h _; do echo \"$h\"; break; done)\n"
+                + "[ \"$ts\" = \"$exp_sz\" ] && [ \"$th\" = \"$tgt_sha\" ] || { rm -f \"$tmp\"; echo 'ERR:TMPSHA'; exit 1; }\n"
+                + "mv -f \"$tmp\" \"$dest\" || { rm -f \"$dest\" && mv -f \"$tmp\" \"$dest\"; } || { cp -f \"$stg\" \"$dest\" && rm -f \"$tmp\"; }\n"
+                + "fs=$(stat -c %s \"$dest\" 2>/dev/null || wc -c < \"$dest\")\n"
+                + "fh=$(sha256sum \"$dest\" | while read h _; do echo \"$h\"; break; done)\n"
+                + "[ \"$fs\" = \"$exp_sz\" ] && [ \"$fh\" = \"$tgt_sha\" ] || { echo 'ERR:FINALSHA'; exit 1; }\n"
+                + "echo 'OK'\n";
+        ExecResult r = exec("sh", "-c", script, "sh",
+                gameFilesDir, liveVer, relUnderRes,
+                cleanBackupLocal.getAbsolutePath(), stagedPatchedLocal.getAbsolutePath(),
+                origSha.toLowerCase(Locale.ROOT), patchedSha.toLowerCase(Locale.ROOT), Long.toString(expSize));
+        String out = r.stdout.trim();
+        if (r.exitCode != 0 || !out.endsWith("OK")) {
+            throw new IOException("Ghi file Động thất bại (" + relUnderRes + "): " + (!out.isEmpty() ? out : r.stderr.trim()));
+        }
+    }
+
+    static void writeDynamicState(String gameFilesDir, JSONObject state) throws Exception {
+        String b64 = Base64.encodeToString(state.toString(2).getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+        String script = "set -e\n"
+                + "p=\"$1/.vi-android-dynamic-state.json\"\n"
+                + "printf '%s' \"$2\" | base64 -d > \"${p}.tmp\"\n"
+                + "mv -f \"${p}.tmp\" \"$p\"\n"
+                + "echo 'OK'\n";
+        ExecResult r = exec("sh", "-c", script, "sh", gameFilesDir, b64);
+        if (r.exitCode != 0 || !r.stdout.trim().endsWith("OK")) {
+            throw new IOException("Không lưu được dynamic state JSON: " + r.stderr);
+        }
+    }
+
+    static JSONObject readDynamicState(String gameFilesDir) {
+        try {
+            ExecResult r = exec("sh", "-c",
+                    "p=\"$1/.vi-android-dynamic-state.json\"; [ -f \"$p\" ] && cat \"$p\"",
+                    "sh", gameFilesDir);
+            if (r.exitCode == 0) {
+                String txt = r.stdout.trim();
+                if (txt.startsWith("{")) return new JSONObject(txt);
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    static JSONObject probeDynamicSummary(String gameFilesDir) {
+        JSONObject res = new JSONObject();
+        try {
+            res.put("active", false);
+            JSONObject st = readDynamicState(gameFilesDir);
+            if (st == null) return res;
+            String ver = st.optString("resource_version", "");
+            String poolRel = st.optString("pool_rel", "");
+            String tableRel = st.optString("table_rel", "");
+            String pPatchSha = st.optString("pool_patched_sha256", "").toLowerCase(Locale.ROOT);
+            String tPatchSha = st.optString("table_patched_sha256", "").toLowerCase(Locale.ROOT);
+            String pSrcSha = st.optString("pool_source_sha256", "").toLowerCase(Locale.ROOT);
+            String tSrcSha = st.optString("table_source_sha256", "").toLowerCase(Locale.ROOT);
+            if (poolRel.isEmpty() || tableRel.isEmpty()) return res;
+
+            String[] ps = probeGameFileStat(gameFilesDir, ".res/" + poolRel);
+            String[] ts = probeGameFileStat(gameFilesDir, ".res/" + tableRel);
+            boolean active = pPatchSha.equals(ps[1]) && tPatchSha.equals(ts[1]);
+
+            String[] pbs = probeGameFileStat(gameFilesDir, ".vi-android-dynamic-backup-" + ver + "/" + poolRel);
+            String[] tbs = probeGameFileStat(gameFilesDir, ".vi-android-dynamic-backup-" + ver + "/" + tableRel);
+            boolean backupOk = pSrcSha.equals(pbs[1]) && tSrcSha.equals(tbs[1]);
+
+            res.put("active", active);
+            res.put("resource_version", ver);
+            res.put("translated_rows", st.optInt("translated_rows", 0));
+            res.put("total_rows", st.optInt("total_rows", 0));
+            res.put("backup_ok", backupOk);
+            res.put("static_count", st.optJSONArray("static_files") != null ? st.optJSONArray("static_files").length() : 0);
+        } catch (Throwable ignored) {
+        }
+        return res;
+    }
+
+    static String restoreDynamicBackup(String gameFilesDir) {
+        try {
+            JSONObject st = readDynamicState(gameFilesDir);
+            if (st == null) return "ERR:Không tìm thấy trạng thái Việt hóa Động để khôi phục.";
+            String ver = st.optString("resource_version", "");
+            List<String[]> pairs = new ArrayList<>();
+            pairs.add(new String[]{st.optString("pool_rel", ""), st.optString("pool_source_sha256", "")});
+            pairs.add(new String[]{st.optString("table_rel", ""), st.optString("table_source_sha256", "")});
+            JSONArray statics = st.optJSONArray("static_files");
+            if (statics != null) {
+                for (int i = 0; i < statics.length(); i++) {
+                    JSONObject sf = statics.getJSONObject(i);
+                    pairs.add(new String[]{sf.optString("relative_path", ""), sf.optString("source_sha256", "")});
+                }
+            }
+
+            String verifyScript = "gf=\"$1\"; ver=\"$2\"; rel=\"$3\"; src_sha=\"$4\"\n"
+                    + "bak=\"$gf/.vi-android-dynamic-backup-$ver/$rel\"\n"
+                    + "[ -f \"$bak\" ] || { echo 'MISS'; exit 1; }\n"
+                    + "bh=$(sha256sum \"$bak\" | while read h _; do echo \"$h\"; break; done)\n"
+                    + "[ \"$bh\" = \"$src_sha\" ] && echo 'OK' || echo 'BAD'\n";
+            for (String[] pair : pairs) {
+                if (pair[0].isEmpty() || pair[1].isEmpty()) continue;
+                ExecResult vr = exec("sh", "-c", verifyScript, "sh", gameFilesDir, ver, pair[0], pair[1].toLowerCase(Locale.ROOT));
+                if (vr.exitCode != 0 || !vr.stdout.trim().equals("OK")) {
+                    return "ERR:Thiếu hoặc hỏng file sao lưu Động: " + pair[0];
+                }
+            }
+
+            String restoreScript = "set -e\n"
+                    + "gf=\"$1\"; ver=\"$2\"; rel=\"$3\"; src_sha=\"$4\"\n"
+                    + "bak=\"$gf/.vi-android-dynamic-backup-$ver/$rel\"\n"
+                    + "dest=\"$gf/.res/$rel\"\n"
+                    + "mkdir -p \"${dest%/*}\"\n"
+                    + "tmp=\"${dest}.vitmp\"\n"
+                    + "cp -f \"$bak\" \"$tmp\" || { rm -f \"$tmp\"; echo 'ERR:CP'; exit 1; }\n"
+                    + "mv -f \"$tmp\" \"$dest\" || { rm -f \"$dest\" && mv -f \"$tmp\" \"$dest\"; } || { cp -f \"$bak\" \"$dest\" && rm -f \"$tmp\"; }\n"
+                    + "fh=$(sha256sum \"$dest\" | while read h _; do echo \"$h\"; break; done)\n"
+                    + "[ \"$fh\" = \"$src_sha\" ] && echo 'OK' || { echo 'ERR:SHA'; exit 1; }\n";
+            int restored = 0;
+            for (String[] pair : pairs) {
+                if (pair[0].isEmpty() || pair[1].isEmpty()) continue;
+                ExecResult rr = exec("sh", "-c", restoreScript, "sh", gameFilesDir, ver, pair[0], pair[1].toLowerCase(Locale.ROOT));
+                if (rr.exitCode != 0 || !rr.stdout.trim().equals("OK")) {
+                    return "ERR:Khôi phục thất bại: " + pair[0];
+                }
+                restored++;
+            }
+            exec("sh", "-c", "rm -f \"$1/.vi-android-dynamic-state.json\"", "sh", gameFilesDir);
+            return "OK:" + restored;
         } catch (Throwable t) {
             return "ERR:" + t.getMessage();
         }

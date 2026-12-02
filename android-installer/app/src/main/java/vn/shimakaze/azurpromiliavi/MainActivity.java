@@ -170,6 +170,7 @@ public class MainActivity extends Activity {
     private String currentPlanJson = "";
     private JSONObject lastProbe = null;
     private volatile JSONObject lastUncensoredProbe = null;
+    private volatile JSONObject lastDynamicProbe = null;
     private File pendingInstallApk = null;
 
     // Demo/version-safety flags (chỉ truyền qua adb intent extra, không đổi dữ liệu game).
@@ -1022,6 +1023,10 @@ public class MainActivity extends Activity {
 
     /** Gate version trước mọi thao tác ghi file game. Popup chạy trên UI thread. */
     private void withVersionGate(final Runnable onProceed) {
+        withVersionGate(onProceed, false);
+    }
+
+    private void withVersionGate(final Runnable onProceed, final boolean offerDynamic) {
         if (busy) return;
         if (!isBackendReady()) {
             toast("Shizuku chưa sẵn sàng!");
@@ -1043,6 +1048,20 @@ public class MainActivity extends Activity {
                         return;
                     }
                     if ("newer".equals(state)) {
+                        if (offerDynamic) {
+                            new AlertDialog.Builder(this)
+                                    .setTitle("Game mới hơn bản tĩnh (#" + det + ")")
+                                    .setMessage("Resource game trên máy: #" + det + "\nGói Việt Hóa tĩnh: #" + sup
+                                            + "\n\nBạn có thể dùng chế độ [Việt hóa Động] để tự tìm bảng chữ theo nội dung & patch trực tiếp bản mới này (bảo toàn CRC32 & hỗ trợ khôi phục gốc).")
+                                    .setPositiveButton("Cài Việt hóa Động (#" + det + ")", (d, w) -> startDynamicInstall(det))
+                                    .setNeutralButton("Cài kiểu cũ", (d, w) -> {
+                                        legacyInstallApproved = true;
+                                        onProceed.run();
+                                    })
+                                    .setNegativeButton("Đóng", null)
+                                    .show();
+                            return;
+                        }
                         new AlertDialog.Builder(this)
                                 .setTitle("Game mới hơn bản Việt Hóa")
                                 .setMessage("Resource game trên máy: " + det + "\nGói Việt Hóa hỗ trợ: " + sup
@@ -1115,6 +1134,11 @@ public class MainActivity extends Activity {
                 android.util.Log.i("AzurVI", "Probe(" + (patchService != null && !shellBackendReady ? "UserService" : "Shell") + "): " + res);
                 JSONObject obj = new JSONObject(res);
                 lastProbe = obj;
+                try {
+                    lastDynamicProbe = ShizukuShellBackend.probeDynamicSummary(getGameFilesDir());
+                } catch (Throwable ignored) {
+                    lastDynamicProbe = null;
+                }
                 String uncPlanJson = getUncensoredPlanJson();
                 if (!uncPlanJson.isEmpty()) {
                     try {
@@ -1170,17 +1194,27 @@ public class MainActivity extends Activity {
 
         StringBuilder sb = new StringBuilder();
         sb.append("• Game JP: Đã cài · Resource ver: ").append(det.isEmpty() ? "?" : det).append("\n");
+        JSONObject dyn = lastDynamicProbe;
+        boolean dynActive = dyn != null && dyn.optBoolean("active", false);
         String vState = obj.optString("version_state", "");
-        if (!vState.isEmpty() && !"match".equals(vState)) {
+        if (!vState.isEmpty() && !"match".equals(vState) && !(dynActive && "newer".equals(vState))) {
             String vNote;
-            if ("newer".equals(vState)) vNote = "Game mới hơn gói dịch (sẽ hỏi trước khi cài bản cũ)";
+            if ("newer".equals(vState)) vNote = "Game mới hơn gói tĩnh (bấm Cài để dùng chế độ Động)";
             else if ("older".equals(vState)) vNote = "Game cũ hơn gói dịch — hãy cập nhật game";
             else if ("updating".equals(vState)) vNote = "Game đang cập nhật dở — tạm chặn patch";
             else vNote = "Không đọc được manifest/.hash — tạm chặn patch";
             sb.append("⚠️ ").append(vNote)
               .append(" · hỗ trợ: ").append(obj.optString("supported_version", "?")).append("\n");
         }
-        if (total > 0) {
+        if (dynActive) {
+            sb.append("✅ Đã Việt hóa Động (#")
+              .append(dyn.optString("resource_version", det.isEmpty() ? "?" : det))
+              .append(" · ").append(dyn.optInt("translated_rows", 0))
+              .append("/").append(dyn.optInt("total_rows", 0)).append(" chuỗi)");
+            int stCnt = dyn.optInt("static_count", 0);
+            if (stCnt > 0) sb.append(" · +").append(stCnt).append(" font tĩnh");
+            sb.append(" · Backup gốc: ").append(dyn.optBoolean("backup_ok", false) ? "Đầy đủ" : "Thiếu");
+        } else if (total > 0) {
             if (vi == total) {
                 sb.append("✅ Đã Việt hóa ").append(vi).append("/").append(total).append(" file");
                 if (!verInstalled.isEmpty()) sb.append(" (").append(verInstalled).append(")");
@@ -1341,6 +1375,8 @@ public class MainActivity extends Activity {
                 JSONArray assets = rel.optJSONArray("assets");
                 String zipUrl = "", zipName = "", latestJsonUrl = "";
                 long zipSize = 0;
+                String dictUrl = "";
+                long dictSize = 0;
                 if (assets != null) {
                     for (int i = 0; i < assets.length(); i++) {
                         JSONObject a = assets.getJSONObject(i);
@@ -1351,6 +1387,9 @@ public class MainActivity extends Activity {
                             zipUrl = a.optString("browser_download_url", "");
                             zipName = n;
                             zipSize = a.optLong("size", 0);
+                        } else if (n.equals("vi-dict-jp.bin.gz")) {
+                            dictUrl = a.optString("browser_download_url", "");
+                            dictSize = a.optLong("size", 0);
                         }
                     }
                 }
@@ -1374,6 +1413,14 @@ public class MainActivity extends Activity {
                     an.put("size", zipSize);
                     an.put("sha256", "");
                     an.put("url", zipUrl);
+                    if (!dictUrl.isEmpty()) {
+                        JSONObject dc = new JSONObject();
+                        dc.put("filename", "vi-dict-jp.bin.gz");
+                        dc.put("size", dictSize);
+                        dc.put("sha256", "");
+                        dc.put("url", dictUrl);
+                        an.put("dict", dc);
+                    }
                     out.put("android", an);
                     return out;
                 }
@@ -2182,7 +2229,7 @@ public class MainActivity extends Activity {
     // Install / Restore Flows
     // -------------------------------------------------------------------------
     private void startOnlineInstall() {
-        withVersionGate(this::startOnlineInstallInternal);
+        withVersionGate(this::startOnlineInstallInternal, true);
     }
 
     private void startOnlineInstallInternal() {
@@ -2230,6 +2277,469 @@ public class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+    private void startDynamicInstall(final String liveVer) {
+        if (busy) return;
+        if (!isBackendReady()) {
+            toast("Shizuku chưa sẵn sàng!");
+            return;
+        }
+        final String gf = getGameFilesDir();
+        final String effectiveVer = (liveVer != null && !liveVer.trim().isEmpty()) ? liveVer.trim() : "dynamic";
+        setBusy(true);
+        workerExecutor.execute(() -> {
+            File staging = new File(getExternalFilesDir(null), "staging_dynamic");
+            try {
+                deleteRecursive(staging);
+                if (!staging.mkdirs() && !staging.isDirectory()) {
+                    throw new RuntimeException("Không thể tạo thư mục tạm staging_dynamic.");
+                }
+
+                // 1. Đảm bảo có từ điển vi-dict-jp.bin.gz
+                File dictFile = new File(getExternalFilesDir(null), "vi-dict-jp.bin.gz");
+                JSONObject dictObj = null;
+                if (remoteInfo != null) {
+                    JSONObject anObj = remoteInfo.optJSONObject("android");
+                    if (anObj != null) dictObj = anObj.optJSONObject("dict");
+                    if (dictObj == null || dictObj.optString("url", "").isEmpty()) {
+                        dictObj = remoteInfo.optJSONObject("dict_jp");
+                    }
+                }
+                String dictUrl = dictObj != null ? dictObj.optString("url", "") : "";
+                String dictSha = dictObj != null ? dictObj.optString("sha256", "").toLowerCase(Locale.ROOT) : "";
+                long dictSize = dictObj != null ? dictObj.optLong("size", 0) : 0;
+
+                boolean dictReady = false;
+                if (dictFile.isFile() && dictFile.length() > 100_000) {
+                    if (dictSha.isEmpty() || sha256File(dictFile).equals(dictSha)) {
+                        dictReady = true;
+                        log("Dùng lại từ điển vi-dict-jp.bin.gz đã lưu cục bộ.");
+                    }
+                }
+                File cachedZip = new File(getExternalFilesDir(null), "android_patch_download.zip");
+                if (!dictReady && cachedZip.isFile()) {
+                    File zipDictTmp = new File(staging, "vi-dict-jp.bin.gz");
+                    if (extractZipEntryBySuffix(cachedZip, "vi-dict-jp.bin.gz", zipDictTmp)) {
+                        String gotSha = sha256File(zipDictTmp);
+                        if (dictSha.isEmpty() || gotSha.equals(dictSha)) {
+                            File dictTmp = new File(getExternalFilesDir(null), "vi-dict-jp.bin.gz.tmp");
+                            copyFile(zipDictTmp, dictTmp);
+                            if (dictFile.exists()) dictFile.delete();
+                            if (!dictTmp.renameTo(dictFile)) {
+                                copyFile(dictTmp, dictFile);
+                                dictTmp.delete();
+                            }
+                            dictReady = true;
+                            log("Đã trích xuất vi-dict-jp.bin.gz từ gói ZIP cục bộ.");
+                        }
+                    }
+                }
+                if (!dictReady && !dictUrl.isEmpty()) {
+                    log("Đang tải từ điển Việt hóa Động (vi-dict-jp.bin.gz)...");
+                    File dictTmp = new File(getExternalFilesDir(null), "vi-dict-jp.bin.gz.tmp");
+                    if (dictTmp.exists()) dictTmp.delete();
+                    downloadFile(dictUrl, dictTmp, dictSize, "Đang tải từ điển Việt hóa");
+                    if (!dictSha.isEmpty()) {
+                        setProgressUi(true, 100, "Đang kiểm tra SHA-256 từ điển...");
+                        String got = sha256File(dictTmp);
+                        if (!got.equals(dictSha)) {
+                            dictTmp.delete();
+                            throw new RuntimeException("SHA-256 vi-dict-jp.bin.gz không khớp! (" + got + ")");
+                        }
+                    }
+                    if (dictFile.exists()) dictFile.delete();
+                    if (!dictTmp.renameTo(dictFile)) {
+                        copyFile(dictTmp, dictFile);
+                        dictTmp.delete();
+                    }
+                    dictReady = true;
+                }
+                if (!dictReady || !dictFile.isFile() || dictFile.length() < 1024) {
+                    throw new RuntimeException("Chưa có từ điển vi-dict-jp.bin.gz. Hãy bấm 'Check cập nhật' khi có mạng hoặc chọn gói .ZIP có chứa từ điển.");
+                }
+
+                // 2. Quét pack lớn theo nội dung (VStringPool & Language Table JP)
+                setProgressUi(true, 15, "Đang quét pack chuỗi & bảng ngôn ngữ JP...");
+                log("Đang quét nội dung dữ liệu game (" + effectiveVer + ")...");
+                List<String> basePacks = ShizukuShellBackend.listLargePackFiles(gf, "raw_base_package", 10_000_000L);
+                List<String> streamPacks = ShizukuShellBackend.listLargePackFiles(gf, "raw_streaming_package", 5_000_000L);
+
+                File livePoolFile = new File(staging, "live_pool.r");
+                File probePool = new File(staging, "probe_pool.r");
+                String poolRelUnderRes = null;
+                long poolLiveSize = 0;
+                String poolLiveSha = "";
+                for (String item : basePacks) {
+                    String[] parts = item.split("\\|", -1);
+                    String rawRel = parts[0].trim();
+                    if (rawRel.isEmpty()) continue;
+                    String relUnderRes = rawRel.startsWith(".res/") ? rawRel.substring(5) : rawRel;
+                    if (probePool.exists()) probePool.delete();
+                    ShizukuShellBackend.copyGameRelativeToLocal(gf, ".res/" + relUnderRes, probePool);
+                    if (probePool.isFile() && probePool.length() > 0 && DynamicRawPatcher.isVStringPoolFile(probePool)) {
+                        if (livePoolFile.exists()) livePoolFile.delete();
+                        if (!probePool.renameTo(livePoolFile)) {
+                            copyFile(probePool, livePoolFile);
+                            probePool.delete();
+                        }
+                        poolRelUnderRes = relUnderRes;
+                        poolLiveSize = parts.length > 1 ? parseLongSafe(parts[1]) : livePoolFile.length();
+                        if (poolLiveSize <= 0) poolLiveSize = livePoolFile.length();
+                        poolLiveSha = (parts.length > 2 ? parts[2].trim() : "").toLowerCase(Locale.ROOT);
+                        if (poolLiveSha.isEmpty()) poolLiveSha = sha256File(livePoolFile);
+                        break;
+                    }
+                    if (probePool.exists()) probePool.delete();
+                }
+
+                setProgressUi(true, 28, "Đang định vị bảng ngôn ngữ JP...");
+                File liveTableFile = new File(staging, "live_table.r");
+                File probeTable = new File(staging, "probe_table.r");
+                String tableRelUnderRes = null;
+                long tableLiveSize = 0;
+                String tableLiveSha = "";
+                for (String item : streamPacks) {
+                    String[] parts = item.split("\\|", -1);
+                    String rawRel = parts[0].trim();
+                    if (rawRel.isEmpty()) continue;
+                    String relUnderRes = rawRel.startsWith(".res/") ? rawRel.substring(5) : rawRel;
+                    if (probeTable.exists()) probeTable.delete();
+                    ShizukuShellBackend.copyGameRelativeToLocal(gf, ".res/" + relUnderRes, probeTable);
+                    if (probeTable.isFile() && probeTable.length() > 0 && DynamicRawPatcher.isLangTableFile(probeTable, "jp")) {
+                        if (liveTableFile.exists()) liveTableFile.delete();
+                        if (!probeTable.renameTo(liveTableFile)) {
+                            copyFile(probeTable, liveTableFile);
+                            probeTable.delete();
+                        }
+                        tableRelUnderRes = relUnderRes;
+                        tableLiveSize = parts.length > 1 ? parseLongSafe(parts[1]) : liveTableFile.length();
+                        if (tableLiveSize <= 0) tableLiveSize = liveTableFile.length();
+                        tableLiveSha = (parts.length > 2 ? parts[2].trim() : "").toLowerCase(Locale.ROOT);
+                        if (tableLiveSha.isEmpty()) tableLiveSha = sha256File(liveTableFile);
+                        break;
+                    }
+                    if (probeTable.exists()) probeTable.delete();
+                }
+
+                if (poolRelUnderRes == null || tableRelUnderRes == null) {
+                    throw new RuntimeException("Không tìm thấy pack VStringPool / Bảng ngôn ngữ JP trong .res/raw_*_package.\nHãy mở game cho tải đủ tài nguyên rồi thử lại.");
+                }
+                log("Tìm thấy pool=" + poolRelUnderRes + " | table=" + tableRelUnderRes);
+
+                // 3. Xác định cặp file gốc sạch (từ state động cũ, file live gốc, hoặc backup anh em)
+                setProgressUi(true, 38, "Đang kiểm tra bản gốc sạch để sao lưu...");
+                File cleanPool = new File(staging, "clean_pool.r");
+                File cleanTable = new File(staging, "clean_table.r");
+                String origPoolSha = "";
+                String origTableSha = "";
+                boolean resolvedClean = false;
+
+                JSONObject prevDyn = ShizukuShellBackend.readDynamicState(gf);
+                if (prevDyn != null) {
+                    String prevVer = prevDyn.optString("resource_version", "");
+                    String prevPoolRel = prevDyn.optString("pool_rel", "");
+                    String prevTableRel = prevDyn.optString("table_rel", "");
+                    String prevPoolPatchSha = prevDyn.optString("pool_patched_sha256", "").toLowerCase(Locale.ROOT);
+                    String prevTablePatchSha = prevDyn.optString("table_patched_sha256", "").toLowerCase(Locale.ROOT);
+                    String prevPoolSrcSha = prevDyn.optString("pool_source_sha256", "").toLowerCase(Locale.ROOT);
+                    String prevTableSrcSha = prevDyn.optString("table_source_sha256", "").toLowerCase(Locale.ROOT);
+                    if (!prevVer.isEmpty()
+                            && poolRelUnderRes.equals(prevPoolRel) && tableRelUnderRes.equals(prevTableRel)
+                            && poolLiveSha.equals(prevPoolPatchSha) && tableLiveSha.equals(prevTablePatchSha)
+                            && !prevPoolSrcSha.isEmpty() && !prevTableSrcSha.isEmpty()) {
+                        ShizukuShellBackend.copyGameRelativeToLocal(gf, ".vi-android-dynamic-backup-" + prevVer + "/" + prevPoolRel, cleanPool);
+                        ShizukuShellBackend.copyGameRelativeToLocal(gf, ".vi-android-dynamic-backup-" + prevVer + "/" + prevTableRel, cleanTable);
+                        if (cleanPool.isFile() && cleanTable.isFile()
+                                && sha256File(cleanPool).equals(prevPoolSrcSha)
+                                && sha256File(cleanTable).equals(prevTableSrcSha)) {
+                            origPoolSha = prevPoolSrcSha;
+                            origTableSha = prevTableSrcSha;
+                            resolvedClean = true;
+                            log("Tái sử dụng bản gốc sạch từ sao lưu Việt hóa Động trước.");
+                        }
+                    }
+                }
+
+                if (!resolvedClean) {
+                    double liveRatio = DynamicRawPatcher.measureViRatioFromPair(livePoolFile, liveTableFile, "jp");
+                    if (liveRatio <= 0.08) {
+                        copyFile(livePoolFile, cleanPool);
+                        copyFile(liveTableFile, cleanTable);
+                        origPoolSha = poolLiveSha;
+                        origTableSha = tableLiveSha;
+                        resolvedClean = true;
+                        log(String.format(Locale.US, "File game đang ở trạng thái gốc sạch (tỉ lệ VI %.1f%%).", liveRatio * 100.0));
+                    } else {
+                        List<String> bakDirs = ShizukuShellBackend.listSiblingBackupCandidateDirs(gf);
+                        File candPool = new File(staging, "cand_pool.r");
+                        File candTable = new File(staging, "cand_table.r");
+                        for (String bakDir : bakDirs) {
+                            if (bakDir == null || bakDir.trim().isEmpty()) continue;
+                            String normBak = bakDir.trim();
+                            if (normBak.endsWith("/")) normBak = normBak.substring(0, normBak.length() - 1);
+                            String[] pStat = ShizukuShellBackend.probeGameFileStat(gf, normBak + "/" + poolRelUnderRes);
+                            String[] tStat = ShizukuShellBackend.probeGameFileStat(gf, normBak + "/" + tableRelUnderRes);
+                            if (parseLongSafe(pStat[0]) != poolLiveSize || parseLongSafe(tStat[0]) != tableLiveSize) {
+                                continue;
+                            }
+                            if (candPool.exists()) candPool.delete();
+                            if (candTable.exists()) candTable.delete();
+                            ShizukuShellBackend.copyGameRelativeToLocal(gf, normBak + "/" + poolRelUnderRes, candPool);
+                            ShizukuShellBackend.copyGameRelativeToLocal(gf, normBak + "/" + tableRelUnderRes, candTable);
+                            if (candPool.isFile() && candTable.isFile()
+                                    && candPool.length() == poolLiveSize && candTable.length() == tableLiveSize) {
+                                double bakRatio = DynamicRawPatcher.measureViRatioFromPair(candPool, candTable, "jp");
+                                if (bakRatio <= 0.05) {
+                                    copyFile(candPool, cleanPool);
+                                    copyFile(candTable, cleanTable);
+                                    origPoolSha = sha256File(cleanPool);
+                                    origTableSha = sha256File(cleanTable);
+                                    resolvedClean = true;
+                                    log("Tìm thấy bản gốc sạch khớp kích thước từ thư mục sao lưu " + normBak + ".");
+                                    break;
+                                }
+                            }
+                        }
+                        if (candPool.exists()) candPool.delete();
+                        if (candTable.exists()) candTable.delete();
+                        if (!resolvedClean) {
+                            throw new RuntimeException(String.format(Locale.US,
+                                    "Dữ liệu game hiện tại đã được Việt hóa (tỉ lệ VI %.1f%%) nhưng không tìm thấy bản sao lưu gốc khớp phiên bản %s.\n\nVui lòng dùng chức năng Verify / Repair trong game để tải lại file gốc rồi cài Việt hóa Động.",
+                                    liveRatio * 100.0, effectiveVer));
+                        }
+                    }
+                }
+                if (livePoolFile.exists()) livePoolFile.delete();
+                if (liveTableFile.exists()) liveTableFile.delete();
+
+                // 4. Nạp từ điển & patch in-place kèm cân bằng CRC32 GF(2)
+                setProgressUi(true, 48, "Đang nạp từ điển vào bộ nhớ...");
+                java.util.Map<String, String> dict = DynamicRawPatcher.loadVid1Dict(dictFile);
+                log("Đã nạp từ điển Việt hóa: " + dict.size() + " mục.");
+
+                setProgressUi(true, 62, "Đang dịch trực tiếp pack game (JP -> VI)...");
+                File outPool = new File(staging, "patched_pool.r");
+                File outTable = new File(staging, "patched_table.r");
+                DynamicRawPatcher.PatchResult pr = DynamicRawPatcher.patchPoolAndTable(
+                        cleanPool, cleanTable, outPool, outTable, dict, "jp");
+                dict = null;
+                if (pr == null || !outPool.isFile() || !outTable.isFile()) {
+                    throw new RuntimeException("Quá trình patch động không tạo được file đầu ra.");
+                }
+                String patchedPoolSha = (pr.poolSha256 != null && !pr.poolSha256.isEmpty())
+                        ? pr.poolSha256.toLowerCase(Locale.ROOT)
+                        : sha256File(outPool);
+                String patchedTableSha = (pr.tableSha256 != null && !pr.tableSha256.isEmpty())
+                        ? pr.tableSha256.toLowerCase(Locale.ROOT)
+                        : sha256File(outTable);
+                log("Patch động hoàn tất: " + pr.translatedRows + "/" + pr.totalRows
+                        + " dòng (GF2 swaps=" + pr.swapsApplied + ").");
+
+                // 5. Tắt game, sao lưu sạch & ghi đè pack đã patch qua Shizuku
+                setProgressUi(true, 82, "Đang ghi file Việt hóa vào dữ liệu game...");
+                backendForceStopGame(GAME_PKG);
+
+                ShizukuShellBackend.installDynamicFile(
+                        gf, effectiveVer, poolRelUnderRes, cleanPool, outPool,
+                        origPoolSha, outPool.length(), patchedPoolSha);
+                String[] checkPool = ShizukuShellBackend.probeGameFileStat(gf, ".res/" + poolRelUnderRes);
+                if (!patchedPoolSha.equalsIgnoreCase(checkPool[1])) {
+                    throw new RuntimeException("Xác minh SHA-256 sau ghi cho pool thất bại: " + poolRelUnderRes);
+                }
+
+                ShizukuShellBackend.installDynamicFile(
+                        gf, effectiveVer, tableRelUnderRes, cleanTable, outTable,
+                        origTableSha, outTable.length(), patchedTableSha);
+                String[] checkTable = ShizukuShellBackend.probeGameFileStat(gf, ".res/" + tableRelUnderRes);
+                if (!patchedTableSha.equalsIgnoreCase(checkTable[1])) {
+                    throw new RuntimeException("Xác minh SHA-256 sau ghi cho table thất bại: " + tableRelUnderRes);
+                }
+
+                // 6. Tùy chọn áp dụng thêm gói tĩnh (AST / font nếu khớp SHA nguồn) từ ZIP đã cache
+                JSONArray staticArr = new JSONArray();
+                try {
+                    if (cachedZip.isFile() && currentPlanJson != null && !currentPlanJson.trim().isEmpty()) {
+                        JSONObject planObj = new JSONObject(currentPlanJson);
+                        JSONArray filesArr = planObj.optJSONArray("files");
+                        if (filesArr != null && filesArr.length() > 0) {
+                            try (java.util.zip.ZipFile zf = new java.util.zip.ZipFile(cachedZip)) {
+                                for (int i = 0; i < filesArr.length(); i++) {
+                                    JSONObject fo = filesArr.optJSONObject(i);
+                                    if (fo == null) continue;
+                                    String relRaw = fo.optString("relative_path", "").replace('\\', '/');
+                                    while (relRaw.startsWith("./")) relRaw = relRaw.substring(2);
+                                    while (relRaw.startsWith("/")) relRaw = relRaw.substring(1);
+                                    String relUnderRes = relRaw.startsWith(".res/") ? relRaw.substring(5) : relRaw;
+                                    if (!relUnderRes.startsWith("default_package/")) continue;
+                                    String srcSha = fo.optString("source_sha256", "").toLowerCase(Locale.ROOT);
+                                    String patSha = fo.optString("patched_sha256", "").toLowerCase(Locale.ROOT);
+                                    if (srcSha.isEmpty() || patSha.isEmpty()) continue;
+
+                                    String[] liveStat = ShizukuShellBackend.probeGameFileStat(gf, ".res/" + relUnderRes);
+                                    String curSha = liveStat[1] != null ? liveStat[1].toLowerCase(Locale.ROOT) : "";
+                                    if (curSha.equals(srcSha)) {
+                                        File stagedStatic = new File(staging, "static_" + i + ".r");
+                                        if (extractZipEntryBySuffix(zf, relUnderRes, stagedStatic)
+                                                && sha256File(stagedStatic).equalsIgnoreCase(patSha)) {
+                                            File cleanStatic = new File(staging, "clean_static_" + i + ".r");
+                                            ShizukuShellBackend.copyGameRelativeToLocal(gf, ".res/" + relUnderRes, cleanStatic);
+                                            if (cleanStatic.isFile() && sha256File(cleanStatic).equalsIgnoreCase(srcSha)) {
+                                                ShizukuShellBackend.installDynamicFile(
+                                                        gf, effectiveVer, relUnderRes, cleanStatic, stagedStatic,
+                                                        srcSha, stagedStatic.length(), patSha);
+                                                String[] verifyStat = ShizukuShellBackend.probeGameFileStat(gf, ".res/" + relUnderRes);
+                                                if (patSha.equalsIgnoreCase(verifyStat[1])) {
+                                                    JSONObject sObj = new JSONObject();
+                                                    sObj.put("relative_path", relUnderRes);
+                                                    sObj.put("source_sha256", srcSha);
+                                                    sObj.put("patched_sha256", patSha);
+                                                    staticArr.put(sObj);
+                                                }
+                                            }
+                                        }
+                                    } else if (curSha.equals(patSha)) {
+                                        String[] bakStat = ShizukuShellBackend.probeGameFileStat(
+                                                gf, ".vi-android-dynamic-backup-" + effectiveVer + "/" + relUnderRes);
+                                        if (srcSha.equalsIgnoreCase(bakStat[1])) {
+                                            JSONObject sObj = new JSONObject();
+                                            sObj.put("relative_path", relUnderRes);
+                                            sObj.put("source_sha256", srcSha);
+                                            sObj.put("patched_sha256", patSha);
+                                            staticArr.put(sObj);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch (Throwable stErr) {
+                    log("Gói tĩnh bổ sung được bỏ qua an toàn: " + stErr.getMessage());
+                }
+
+                // 7. Ghi state JSON để hỗ trợ Probe & Khôi phục 1 chạm
+                JSONObject state = new JSONObject();
+                state.put("mode", "dynamic");
+                state.put("resource_version", effectiveVer);
+                state.put("pool_rel", poolRelUnderRes);
+                state.put("pool_source_sha256", origPoolSha);
+                state.put("pool_patched_sha256", patchedPoolSha);
+                state.put("table_rel", tableRelUnderRes);
+                state.put("table_source_sha256", origTableSha);
+                state.put("table_patched_sha256", patchedTableSha);
+                state.put("translated_rows", pr.translatedRows);
+                state.put("total_rows", pr.totalRows);
+                state.put("swaps_applied", pr.swapsApplied);
+                state.put("static_files", staticArr);
+                ShizukuShellBackend.writeDynamicState(gf, state);
+                if (ShizukuShellBackend.readDynamicState(gf) == null) {
+                    throw new RuntimeException("Không thể ghi tệp trạng thái .vi-android-dynamic-state.json.");
+                }
+
+                String installedVerLabel = remoteInfo != null
+                        ? remoteInfo.optString("version", getAppVersionName())
+                        : getAppVersionName();
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                        .putString(KEY_INSTALLED_VER, installedVerLabel)
+                        .remove(KEY_INSTALLED_ZIP_SHA)
+                        .remove(KEY_INSTALLED_PAYLOAD_HASH)
+                        .putBoolean(KEY_LEGACY_INSTALLED, false)
+                        .apply();
+
+                final int staticCount = staticArr.length();
+                final int trRows = pr.translatedRows;
+                final int totRows = pr.totalRows;
+                log("✅ Cài Việt hóa Động hoàn tất (" + trRows + "/" + totRows + " chuỗi, " + staticCount + " gói tĩnh).");
+
+                runOnUiThread(() -> {
+                    setBusy(false);
+                    setProgressUi(false, 0, "");
+                    probeGameAsync();
+                    new AlertDialog.Builder(this)
+                            .setTitle("Việt hóa Động thành công!")
+                            .setMessage("Đã dịch trực tiếp " + trRows + "/" + totRows
+                                    + " chuỗi sang tiếng Việt trên phiên bản game " + effectiveVer
+                                    + (staticCount > 0 ? (" (kèm " + staticCount + " gói tĩnh khớp SHA).") : ".")
+                                    + "\n\nBạn có thể mở game ngay bây giờ.")
+                            .setPositiveButton("Mở Game Ngay", (d, w) -> {
+                                try {
+                                    Intent li = getPackageManager().getLaunchIntentForPackage(GAME_PKG);
+                                    if (li != null) startActivity(li);
+                                    else toast("Không tìm thấy gói game " + GAME_PKG);
+                                } catch (Throwable ex) {
+                                    toast("Không thể mở game: " + ex.getMessage());
+                                }
+                            })
+                            .setNegativeButton("Đóng", null)
+                            .show();
+                });
+            } catch (Throwable t) {
+                log("❌ Lỗi Việt hóa Động: " + t.getMessage());
+                runOnUiThread(() -> {
+                    setBusy(false);
+                    setProgressUi(false, 0, "");
+                    toast("Lỗi: " + t.getMessage());
+                });
+            } finally {
+                deleteRecursive(staging);
+            }
+        });
+    }
+
+    private static long parseLongSafe(String s) {
+        if (s == null) return 0L;
+        try {
+            return Long.parseLong(s.trim());
+        } catch (Throwable ignored) {
+            return 0L;
+        }
+    }
+
+    private static boolean extractZipEntryBySuffix(File zipFile, String suffix, File dest) {
+        try (java.util.zip.ZipFile zf = new java.util.zip.ZipFile(zipFile)) {
+            return extractZipEntryBySuffix(zf, suffix, dest);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean extractZipEntryBySuffix(java.util.zip.ZipFile zf, String suffix, File dest) {
+        try {
+            String normSuffix = suffix.replace('\\', '/');
+            while (normSuffix.startsWith("/")) normSuffix = normSuffix.substring(1);
+            java.util.Enumeration<? extends ZipEntry> entries = zf.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry e = entries.nextElement();
+                if (e.isDirectory()) continue;
+                String name = e.getName().replace('\\', '/');
+                while (name.startsWith("./")) name = name.substring(2);
+                while (name.startsWith("/")) name = name.substring(1);
+                if (name.equals(normSuffix) || name.endsWith("/" + normSuffix)) {
+                    File parent = dest.getParentFile();
+                    if (parent != null && !parent.exists()) parent.mkdirs();
+                    try (InputStream in = zf.getInputStream(e);
+                         FileOutputStream out = new FileOutputStream(dest)) {
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    }
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static void copyFile(File src, File dst) throws java.io.IOException {
+        File parent = dst.getParentFile();
+        if (parent != null && !parent.exists()) parent.mkdirs();
+        try (InputStream in = new FileInputStream(src);
+             FileOutputStream out = new FileOutputStream(dst)) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        }
     }
 
     private void pickOfflineZip() {
@@ -2382,6 +2892,25 @@ public class MainActivity extends Activity {
 
     private void confirmRestore() {
         if (busy || !isBackendReady()) return;
+        boolean dynActive = lastDynamicProbe != null && lastDynamicProbe.optBoolean("active", false);
+        boolean dynBakOk = lastDynamicProbe != null && lastDynamicProbe.optBoolean("backup_ok", false);
+        if (dynActive) {
+            if (!dynBakOk) {
+                new AlertDialog.Builder(this)
+                        .setTitle("Thiếu bản sao lưu gốc Động")
+                        .setMessage("Phát hiện đang cài Việt hóa Động nhưng bộ sao lưu gốc bị thiếu hoặc hỏng.\n\nVui lòng dùng tính năng Verify / Repair trong game để tải lại file gốc.")
+                        .setPositiveButton("Đã hiểu", null)
+                        .show();
+                return;
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("Khôi phục bản gốc JP?")
+                    .setMessage("Thao tác này sẽ khôi phục các file gốc từ bản sao lưu Việt hóa Động để gỡ Việt Hóa hoàn toàn.")
+                    .setPositiveButton("Khôi phục", (d, w) -> runRestore())
+                    .setNegativeButton("Hủy", null)
+                    .show();
+            return;
+        }
         int total = lastProbe != null ? lastProbe.optInt("total", 7) : 7;
         int bak = lastProbe != null ? lastProbe.optInt("backup_count", -1) : -1;
         boolean legacyInstalled = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
@@ -2406,7 +2935,8 @@ public class MainActivity extends Activity {
     }
 
     private void runRestore() {
-        if (currentPlanJson.isEmpty()) {
+        boolean dynProbed = lastDynamicProbe != null && lastDynamicProbe.optBoolean("active", false);
+        if (!dynProbed && currentPlanJson.isEmpty()) {
             toast("Chưa có manifest android-deployment-vi.json để khôi phục.");
             return;
         }
@@ -2415,7 +2945,10 @@ public class MainActivity extends Activity {
             try {
                 backendForceStopGame(GAME_PKG);
                 setProgressUi(true, 50, "Đang khôi phục bản gốc...");
-                String res = backendRestoreFromBackup(getGameFilesDir(), currentPlanJson);
+                JSONObject dynState = ShizukuShellBackend.readDynamicState(getGameFilesDir());
+                String res = dynState != null
+                        ? ShizukuShellBackend.restoreDynamicBackup(getGameFilesDir())
+                        : backendRestoreFromBackup(getGameFilesDir(), currentPlanJson);
                 if (res == null || !res.startsWith("OK:")) {
                     throw new RuntimeException(res == null ? "Shizuku null" : res.replaceFirst("^ERR:", ""));
                 }

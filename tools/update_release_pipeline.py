@@ -1259,6 +1259,10 @@ def analyze_jp_raw_update(jp_ver: str, dry_run: bool, new_report: dict | None = 
             if old_bis:
                 key = tw_bundle_key(om, old_bis[0])
                 new_bis = [i for i, b in enumerate(nm["bundles"]) if tw_bundle_key(nm, i) == key]
+                if not new_bis and rel.startswith((".res/raw_base_package/", ".res/raw_streaming_package/")):
+                    seg_idx = entry.get("segments", [{}])[0].get("bundle_index", old_bis[0])
+                    if 0 <= int(seg_idx) < len(nm["bundles"]):
+                        new_bis = [int(seg_idx)]
                 if not new_bis:
                     file_status.append({"relative_path": rel, "status": "REMOVED"})
                     continue
@@ -1270,6 +1274,10 @@ def analyze_jp_raw_update(jp_ver: str, dry_run: bool, new_report: dict | None = 
                     "old_bundle": old_bis[0],
                     "new_bundle": new_bis[0],
                 })
+                if rel.startswith((".res/raw_base_package/", ".res/raw_streaming_package/")):
+                    pkg = "raw_base_package" if "raw_base_package" in rel else "raw_streaming_package"
+                    new_name = C.name_of(nm["packs"][nb["packId"]])
+                    raw_pack_pairs.append((pkg, base, new_name, rel))
                 continue
         local = PAYLOAD_VI / "jp_game" / rel
         if not local.is_file():
@@ -2602,6 +2610,8 @@ def main() -> None:
             dist / f"AzurPromilia-Localization-Android-vi-{rel_ver}.zip",
             dist / f"AzurPromilia-Localization-Android-Perf-vi-{rel_ver}.zip",
             dist / f"AzurPromilia-Localization-Android-Uncensored-vi-{rel_ver}.zip",
+            dist / "vi-dict-jp.bin.gz",
+            dist / "vi-dict-tw.bin.gz",
             ROOT / "AzurPromilia-VI-Setup.exe",
             dist / "latest-vi.json",
             dist / "SHA256SUMS.txt",
