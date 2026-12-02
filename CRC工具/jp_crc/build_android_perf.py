@@ -77,18 +77,26 @@ def _patch_option_tables(plain: bytearray, by_str: dict[str, int], base_tabs: di
             vals[14] = kid_1
         struct.pack_into(f"<{stride // 4}i", plain, row_off, *vals)
 
-    # Also ensure optionData_total_mobile keeps Balance (L3) smoother on hidden FX
-    # while keeping Ultra (L4) clean and Performance (L2) maximum FPS.
-    m_stride, m_dp, m_pks = _table_rows_span(plain, base_tabs["optionData_total_mobile"])
-    for idx, pk in enumerate(m_pks):
-        row_off = m_dp + idx * m_stride
-        oid, l2, l3, l4, l5 = struct.unpack_from("<5i", plain, row_off)
-        if oid in (99, 100, 101, 114):
-            l3 = 1
-        elif oid in (115, 116, 117, 118):
-            l2 = 1
-            l3 = 1
-        struct.pack_into("<5i", plain, row_off, oid, l2, l3, l4, l5)
+    # Also ensure optionData_total_mobile and optionData_total apply clean Performance (L2)
+    # and Balance (L3) presets instead of keeping heavy stock mobile defaults.
+    for tbl_name in ("optionData_total_mobile", "optionData_total"):
+        if tbl_name not in base_tabs:
+            continue
+        m_stride, m_dp, m_pks = _table_rows_span(plain, base_tabs[tbl_name])
+        for idx, pk in enumerate(m_pks):
+            row_off = m_dp + idx * m_stride
+            oid, l2, l3, l4, l5 = struct.unpack_from("<5i", plain, row_off)
+            if oid in (39, 40, 87, 92, 98):
+                l2 = 1
+                if oid in (39, 40, 92):
+                    l3 = min(l3, 2)
+            elif oid in (99, 100, 101, 114):
+                l2 = 1
+                l3 = 1
+            elif oid in (115, 116, 117, 118):
+                l2 = 1
+                l3 = 1
+            struct.pack_into("<5i", plain, row_off, oid, l2, l3, l4, l5)
 
 
 def _balance_crc_by_header_swaps(plain: bytearray, orig_raw: bytes, orig_crc: int) -> bytes:
