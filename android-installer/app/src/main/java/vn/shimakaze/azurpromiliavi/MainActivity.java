@@ -1769,8 +1769,8 @@ public class MainActivity extends Activity {
             btnToggleUncensored.setBackground(makeCardBg("#0F766E", "#334155", 10));
         } else {
             tvUncensoredStatus.setText("⚠️ Uncensored (gỡ mờ): Bật dở dang (" + on + "/" + total + ")");
-            btnToggleUncensored.setText(on > 0 ? "Tắt Uncensored (khôi phục gốc)" : "Bật Uncensored (gỡ mờ)");
-            btnToggleUncensored.setBackground(makeCardBg(on > 0 ? "#7C2D12" : "#0F766E", "#334155", 10));
+            btnToggleUncensored.setText("Bật tiếp Uncensored (" + on + "/" + total + ")");
+            btnToggleUncensored.setBackground(makeCardBg("#0F766E", "#334155", 10));
         }
         setBtnEnabled(btnToggleUncensored, !busy);
     }
@@ -1787,7 +1787,8 @@ public class MainActivity extends Activity {
             return;
         }
         JSONObject p = lastUncensoredProbe;
-        final boolean turnOn = !(p != null && p.optInt("total", 0) > 0 && p.optInt("vi_count", 0) > 0);
+        final boolean turnOn = !(p != null && p.optInt("total", 0) > 0
+                && p.optInt("vi_count", 0) == p.optInt("total", 0));
         setBusy(true);
         workerExecutor.execute(() -> {
             File staging = new File(getExternalFilesDir(null), "staging_uncensored");
