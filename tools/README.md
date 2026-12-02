@@ -12,7 +12,7 @@
 | `Apply-Launchers.ps1` | 两服启动器备份、汉化与还原 (hỗ trợ `-Language`) |
 | `Apply-AndroidVI.ps1` | [fork] Cài đặt / khôi phục / verify gói Việt hóa Android (`3299060`) qua ADB |
 | `tw-deployment.json` / `jp-deployment.json` / `launcher-deployment.json` | Bản gốc tiếng Trung (`zhcn`) |
-| `tw-deployment-vi.json` / `jp-deployment-vi.json` / `launcher-deployment-vi.json` / `android-deployment-vi.json` | [fork] Bảng triển khai tiếng Việt (`vi`) cho JP PC (`3299062`), TW PC (`3273850`) & Android (`3299060`) |
+| `tw-deployment-vi.json` / `jp-deployment-vi.json` / `launcher-deployment-vi.json` / `android-deployment-vi.json` | [fork] Bảng triển khai tiếng Việt (`vi`) cho JP PC (`3330236`), TW PC (`3273850`) & Android (`3299060`) |
 | `jp-deblur-deployment.json` / `tw-deblur-deployment.json` | 清单 Uncensored (gỡ mờ) |
 | `package-files.json` / `package-files-vi.json` | 安装包文件校验清单 (`zhcn` / `vi`) |
 | `update_release_pipeline.py` | [fork] Pipeline 1 lệnh tự động kiểm tra, diff manifest, rebuild Uncensored/AST, đóng gói & phát hành release |
