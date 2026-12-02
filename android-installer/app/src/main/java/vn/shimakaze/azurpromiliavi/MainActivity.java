@@ -399,10 +399,12 @@ public class MainActivity extends Activity {
         btnOpenShizuku = makeButton(rowShizuku, "Mở / Tải Shizuku", "#1E293B", "#E2E8F0", 1);
         btnGrantShizuku = makeButton(rowShizuku, "Cấp quyền", "#0284C7", "#FFFFFF", 1);
         Button btnGuide = makeButton(rowShizuku, "Hướng dẫn", "#334155", "#F8FAFC", 1);
+        Button btnClearCache = makeButton(rowShizuku, "Xóa Cache", "#475569", "#F8FAFC", 1);
 
         btnOpenShizuku.setOnClickListener(v -> openOrInstallShizuku());
         btnGrantShizuku.setOnClickListener(v -> requestShizukuPermission());
         btnGuide.setOnClickListener(v -> showGuideDialog());
+        btnClearCache.setOnClickListener(v -> clearAppCache());
 
         // Card 2: Game & Patch Status
         LinearLayout cGame = makeCard(root, "2. Trạng thái Game & Việt Hóa");
@@ -908,6 +910,44 @@ public class MainActivity extends Activity {
                     .setNegativeButton("Đóng", null)
                     .show();
         }
+    }
+
+    private void clearAppCache() {
+        if (busy) {
+            toast("Đang xử lý tác vụ khác, vui lòng đợi xong rồi xóa cache.");
+            return;
+        }
+        workerExecutor.execute(() -> {
+            long freed = 0;
+            File[] roots = new File[]{getExternalFilesDir(null), getCacheDir(), getExternalCacheDir()};
+            for (File root : roots) {
+                if (root == null || !root.exists()) continue;
+                freed += dirSizeBytes(root);
+                File[] children = root.listFiles();
+                if (children != null) {
+                    for (File child : children) {
+                        deleteRecursive(child);
+                    }
+                }
+            }
+            final double mb = freed / (1024.0 * 1024.0);
+            runOnUiThread(() -> {
+                log(String.format(Locale.US, "🧹 Đã xóa cache & file tải tạm (giải phóng %.1f MB). Bản sao lưu game vẫn được giữ nguyên.", mb));
+                toast(String.format(Locale.US, "Đã xóa cache (%.1f MB)!", mb));
+                probeGameAsync();
+            });
+        });
+    }
+
+    private static long dirSizeBytes(File f) {
+        if (f == null || !f.exists()) return 0;
+        if (f.isFile()) return f.length();
+        long sum = 0;
+        File[] list = f.listFiles();
+        if (list != null) {
+            for (File c : list) sum += dirSizeBytes(c);
+        }
+        return sum;
     }
 
     private void showGuideDialog() {

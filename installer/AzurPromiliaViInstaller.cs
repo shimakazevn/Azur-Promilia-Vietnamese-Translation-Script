@@ -1666,8 +1666,13 @@ namespace AzurPromiliaVIInstaller
 
             _btnCheckUpdate = MakeButton("Cập nhật", 84, 30,
                 Color.FromArgb(215, 24, 52, 92), Color.FromArgb(215, 18, 38, 68), Color.FromArgb(115, 110, 195, 255), false);
-            _btnCheckUpdate.Margin = new Thickness(0, 0, 8, 0);
+            _btnCheckUpdate.Margin = new Thickness(0, 0, 6, 0);
             _btnCheckUpdate.Click += (s, e) => RefreshStateAndCheckAsync(true);
+
+            Button btnClearCache = MakeButton("Xóa Cache", 84, 30,
+                Color.FromArgb(205, 42, 50, 68), Color.FromArgb(205, 30, 36, 52), Color.FromArgb(95, 180, 195, 220), false);
+            btnClearCache.Margin = new Thickness(0, 0, 8, 0);
+            btnClearCache.Click += (s, e) => ClearAppCache();
 
             Button btnMin = MakeButton("—", 32, 30,
                 Color.FromArgb(196, 18, 24, 38), Color.FromArgb(196, 12, 16, 28), Color.FromArgb(85, 255, 255, 255), false);
@@ -1681,6 +1686,7 @@ namespace AzurPromiliaVIInstaller
             hudPills.Children.Add(_btnBgmToggle);
             hudPills.Children.Add(_btnVideoToggle);
             hudPills.Children.Add(_btnCheckUpdate);
+            hudPills.Children.Add(btnClearCache);
             hudPills.Children.Add(btnMin);
             hudPills.Children.Add(btnClose);
             Grid.SetColumn(hudPills, 1);
@@ -2096,6 +2102,40 @@ namespace AzurPromiliaVIInstaller
                     }
                 });
             });
+        }
+
+        private void ClearAppCache()
+        {
+            if (_busy)
+            {
+                WF.MessageBox.Show("Đang xử lý tác vụ khác, vui lòng đợi xong rồi xóa cache.", "Thông báo",
+                    WF.MessageBoxButtons.OK, WF.MessageBoxIcon.Information);
+                return;
+            }
+            try
+            {
+                long bytes = 0;
+                if (Directory.Exists(Config.CacheRoot))
+                {
+                    foreach (string f in Directory.GetFiles(Config.CacheRoot, "*", SearchOption.AllDirectories))
+                    {
+                        try { bytes += new FileInfo(f).Length; } catch { }
+                    }
+                    Directory.Delete(Config.CacheRoot, true);
+                }
+                Directory.CreateDirectory(Config.CacheRoot);
+                double mb = bytes / (1024.0 * 1024.0);
+                Log(string.Format("🧹 Đã xóa cache tải về (giải phóng {0:F1} MB). Đường dẫn game & backup gốc vẫn giữ nguyên.", mb));
+                WF.MessageBox.Show(
+                    string.Format("Đã xóa cache thành công (giải phóng {0:F1} MB).\nĐường dẫn game & bản sao lưu gốc vẫn được giữ nguyên.", mb),
+                    "Xóa Cache", WF.MessageBoxButtons.OK, WF.MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                Log("❌ Lỗi xóa cache: " + ex.Message);
+                WF.MessageBox.Show("Không thể xóa hết cache: " + ex.Message, "Lỗi",
+                    WF.MessageBoxButtons.OK, WF.MessageBoxIcon.Warning);
+            }
         }
 
         private void ToggleBgm()
