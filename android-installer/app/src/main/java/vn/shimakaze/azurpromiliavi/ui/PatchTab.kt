@@ -1,6 +1,5 @@
 package vn.shimakaze.azurpromiliavi.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,10 +18,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FolderZip
-import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Speed
@@ -39,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,8 +54,6 @@ import androidx.compose.ui.unit.sp
 import vn.shimakaze.azurpromiliavi.PatchEngine
 import vn.shimakaze.azurpromiliavi.PatchEngine.UiSnapshot
 import vn.shimakaze.azurpromiliavi.ui.theme.TulColors
-import java.util.Locale
-import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -70,18 +64,14 @@ fun PatchTab(
     onRestore: () -> Unit,
     onLaunchGame: () -> Unit,
     onCheckUpdates: () -> Unit,
-    onSelectPreset: (Int) -> Unit,
     onSelectFps: (Int) -> Unit,
-    onChangeCustomPct: (Int) -> Unit,
     onToggleThermal: (Boolean) -> Unit,
-    onToggleWm: (Boolean) -> Unit,
-    onApplyPerfPreset: (Int, Int, Int, Boolean, Boolean) -> Unit,
-    onResetPerfPreset: () -> Unit,
+    onApplySystemPerf: (Int, Boolean) -> Unit,
+    onResetSystemPerf: () -> Unit,
     onToggleInGamePerf: () -> Unit,
     onToggleUncensored: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var showPresetSheet by remember { mutableStateOf(false) }
     var showFpsSheet by remember { mutableStateOf(false) }
 
     val patchReady = state.backendReady && !state.busy
@@ -239,12 +229,12 @@ fun PatchTab(
             }
             val perfSubtitle = when {
                 !state.gameInstalled || !state.backendReady ->
-                    "Mở khóa thanh chỉnh Render Scale 50%–170%, SSAA OFF, GI/AO, LightShaft bị ẩn (~24 MB)."
+                    "Mở khóa tùy chọn đồ họa PC ẩn (Render Scale 50%–170%, SSAA/FSR, GI/AO, DoF, Shadow CSM) (~24 MB)."
                 state.viCount != state.totalFiles || state.totalFiles == 0 ->
                     "Cần cài đặt hoàn tất Việt hóa trước khi bật mở khóa đồ họa In-Game."
                 state.perfOn ->
-                    "Đã mở 50%–170% Render Scale, tắt SSAA, GI/AO/Phản chiếu. Vào Cài đặt Game -> chọn lại Preset để áp dụng."
-                else -> "Đang TẮT — gạt công tắc để tải (~24 MB) và mở khóa cài đặt đồ họa PC."
+                    "Đã mở khóa tùy chọn ẩn (không đè cấu hình gốc). Vào Cài đặt Game -> Đồ họa -> tắt SSAA/FSR nếu không muốn giảm nét."
+                else -> "Đang TẮT — gạt công tắc để tải (~24 MB) và mở khóa các mục đồ họa ẩn trong game."
             }
             SettingItemRow(
                 icon = Icons.Outlined.AutoAwesome,
@@ -306,21 +296,20 @@ fun PatchTab(
             )
         }
 
-        // 3. HARDWARE / SYSTEM GPU & FPS TUNING
-        SectionCategoryHeader("Tối ưu GPU & Hệ thống")
+        // 3. SYSTEM FPS & THERMAL UNLOCK (zero external resolution scaling)
+        SectionCategoryHeader("Mở khóa FPS & Nhiệt độ")
         SettingGroupCard {
-            // Active device status header
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 if (!state.capsLoaded) {
                     Text(
-                        text = "Bật Shizuku để nhận diện GameMode, Render Scale, Thermal & Mở khóa 120Hz của thiết bị.",
+                        text = "Bật Shizuku để nhận diện mở khóa 90/120Hz & giới hạn nhiệt độ (Thermal Unlock).",
                         fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     Text(
                         text = if (state.activePerfTags.isEmpty())
-                            "Cấu hình hệ thống: Nguyên bản (Standard)"
+                            "Trạng thái hệ thống: Mặc định (giữ nguyên độ phân giải gốc)"
                         else "Đang kích hoạt:",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
@@ -333,7 +322,8 @@ fun PatchTab(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             state.activePerfTags.forEach { tag ->
-                                StatusTag(text = tag, color = TulColors.Success)
+                                val tagColor = if (tag.startsWith("WM")) TulColors.Warning else TulColors.Success
+                                StatusTag(text = tag, color = tagColor)
                             }
                         }
                     }
@@ -343,57 +333,10 @@ fun PatchTab(
             SettingDivider(startIndent = 16.dp)
 
             SettingItemRow(
-                icon = Icons.Outlined.Memory,
-                iconTint = MaterialTheme.colorScheme.primary,
-                title = "Preset hiệu năng",
-                subtitle = PatchEngine.PERF_PRESET_SUBTITLES[state.perfPresetIdx],
-                onClick = { showPresetSheet = true },
-                trailing = {
-                    Text(
-                        text = PatchEngine.PERF_PRESET_TITLES[state.perfPresetIdx],
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            )
-
-            AnimatedVisibility(visible = state.perfPresetIdx == 4) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Tỷ lệ Render GPU tùy chỉnh",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        StatusTag(
-                            text = String.format(Locale.ROOT, "%.2fx", state.perfCustomPct / 100.0),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Slider(
-                        value = state.perfCustomPct.toFloat(),
-                        onValueChange = { raw ->
-                            val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(45, 150)
-                            onChangeCustomPct(snapped)
-                        },
-                        valueRange = 45f..150f,
-                        steps = 20
-                    )
-                }
-            }
-
-            SettingDivider()
-
-            SettingItemRow(
                 icon = Icons.Outlined.Speed,
                 iconTint = MaterialTheme.colorScheme.primary,
-                title = "Giới hạn / Mở khóa FPS hệ thống",
-                subtitle = "Android 15+ tự mở khóa giới hạn 60Hz mặc định lên tới 120 FPS",
+                title = "Giới hạn / Mở khóa FPS",
+                subtitle = "Android 15+ mở khóa giới hạn 60Hz mặc định lên tới 120 FPS (không hạ độ phân giải)",
                 onClick = { showFpsSheet = true },
                 trailing = {
                     Text(
@@ -412,7 +355,7 @@ fun PatchTab(
                 icon = Icons.Outlined.Thermostat,
                 iconTint = if (state.perfThermalUnlock) TulColors.Warning else MaterialTheme.colorScheme.onSurfaceVariant,
                 title = "Mở khóa nhiệt độ (Thermal Unlock)",
-                subtitle = "Chống bóp FPS do nóng máy trên thiết bị Gaming / Flagship",
+                subtitle = "Gỡ giới hạn giảm xung / tụt FPS khi nóng máy trên thiết bị hỗ trợ",
                 trailing = {
                     Switch(
                         checked = state.perfThermalUnlock,
@@ -421,24 +364,6 @@ fun PatchTab(
                     )
                 }
             )
-
-            val needsWm = state.capsLoaded && !state.capsHasGameMode && !state.capsHasDevCfg && state.capsHasWm
-            if (needsWm) {
-                SettingDivider()
-                SettingItemRow(
-                    icon = Icons.Outlined.AspectRatio,
-                    iconTint = MaterialTheme.colorScheme.primary,
-                    title = "Hạ phân giải màn hình WM (Máy yếu)",
-                    subtitle = "Tự hạ resolution khi ROM không hỗ trợ GameMode theo app",
-                    trailing = {
-                        Switch(
-                            checked = state.perfWmDownscale,
-                            enabled = !state.busy,
-                            onCheckedChange = onToggleWm
-                        )
-                    }
-                )
-            }
 
             SettingDivider(startIndent = 16.dp)
 
@@ -450,7 +375,7 @@ fun PatchTab(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
-                    onClick = onResetPerfPreset,
+                    onClick = onResetSystemPerf,
                     enabled = sysReady,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.weight(1f)
@@ -458,86 +383,18 @@ fun PatchTab(
                     Text("Về mặc định", fontSize = 13.sp)
                 }
                 Button(
-                    onClick = {
-                        onApplyPerfPreset(
-                            state.perfPresetIdx,
-                            state.perfFpsIdx,
-                            state.perfCustomPct,
-                            state.perfThermalUnlock,
-                            state.perfWmDownscale
-                        )
-                    },
+                    onClick = { onApplySystemPerf(state.perfFpsIdx, state.perfThermalUnlock) },
                     enabled = sysReady,
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Áp dụng Preset", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Áp dụng", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
 
         VSpacer(12.dp)
-    }
-
-    // BottomSheet: Preset Selection
-    if (showPresetSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showPresetSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = "Chọn Preset Hiệu Năng",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-                )
-                PatchEngine.PERF_PRESET_TITLES.forEachIndexed { idx, title ->
-                    val selected = state.perfPresetIdx == idx
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                onSelectPreset(idx)
-                                showPresetSheet = false
-                            }
-                            .padding(horizontal = 10.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = selected,
-                            onClick = {
-                                onSelectPreset(idx)
-                                showPresetSheet = false
-                            }
-                        )
-                        HSpacer(8.dp)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = title,
-                                fontSize = 14.5.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = PatchEngine.PERF_PRESET_SUBTITLES[idx],
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 
     // BottomSheet: FPS Selection

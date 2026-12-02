@@ -47,23 +47,22 @@ def _table_rows_span(plain: bytearray, toff: int) -> tuple[int, int, list[int]]:
 
 
 def _patch_option_tables(plain: bytearray, by_str: dict[str, int], base_tabs: dict[str, int]) -> None:
-    """Unlock hidden PC/Mobile graphics knobs and clean Mobile Perf/Balance defaults cleanly."""
-    kid_1 = by_str["1"]
+    """Unlock hidden PC/Mobile graphics knobs purely without overriding defaults or presets."""
     kid_12 = by_str["1|2"]
 
     # optionData columns used here:
-    # 2=isActive, 3=isShow, 14=defaultPara(kid), 17=allowChange, 19=clientType(kid)
+    # 2=isActive, 3=isShow, 17=allowChange, 19=clientType(kid)
     stride, dp, pks = _table_rows_span(plain, base_tabs["optionData"])
     pk_idx = {pk: i for i, pk in enumerate(pks)}
 
-    # Unlock mobile access (clientType='1|2') and ensure visible/changeable:
-    # 38: Render Scale (50%-170%), 99: GI, 100: AO, 101: Reflections, 102: DoF,
+    # Pure unlock only: never overwrite defaultPara (col 14) or downgrade optionData_total* presets.
+    # 38: Render Scale (50%-170%), 86/87: SSAA / Precision (lets users disable auto FSR),
+    # 99: GI, 100: AO, 101: Reflections, 102: DoF,
     # 115: LightShaft, 117: LensFlare, 118: UVDistort, 123: Shadow Type (ASM|CSM)
     unlock_active = {38, 86, 87, 99, 100, 101, 102, 115, 117, 118, 123}
     unlock_ctype_both = {38, 86, 87, 99, 100, 101, 102, 115, 117, 118}
-    set_def_one = {42, 86, 99, 100, 101, 102, 115, 116, 117, 118}
 
-    for oid in unlock_active | unlock_ctype_both | set_def_one:
+    for oid in unlock_active | unlock_ctype_both:
         row_off = dp + pk_idx[oid] * stride
         vals = list(struct.unpack_from(f"<{stride // 4}i", plain, row_off))
         if oid in unlock_active:
@@ -72,31 +71,7 @@ def _patch_option_tables(plain: bytearray, by_str: dict[str, int], base_tabs: di
             vals[17] = 1
         if oid in unlock_ctype_both:
             vals[19] = kid_12
-        if oid in set_def_one:
-            # Make OFF/Low selectable as fallback default when preset switches to Custom
-            vals[14] = kid_1
         struct.pack_into(f"<{stride // 4}i", plain, row_off, *vals)
-
-    # Also ensure optionData_total_mobile and optionData_total apply clean Performance (L2)
-    # and Balance (L3) presets instead of keeping heavy stock mobile defaults.
-    for tbl_name in ("optionData_total_mobile", "optionData_total"):
-        if tbl_name not in base_tabs:
-            continue
-        m_stride, m_dp, m_pks = _table_rows_span(plain, base_tabs[tbl_name])
-        for idx, pk in enumerate(m_pks):
-            row_off = m_dp + idx * m_stride
-            oid, l2, l3, l4, l5 = struct.unpack_from("<5i", plain, row_off)
-            if oid in (39, 40, 87, 92, 98):
-                l2 = 1
-                if oid in (39, 40, 92):
-                    l3 = min(l3, 2)
-            elif oid in (99, 100, 101, 114):
-                l2 = 1
-                l3 = 1
-            elif oid in (115, 116, 117, 118):
-                l2 = 1
-                l3 = 1
-            struct.pack_into("<5i", plain, row_off, oid, l2, l3, l4, l5)
 
 
 def _balance_crc_by_header_swaps(plain: bytearray, orig_raw: bytes, orig_crc: int) -> bytes:

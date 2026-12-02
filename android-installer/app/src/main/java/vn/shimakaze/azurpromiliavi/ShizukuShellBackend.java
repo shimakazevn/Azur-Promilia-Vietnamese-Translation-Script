@@ -1139,38 +1139,17 @@ final class ShizukuShellBackend {
         }
     }
 
-    private static String formatDownscaleArg(double scale) {
-        if (scale >= 0.99 && scale <= 1.01) return "disable";
-        // Snap to 0.05 step and trim trailing .0 zeros ("0.60" -> "0.6") for strict Android 13 parsers
-        double snapped = Math.round(scale * 20.0) / 20.0;
-        String s = String.format(Locale.ROOT, "%.2f", snapped);
-        if (s.endsWith("0")) s = s.substring(0, s.length() - 1);
-        return s;
-    }
-
-    static String applyGameMode(String packageName, String downscaleArg, int fps) {
+    static String applyGameMode(String packageName, int fps) {
         try {
-            boolean noScale = downscaleArg == null || downscaleArg.isEmpty()
-                    || "disable".equalsIgnoreCase(downscaleArg)
-                    || "1.0".equals(downscaleArg) || "1.00".equals(downscaleArg);
-            if (noScale && fps <= 0) {
+            if (fps <= 0) {
                 return resetGameMode(packageName);
             }
             exec("cmd", "game", "reset", packageName);
 
-            ExecResult setRes = runCmdGameSet(packageName, noScale ? "disable" : downscaleArg, fps);
+            ExecResult setRes = runCmdGameSet(packageName, fps);
             String out = (setRes.stdout + " " + setRes.stderr).trim();
             if (setRes.exitCode != 0 || out.toLowerCase(Locale.ROOT).contains("error")) {
-                // On strict Android 13/14 ROMs, values > 0.9 may be rejected; fallback to native "disable"
-                double parsed = -1;
-                try { if (!noScale) parsed = Double.parseDouble(downscaleArg); } catch (NumberFormatException ignored) {}
-                if (parsed > 0.9) {
-                    setRes = runCmdGameSet(packageName, "disable", fps);
-                    out = (setRes.stdout + " " + setRes.stderr).trim();
-                }
-                if (setRes.exitCode != 0 || out.toLowerCase(Locale.ROOT).contains("error")) {
-                    return "ERR:Thiết bị không chấp nhận cấu hình (" + (out.isEmpty() ? "exit " + setRes.exitCode : out) + ")";
-                }
+                return "ERR:Thiết bị không chấp nhận cấu hình FPS (" + (out.isEmpty() ? "exit " + setRes.exitCode : out) + ")";
             }
 
             ExecResult modeRes = exec("cmd", "game", "mode", "custom", packageName);
@@ -1184,13 +1163,13 @@ final class ShizukuShellBackend {
         }
     }
 
-    private static ExecResult runCmdGameSet(String packageName, String scaleArg, int fps) throws Exception {
+    private static ExecResult runCmdGameSet(String packageName, int fps) throws Exception {
         List<String> argv = new ArrayList<>();
         argv.add("cmd");
         argv.add("game");
         argv.add("set");
         argv.add("--downscale");
-        argv.add(scaleArg);
+        argv.add("disable");
         if (fps > 0) {
             argv.add("--fps");
             argv.add(Integer.toString(fps));
@@ -1214,28 +1193,8 @@ final class ShizukuShellBackend {
     }
 
     // =========================================================================
-    // Universal Multi-Layer Performance Engine (Weak devices + Gaming devices)
+    // System FPS & Thermal Unlock Engine (zero external resolution scaling)
     // =========================================================================
-
-    static double presetScaleForIndex(int presetIdx, double customScale) {
-        switch (presetIdx) {
-            case 0: return 0.60; // Máy yếu / Chống lag
-            case 1: return 0.75; // Cân bằng mượt
-            case 2: return 1.00; // Nguyên bản
-            case 3: return 1.00; // Gaming Max
-            default: return Math.max(0.45, Math.min(1.50, customScale));
-        }
-    }
-
-    static int[] computeScaledWmDimensions(int nw, int nh, int nd, double scale) {
-        if (nw <= 0 || nh <= 0 || scale >= 0.99) return new int[]{nw, nh, nd};
-        int tw = Math.max(360, ((int) Math.round(nw * scale) / 8) * 8);
-        int th = Math.max(640, ((int) Math.round(nh * scale) / 8) * 8);
-        if (tw >= nw) tw = ((int) Math.round(nw * scale) / 4) * 4;
-        if (th >= nh) th = ((int) Math.round(nh * scale) / 4) * 4;
-        int td = nd > 0 ? Math.max(160, (int) Math.round(nd * scale)) : 0;
-        return new int[]{tw, th, td};
-    }
 
     /**
      * Phát hiện khả năng thực tế của thiết bị (không đánh dấu ảo):
@@ -1331,103 +1290,76 @@ final class ShizukuShellBackend {
     }
 
     /**
-     * Áp dụng preset hiệu năng cross-device.
+     * Áp dụng Mở khóa FPS & Nhiệt độ (không can thiệp độ phân giải GPU ngoài game).
      */
-    static String applyUniversalPreset(String packageName, JSONObject caps,
-                                        int presetIdx, double customScale, int fpsTarget,
-                                        boolean allowWmResize, boolean thermalOverride, boolean clearRam) {
+    static String applySystemPerfSettings(String packageName, JSONObject caps,
+                                          int fpsTarget, boolean thermalOverride) {
         try {
-            double scale = presetScaleForIndex(presetIdx, customScale);
-            String presetName;
-            switch (presetIdx) {
-                case 0: presetName = "Máy yếu / Chống lag"; break;
-                case 1: presetName = "Cân bằng mượt"; break;
-                case 2: presetName = "Nguyên bản"; break;
-                case 3: presetName = "Gaming Max"; break;
-                default: presetName = "Tùy chỉnh"; break;
-            }
-
             boolean hasGameMode  = caps.optBoolean("has_game_mode", false);
             boolean hasDc        = caps.optBoolean("has_device_config", false);
-            boolean hasWm        = caps.optBoolean("has_wm", false);
             boolean hasThermal   = caps.optBoolean("has_thermal", false);
             boolean hasFpsUnlock = caps.optBoolean("has_fps_unlock", false);
+
+            JSONObject st = probeUniversalPerfState(packageName, caps);
+            if (fpsTarget <= 0 && !thermalOverride) {
+                return resetUniversalPreset(packageName, caps);
+            }
 
             StringBuilder applied = new StringBuilder();
             boolean gameModeOk = false;
             boolean dcOk = false;
 
-            // === Layer 1: Per-app GameMode (Pixel / AOSP GameManager) ===
+            // Dọn các thiết lập ép độ phân giải cũ (WM / downscaleFactor) nếu còn sót từ bản trước
+            if (st.optBoolean("wm_override", false) || st.optBoolean("wm_density_override", false)) {
+                try {
+                    exec("wm", "size", "reset");
+                    exec("wm", "density", "reset");
+                } catch (Throwable ignored) {
+                }
+            }
+            if (hasDc && !st.optString("dc_config", "").isEmpty() && st.optString("dc_config", "").contains("downscaleFactor")) {
+                try {
+                    exec("device_config", "delete", "game_overlay", packageName);
+                } catch (Throwable ignored) {
+                }
+            }
+
+            // === Layer 1: Per-app GameMode FPS only (--downscale disable) ===
             if (hasGameMode) {
                 try {
-                    String downscaleArg = (presetIdx == 2 || presetIdx == 3)
-                            ? "disable"
-                            : formatDownscaleArg(scale);
-                    String gmRes = applyGameMode(packageName, downscaleArg, fpsTarget);
-                    if (gmRes.startsWith("OK:")) {
-                        gameModeOk = true;
-                        applied.append("GameMode(")
-                                .append("disable".equals(downscaleArg) ? "1.0×" : (downscaleArg + "×"))
-                                .append(fpsTarget > 0 ? "/" + fpsTarget + "fps" : "")
-                                .append(")");
+                    if (fpsTarget > 0) {
+                        String gmRes = applyGameMode(packageName, fpsTarget);
+                        if (gmRes.startsWith("OK:")) {
+                            gameModeOk = true;
+                            applied.append("GameMode(").append(fpsTarget).append("fps)");
+                        }
+                    } else {
+                        resetGameMode(packageName);
                     }
                 } catch (Throwable ignored) {
                 }
             }
 
-            // === Layer 2: device_config game_overlay (fallback Android 12/13 with game service) ===
+            // === Layer 2: device_config game_overlay FPS only (Android 12/13 fallback) ===
             if (!gameModeOk && hasDc) {
                 try {
-                    if (presetIdx == 2 && fpsTarget <= 0) {
+                    if (fpsTarget <= 0) {
                         exec("device_config", "delete", "game_overlay", packageName);
                         dcOk = true;
-                        applied.append("DeviceConfig(Reset)");
                     } else {
-                        StringBuilder cfg = new StringBuilder();
-                        cfg.append("mode=").append(presetIdx == 0 ? 3 : 2);
-                        if (scale < 0.99) {
-                            cfg.append(",downscaleFactor=").append(formatDownscaleArg(scale));
-                        }
-                        if (fpsTarget > 0) {
-                            cfg.append(",fps=").append(fpsTarget);
-                        }
-                        ExecResult r = exec("device_config", "put", "game_overlay", packageName, cfg.toString());
+                        String cfg = "mode=2,fps=" + fpsTarget;
+                        ExecResult r = exec("device_config", "put", "game_overlay", packageName, cfg);
                         String s = (r.stdout + " " + r.stderr).toLowerCase(Locale.ROOT);
                         if (r.exitCode == 0 && !s.contains("exception") && !s.contains("permission denial") && !s.contains("error")) {
                             dcOk = true;
-                            applied.append("DeviceConfig");
+                            applied.append("DeviceConfig(").append(fpsTarget).append("fps)");
                         }
                     }
                 } catch (Throwable ignored) {
                 }
             }
 
-            // === Layer 3: WM Resolution Scaling (Universal fallback for non-GameMode devices) ===
-            if (!gameModeOk && !dcOk && hasWm) {
-                JSONObject st = probeUniversalPerfState(packageName, caps);
-                boolean currentlyOverridden = st.optBoolean("wm_override", false) || st.optBoolean("wm_density_override", false);
-                if (scale < 0.99 && allowWmResize) {
-                    int nw = caps.optInt("native_width", 0);
-                    int nh = caps.optInt("native_height", 0);
-                    int nd = caps.optInt("native_density", 0);
-                    int[] dim = computeScaledWmDimensions(nw, nh, nd, scale);
-                    if (dim[0] > 0 && dim[1] > 0) {
-                        ExecResult r1 = exec("wm", "size", dim[0] + "x" + dim[1]);
-                        if (r1.exitCode == 0) {
-                            if (dim[2] > 0) exec("wm", "density", Integer.toString(dim[2]));
-                            if (applied.length() > 0) applied.append(" + ");
-                            applied.append("WM(").append(dim[0]).append("×").append(dim[1]).append(")");
-                        }
-                    }
-                } else if (currentlyOverridden && (scale >= 0.99 || !allowWmResize)) {
-                    exec("wm", "size", "reset");
-                    exec("wm", "density", "reset");
-                    if (applied.length() > 0) applied.append(" + ");
-                    applied.append("WM(Gốc)");
-                }
-            }
-
-            // === Layer 4: Thermal Unlock (cmd thermalservice — Snapdragon / MediaTek / Pixel) ===
+            // === Layer 3: Thermal Unlock (cmd thermalservice) ===
             if (hasThermal) {
                 if (thermalOverride) {
                     try {
@@ -1438,22 +1370,17 @@ final class ShizukuShellBackend {
                         }
                     } catch (Throwable ignored) {
                     }
-                } else {
+                } else if (st.optBoolean("thermal_override", false)) {
                     try {
-                        JSONObject st = probeUniversalPerfState(packageName, caps);
-                        if (st.optBoolean("thermal_override", false)) {
-                            exec("cmd", "thermalservice", "reset");
-                            if (applied.length() > 0) applied.append(" + ");
-                            applied.append("ThermalAuto");
-                        }
+                        exec("cmd", "thermalservice", "reset");
                     } catch (Throwable ignored) {
                     }
                 }
             }
 
-            // === Layer 5: Android 15+ 60Hz Game Cap Unlock (all OEMs) ===
+            // === Layer 4: Android 15+ 60Hz Game Cap Unlock (all OEMs) ===
             if (hasFpsUnlock) {
-                boolean wantUnlock = fpsTarget > 60 || (presetIdx == 3 && fpsTarget == 0);
+                boolean wantUnlock = fpsTarget > 60;
                 try {
                     ExecResult r = exec("setprop", "debug.graphics.game_default_frame_rate.disabled",
                             wantUnlock ? "true" : "false");
@@ -1465,26 +1392,10 @@ final class ShizukuShellBackend {
                 }
             }
 
-            // === Layer 6: Background RAM Purge (Universal — helps 4GB/6GB/8GB phones) ===
-            if (clearRam && presetIdx != 2) {
-                try {
-                    ExecResult r = exec("am", "kill-all");
-                    if (r.exitCode == 0) {
-                        if (applied.length() > 0) applied.append(" + ");
-                        applied.append("DọnRAM");
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-
             if (applied.length() == 0) {
-                if (presetIdx == 2) {
-                    return "OK:Nguyên bản";
-                }
-                return "ERR:Không áp dụng được layer hệ thống nào trên ROM này. Hãy dùng Mod Mở Khóa Đồ Họa In-Game bên dưới!";
+                return "ERR:Thiết bị chưa hỗ trợ mở khóa FPS/nhiệt độ qua Shizuku. Hãy dùng Mở khóa Đồ họa In-Game.";
             }
-            return "OK:" + applied + " · " + presetName
-                    + (fpsTarget > 0 ? " (" + fpsTarget + " FPS)" : "");
+            return "OK:" + applied + (fpsTarget > 0 ? " (" + fpsTarget + " FPS)" : "");
         } catch (Throwable t) {
             return "ERR:" + t.getMessage();
         }
