@@ -417,13 +417,10 @@ fun MainScreen(
                         onRestore = { engine.confirmRestore() },
                         onLaunchGame = { engine.launchGame() },
                         onCheckUpdates = { engine.triggerManualUpdateCheck() },
-                        onSelectPreset = { engine.setPerfPresetIdx(it) },
                         onSelectFps = { engine.setPerfFpsIdx(it) },
-                        onChangeCustomPct = { engine.setPerfCustomPct(it) },
                         onToggleThermal = { engine.setPerfThermalUnlock(it) },
-                        onToggleWm = { engine.setPerfWmDownscale(it) },
-                        onApplyPerfPreset = { p, f, c, t, w -> engine.applySelectedGameMode(p, f, c, t, w) },
-                        onResetPerfPreset = { engine.resetSelectedGameMode() },
+                        onApplySystemPerf = { f, t -> engine.applySystemPerfSettings(f, t) },
+                        onResetSystemPerf = { engine.resetSystemPerfSettings() },
                         onToggleInGamePerf = { engine.toggleInGamePerfMod() },
                         onToggleUncensored = { engine.toggleUncensoredMod() }
                     )

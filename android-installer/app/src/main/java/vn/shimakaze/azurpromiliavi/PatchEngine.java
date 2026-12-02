@@ -70,26 +70,9 @@ public final class PatchEngine {
     public static final String KEY_LEGACY_INSTALLED = "legacy_installed";
     public static final String KEY_CACHED_PLAN = "cached_deployment_json";
     public static final String KEY_CACHED_PLAN_APK_VER = "cached_plan_apk_ver";
-    public static final String KEY_PERF_PRESET = "perf_preset_idx";
     public static final String KEY_PERF_FPS = "perf_fps_idx";
-    public static final String KEY_PERF_CUSTOM_PCT = "perf_custom_pct";
     public static final String KEY_PERF_THERMAL = "perf_thermal_unlock";
-    public static final String KEY_PERF_WM = "perf_wm_downscale";
 
-    public static final String[] PERF_PRESET_TITLES = {
-            "Máy yếu / Chống giật lag",
-            "Cân bằng / Mượt & Sắc nét",
-            "Nguyên bản / Mặc định",
-            "Gaming Max / Flagship",
-            "Tùy chỉnh GPU thủ công"
-    };
-    public static final String[] PERF_PRESET_SUBTITLES = {
-            "Render 0.60x + Dọn RAM nền, giảm tải GPU tối đa",
-            "Render 0.75x + Dọn RAM nền, giữ độ nét giao diện",
-            "1.00x tiêu chuẩn theo hệ thống",
-            "1.00x + Mở khóa nhiệt độ (Thermal) & Tần số quét",
-            "Tự chọn tỷ lệ kết xuất từ 0.45x đến 1.50x"
-    };
     public static final String[] PERF_FPS_LABELS = {
             "Mặc định game",
             "30 FPS",
@@ -192,16 +175,12 @@ public final class PatchEngine {
         public final boolean capsLoaded;
         public final boolean capsHasGameMode;
         public final boolean capsHasDevCfg;
-        public final boolean capsHasWm;
         public final boolean capsHasThermal;
         public final boolean capsHasFpsUnlock;
         public final List<String> activePerfTags;
 
-        public final int perfPresetIdx;
         public final int perfFpsIdx;
-        public final int perfCustomPct;
         public final boolean perfThermalUnlock;
-        public final boolean perfWmDownscale;
 
         public final List<String> logLines;
         public final String toastMessage;
@@ -223,10 +202,9 @@ public final class PatchEngine {
                 boolean uncensoredSupported, boolean uncensoredOn, boolean uncensoredPartial,
                 boolean uncensoredReady, int uncensoredOnCount, int uncensoredTotalCount,
                 boolean capsLoaded, boolean capsHasGameMode, boolean capsHasDevCfg,
-                boolean capsHasWm, boolean capsHasThermal, boolean capsHasFpsUnlock,
+                boolean capsHasThermal, boolean capsHasFpsUnlock,
                 List<String> activePerfTags,
-                int perfPresetIdx, int perfFpsIdx, int perfCustomPct,
-                boolean perfThermalUnlock, boolean perfWmDownscale,
+                int perfFpsIdx, boolean perfThermalUnlock,
                 List<String> logLines, String toastMessage, long toastSeq, DialogModel activeDialog
         ) {
             this.appVersionName = appVersionName;
@@ -278,15 +256,11 @@ public final class PatchEngine {
             this.capsLoaded = capsLoaded;
             this.capsHasGameMode = capsHasGameMode;
             this.capsHasDevCfg = capsHasDevCfg;
-            this.capsHasWm = capsHasWm;
             this.capsHasThermal = capsHasThermal;
             this.capsHasFpsUnlock = capsHasFpsUnlock;
             this.activePerfTags = activePerfTags;
-            this.perfPresetIdx = perfPresetIdx;
             this.perfFpsIdx = perfFpsIdx;
-            this.perfCustomPct = perfCustomPct;
             this.perfThermalUnlock = perfThermalUnlock;
-            this.perfWmDownscale = perfWmDownscale;
             this.logLines = logLines;
             this.toastMessage = toastMessage;
             this.toastSeq = toastSeq;
@@ -604,38 +578,16 @@ public final class PatchEngine {
         });
     }
 
-    public void setPerfPresetIdx(int pos) {
-        SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        boolean autoThermal = (pos == 3);
-        prefs.edit()
-                .putInt(KEY_PERF_PRESET, pos)
-                .putBoolean(KEY_PERF_THERMAL, autoThermal)
-                .apply();
-        emitState();
-    }
-
     public void setPerfFpsIdx(int pos) {
+        int clamped = Math.max(0, Math.min(PERF_FPS_VALUES.length - 1, pos));
         appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-                .putInt(KEY_PERF_FPS, pos).apply();
-        emitState();
-    }
-
-    public void setPerfCustomPct(int pct) {
-        int clamped = Math.max(45, Math.min(150, pct));
-        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-                .putInt(KEY_PERF_CUSTOM_PCT, clamped).apply();
+                .putInt(KEY_PERF_FPS, clamped).apply();
         emitState();
     }
 
     public void setPerfThermalUnlock(boolean enabled) {
         appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
                 .putBoolean(KEY_PERF_THERMAL, enabled).apply();
-        emitState();
-    }
-
-    public void setPerfWmDownscale(boolean enabled) {
-        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-                .putBoolean(KEY_PERF_WM, enabled).apply();
         emitState();
     }
 
@@ -755,7 +707,6 @@ public final class PatchEngine {
         boolean capsLoaded = caps != null;
         boolean hasGM = caps != null && caps.optBoolean("has_game_mode", false);
         boolean hasDC = caps != null && caps.optBoolean("has_device_config", false);
-        boolean hasWM = caps != null && caps.optBoolean("has_wm", false);
         boolean hasTH = caps != null && caps.optBoolean("has_thermal", false);
         boolean hasFU = caps != null && caps.optBoolean("has_fps_unlock", false);
 
@@ -764,11 +715,9 @@ public final class PatchEngine {
             JSONObject stObj = lastPerfState;
             if (hasGM && lastGameMode != null && lastGameMode.optBoolean("supported", false)) {
                 String mode = lastGameMode.optString("mode", "standard");
-                String sc = lastGameMode.optString("scaling", "-1");
                 String fps = lastGameMode.optString("fps", "-1");
-                if (!"standard".equalsIgnoreCase(mode) || (!sc.startsWith("-") && !sc.isEmpty())) {
+                if (!"standard".equalsIgnoreCase(mode) || (!fps.startsWith("-") && !"0".equals(fps) && !fps.isEmpty())) {
                     perfTags.add("GameMode " + mode.toUpperCase(Locale.ROOT)
-                            + (sc.startsWith("-") ? "" : " " + sc + "x")
                             + (fps.startsWith("-") || "0".equals(fps) ? "" : " " + fps + "FPS"));
                 }
             }
@@ -777,18 +726,15 @@ public final class PatchEngine {
                 if (!dcCfg.isEmpty()) perfTags.add("DevCfg: " + dcCfg);
                 if (stObj.optBoolean("wm_override", false)) {
                     String wmSz = stObj.optString("wm_size", "");
-                    perfTags.add("WM: " + (wmSz.isEmpty() ? "Active" : wmSz));
+                    perfTags.add("WM (cũ): " + (wmSz.isEmpty() ? "Active" : wmSz));
                 }
                 if (stObj.optBoolean("thermal_override", false)) perfTags.add("Thermal Unlock");
                 if (stObj.optBoolean("fps_unlocked", false)) perfTags.add(">60Hz Unlocked");
             }
         }
 
-        int savedPreset = Math.max(0, Math.min(4, prefs.getInt(KEY_PERF_PRESET, 2)));
         int savedFpsIdx = Math.max(0, Math.min(PERF_FPS_VALUES.length - 1, prefs.getInt(KEY_PERF_FPS, 0)));
-        int savedCustomPct = Math.max(45, Math.min(150, prefs.getInt(KEY_PERF_CUSTOM_PCT, 85)));
-        boolean savedThermal = prefs.getBoolean(KEY_PERF_THERMAL, savedPreset == 3);
-        boolean savedWm = prefs.getBoolean(KEY_PERF_WM, true);
+        boolean savedThermal = prefs.getBoolean(KEY_PERF_THERMAL, false);
 
         List<String> logsCopy;
         synchronized (logBuffer) {
@@ -805,8 +751,8 @@ public final class PatchEngine {
                 busy, progressVisible, progressPct, progressText, cacheSizeBytes,
                 perfSupported, perfOn, perfReady,
                 uSupported, uOnAll, uPartial, uReady, uOn, uTot,
-                capsLoaded, hasGM, hasDC, hasWM, hasTH, hasFU, perfTags,
-                savedPreset, savedFpsIdx, savedCustomPct, savedThermal, savedWm,
+                capsLoaded, hasGM, hasDC, hasTH, hasFU, perfTags,
+                savedFpsIdx, savedThermal,
                 logsCopy, toastMessage, toastSeq, activeDialog
         );
     }
@@ -846,9 +792,12 @@ public final class PatchEngine {
                 try { cNum = Long.parseLong(cVer.trim()); } catch (Throwable ignored) {}
                 try { bNum = Long.parseLong(bVer.trim()); } catch (Throwable ignored) {}
                 boolean missingPerfHash = bundled.contains("perf_target_sha256") && !cached.contains("perf_target_sha256");
+                String bPerf = firstPerfSha(bObj);
+                String cPerf = firstPerfSha(cObj);
+                boolean changedPerfHash = !bPerf.isEmpty() && !bPerf.equals(cPerf);
                 if (cachedApkVer < BuildConfig.VERSION_CODE
                         || (bNum > cNum && bNum > 0)
-                        || (bVer.equals(cVer) && missingPerfHash)) {
+                        || (bVer.equals(cVer) && (missingPerfHash || changedPerfHash))) {
                     prefs.edit()
                             .putString(KEY_CACHED_PLAN, bundled)
                             .putLong(KEY_CACHED_PLAN_APK_VER, BuildConfig.VERSION_CODE)
@@ -859,6 +808,18 @@ public final class PatchEngine {
             }
         }
         return cached;
+    }
+
+    private static String firstPerfSha(JSONObject plan) {
+        JSONArray files = plan != null ? plan.optJSONArray("files") : null;
+        if (files == null) return "";
+        for (int i = 0; i < files.length(); i++) {
+            JSONObject it = files.optJSONObject(i);
+            if (it == null) continue;
+            String p = it.optString("perf_target_sha256", "").toLowerCase(Locale.ROOT);
+            if (!p.isEmpty()) return p;
+        }
+        return "";
     }
 
     // -------------------------------------------------------------------------
@@ -1518,79 +1479,22 @@ public final class PatchEngine {
     }
 
     // -------------------------------------------------------------------------
-    // Performance & Graphics Mod + In-Game Perf + Uncensored
+    // FPS & Thermal Unlock + In-Game Graphics Unlock + Uncensored
     // -------------------------------------------------------------------------
-    public void applySelectedGameMode(int pIdx, int fpsIdx, int customPct, boolean thermal, boolean allowWm) {
+    public void applySystemPerfSettings(int fpsIdx, boolean thermal) {
         if (busy || !isPackageInstalled(GAME_PKG)) return;
         if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
             toast("Shizuku chưa sẵn sàng.");
             return;
         }
         int fps = PERF_FPS_VALUES[Math.max(0, Math.min(PERF_FPS_VALUES.length - 1, fpsIdx))];
-        double customScale = pIdx == 4 ? (customPct / 100.0) : 1.0;
-
-        if (lastPerfCaps == null) {
-            setBusy(true);
-            workerExecutor.execute(() -> {
-                JSONObject caps = ShizukuShellBackend.detectPerfCapabilities(GAME_PKG);
-                lastPerfCaps = caps;
-                lastPerfState = ShizukuShellBackend.probeUniversalPerfState(GAME_PKG, caps);
-                setBusy(false);
-                mainHandler.post(() -> confirmOrApplyUniversalPreset(pIdx, customScale, fps, allowWm, thermal));
-            });
-        } else {
-            confirmOrApplyUniversalPreset(pIdx, customScale, fps, allowWm, thermal);
-        }
-    }
-
-    private void confirmOrApplyUniversalPreset(int pIdx, double customScale, int fps,
-                                               boolean allowWm, boolean thermal) {
-        JSONObject caps = lastPerfCaps;
-        if (caps == null) {
-            toast("Không phát hiện được khả năng thiết bị.");
-            return;
-        }
-        double scale = ShizukuShellBackend.presetScaleForIndex(pIdx, customScale);
-        boolean willUseWm = !caps.optBoolean("has_game_mode", false)
-                && !caps.optBoolean("has_device_config", false)
-                && caps.optBoolean("has_wm", false)
-                && scale < 0.99 && allowWm;
-        boolean alreadyWm = lastPerfState != null && lastPerfState.optBoolean("wm_override", false);
-
-        if (willUseWm && !alreadyWm) {
-            int nw = caps.optInt("native_width", 0);
-            int nh = caps.optInt("native_height", 0);
-            int nd = caps.optInt("native_density", 0);
-            int[] dim = ShizukuShellBackend.computeScaledWmDimensions(nw, nh, nd, scale);
-            showDialog(new DialogModel(
-                    "wm_confirm",
-                    "Hạ độ phân giải màn hình cho máy yếu?",
-                    "Thiết bị không bật GameMode theo từng app.\n\nApp sẽ tạm thời hạ độ phân giải màn hình từ "
-                            + nw + "x" + nh + " xuống " + dim[0] + "x" + dim[1] + " (~" + Math.round(scale * 100) + "%) "
-                            + "và dọn RAM nền để giảm tối đa tải GPU.\n\nSau khi chơi xong hãy bấm 'Về mặc định' để trả về độ phân giải gốc.",
-                    "Hạ phân giải + Giảm lag",
-                    "Chỉ dọn RAM",
-                    "Hủy",
-                    () -> doApplyUniversalPreset(pIdx, customScale, fps, true, thermal, true),
-                    () -> doApplyUniversalPreset(pIdx, customScale, fps, false, thermal, true)
-            ));
-            return;
-        }
-        doApplyUniversalPreset(pIdx, customScale, fps, allowWm, thermal, true);
-    }
-
-    private void doApplyUniversalPreset(int pIdx, double customScale, int fps,
-                                        boolean allowWm, boolean thermal, boolean clearRam) {
-        JSONObject caps = lastPerfCaps;
-        if (caps == null) {
-            toast("Không phát hiện được khả năng thiết bị.");
-            return;
-        }
         setBusy(true);
         workerExecutor.execute(() -> {
             try {
-                String res = ShizukuShellBackend.applyUniversalPreset(
-                        GAME_PKG, caps, pIdx, customScale, fps, allowWm, thermal, clearRam);
+                JSONObject caps = lastPerfCaps != null ? lastPerfCaps
+                        : ShizukuShellBackend.detectPerfCapabilities(GAME_PKG);
+                lastPerfCaps = caps;
+                String res = ShizukuShellBackend.applySystemPerfSettings(GAME_PKG, caps, fps, thermal);
                 lastPerfCaps = ShizukuShellBackend.detectPerfCapabilities(GAME_PKG);
                 if (lastPerfCaps.optBoolean("has_game_mode", false)) {
                     lastGameMode = ShizukuShellBackend.probeGameMode(GAME_PKG);
@@ -1599,8 +1503,8 @@ public final class PatchEngine {
                 setBusy(false);
                 if (res.startsWith("OK:")) {
                     String detail = res.substring(3).trim();
-                    log("[OK] Đã áp dụng [" + detail + "]. Hãy mở lại game để áp dụng.");
-                    toast("Áp dụng thành công. Hãy khởi động lại game.");
+                    log("[OK] Đã áp dụng [" + detail + "]. Mở lại game để có hiệu lực.");
+                    toast("Áp dụng thành công. Hãy mở lại game.");
                 } else {
                     String msg = res.replaceFirst("^ERR:", "");
                     log("[Cảnh báo] " + msg);
@@ -1608,14 +1512,14 @@ public final class PatchEngine {
                 }
                 emitState();
             } catch (Throwable t) {
-                log("[Lỗi] Áp preset: " + t.getMessage());
+                log("[Lỗi] Áp dụng FPS/Nhiệt độ: " + t.getMessage());
                 setBusy(false);
                 toast("Lỗi: " + t.getMessage());
             }
         });
     }
 
-    public void resetSelectedGameMode() {
+    public void resetSystemPerfSettings() {
         if (busy || !isPackageInstalled(GAME_PKG)) return;
         if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
             toast("Shizuku chưa sẵn sàng.");
@@ -1632,13 +1536,12 @@ public final class PatchEngine {
             }
             lastPerfState = ShizukuShellBackend.probeUniversalPerfState(GAME_PKG, caps);
             appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-                    .putInt(KEY_PERF_PRESET, 2)
                     .putInt(KEY_PERF_FPS, 0)
                     .putBoolean(KEY_PERF_THERMAL, false)
                     .apply();
             setBusy(false);
             if (res.startsWith("OK:")) {
-                log("Đã reset cấu hình hiệu năng về mặc định hệ thống (" + res.substring(3).trim() + ").");
+                log("Đã đưa FPS & Nhiệt độ về mặc định hệ thống (" + res.substring(3).trim() + ").");
                 toast("Đã khôi phục mặc định hệ thống.");
             } else {
                 log("[Cảnh báo] " + res);
@@ -1801,7 +1704,7 @@ public final class PatchEngine {
                     }
                 }
                 log(turnOn
-                        ? "[OK] Đã BẬT Mod Mở Khóa Đồ Họa In-Game (" + result + "). Vào game -> Cài đặt -> Đồ họa -> chọn lại Preset để áp dụng."
+                        ? "[OK] Đã BẬT Mở Khóa Đồ Họa In-Game (" + result + "). Vào game -> Cài đặt -> Đồ họa -> tắt SSAA/FSR nếu không muốn giảm nét."
                         : "[OK] Đã TẮT Mod In-Game (" + result + "), khôi phục bảng đồ họa Việt hóa chuẩn.");
                 setBusy(false);
                 setProgressUi(false, 100, "");

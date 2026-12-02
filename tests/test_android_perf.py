@@ -44,6 +44,26 @@ class TestAndroidPerf(unittest.TestCase):
         import vi_codec as V
         from build_vi_raw import read_table_index
 
-        _, base_langs, _ = read_table_index(V.decode_mmap(base_file.read_bytes()))
-        _, perf_langs, _ = read_table_index(V.decode_mmap(data))
+        base_plain = V.decode_mmap(base_file.read_bytes())
+        perf_plain = V.decode_mmap(data)
+        base_tabs, base_langs, _ = read_table_index(base_plain)
+        perf_tabs, perf_langs, _ = read_table_index(perf_plain)
         self.assertEqual(perf_langs, base_langs)
+
+        from build_android_perf import _table_rows_span
+        # Ensure pure unlock only: optionData_total* presets and optionData.defaultPara must remain stock
+        for tbl_name in ('optionData_total_mobile', 'optionData_total'):
+            b_st, b_dp, b_pks = _table_rows_span(base_plain, base_tabs[tbl_name])
+            p_st, p_dp, _ = _table_rows_span(perf_plain, perf_tabs[tbl_name])
+            self.assertEqual(
+                base_plain[b_dp : b_dp + len(b_pks) * b_st],
+                perf_plain[p_dp : p_dp + len(b_pks) * p_st],
+                f'{tbl_name} must not be modified by perf unlock',
+            )
+        import struct
+        st, b_dp, pks = _table_rows_span(base_plain, base_tabs['optionData'])
+        _, p_dp, _ = _table_rows_span(perf_plain, perf_tabs['optionData'])
+        for idx, oid in enumerate(pks):
+            bv = struct.unpack_from(f'<{st // 4}i', base_plain, b_dp + idx * st)
+            pv = struct.unpack_from(f'<{st // 4}i', perf_plain, p_dp + idx * st)
+            self.assertEqual(pv[14], bv[14], f'defaultPara overwritten for oid={oid}')
