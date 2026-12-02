@@ -2210,7 +2210,7 @@ public class MainActivity extends Activity {
                     throw new RuntimeException(result == null ? "Không nhận được phản hồi Shizuku" : result.replaceFirst("^ERR:", ""));
                 }
                 log(turnOn
-                        ? "✅ ĐÃ BẬT Mod Mở Khóa Đồ Họa In-Game! Vào game -> Cài đặt -> Đồ họa để chỉnh chi tiết."
+                        ? "✅ ĐÃ BẬT Mod Mở Khóa Đồ Họa In-Game! Vào game -> Cài đặt -> Đồ họa -> chọn lại Preset (hoặc Đặt lại mặc định) để game áp dụng bảng mới."
                         : "🔄 Đã tắt Mod In-Game, trả về bảng Đồ Họa Việt hóa chuẩn.");
                 runOnUiThread(() -> {
                     setBusy(false);
