@@ -2641,7 +2641,10 @@ public class MainActivity extends Activity {
                                     String relUnderRes = relRaw.startsWith(".res/") ? relRaw.substring(5) : relRaw;
                                     if (!relUnderRes.startsWith("default_package/")) continue;
                                     String srcSha = fo.optString("source_sha256", "").toLowerCase(Locale.ROOT);
-                                    String patSha = fo.optString("patched_sha256", "").toLowerCase(Locale.ROOT);
+                                    String patSha = fo.optString("target_sha256", "").toLowerCase(Locale.ROOT);
+                                    if (patSha.isEmpty()) {
+                                        patSha = fo.optString("patched_sha256", "").toLowerCase(Locale.ROOT);
+                                    }
                                     if (srcSha.isEmpty() || patSha.isEmpty()) continue;
 
                                     String[] liveStat = ShizukuShellBackend.probeGameFileStat(gf, ".res/" + relUnderRes);
@@ -3013,13 +3016,30 @@ public class MainActivity extends Activity {
             try {
                 backendForceStopGame(GAME_PKG);
                 setProgressUi(true, 50, "Đang khôi phục bản gốc...");
-                JSONObject dynState = ShizukuShellBackend.readDynamicState(getGameFilesDir());
-                String res = dynState != null
-                        ? ShizukuShellBackend.restoreDynamicBackup(getGameFilesDir())
-                        : backendRestoreFromBackup(getGameFilesDir(), currentPlanJson);
-                if (res == null || !res.startsWith("OK:")) {
-                    throw new RuntimeException(res == null ? "Shizuku null" : res.replaceFirst("^ERR:", ""));
+                String gf = getGameFilesDir();
+                int totalRestored = 0;
+                String lastErr = null;
+                JSONObject dynState = ShizukuShellBackend.readDynamicState(gf);
+                if (dynState != null) {
+                    String dynRes = ShizukuShellBackend.restoreDynamicBackup(gf);
+                    if (dynRes != null && dynRes.startsWith("OK:")) {
+                        totalRestored += (int) parseLongSafe(dynRes.substring(3));
+                    } else {
+                        lastErr = dynRes == null ? "Shizuku null" : dynRes.replaceFirst("^ERR:", "");
+                    }
                 }
+                if (currentPlanJson != null && !currentPlanJson.isEmpty()) {
+                    String stRes = backendRestoreFromBackup(gf, currentPlanJson);
+                    if (stRes != null && stRes.startsWith("OK:")) {
+                        totalRestored += (int) parseLongSafe(stRes.substring(3));
+                    } else if (totalRestored == 0) {
+                        lastErr = stRes == null ? "Shizuku null" : stRes.replaceFirst("^ERR:", "");
+                    }
+                }
+                if (totalRestored <= 0) {
+                    throw new RuntimeException(lastErr != null ? lastErr : "Không có file sao lưu hợp lệ để khôi phục.");
+                }
+                String res = "OK:" + totalRestored;
                 getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
                         .remove(KEY_INSTALLED_VER)
                         .remove(KEY_INSTALLED_ZIP_SHA)
