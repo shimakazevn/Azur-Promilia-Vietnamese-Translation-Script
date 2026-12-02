@@ -242,6 +242,11 @@ final class ShizukuShellBackend {
                     + "i=0\n"
                     + "for rel in \"$@\"; do\n"
                     + "  p=\"$res/$rel\"; b=\"$bakroot/$rel\"\n"
+                    + "  if [ ! -f \"$b\" ]; then\n"
+                    + "    for d in \"$gf/.vi-android-dynamic-backup-$ver\" \"$gf\"/.vi-android-backup-* \"$gf\"/.vi-android-*-backup*; do\n"
+                    + "      if [ -f \"$d/$rel\" ]; then b=\"$d/$rel\"; break; fi\n"
+                    + "    done\n"
+                    + "  fi\n"
                     + "  if [ -f \"$p\" ]; then\n"
                     + "    ds=$(stat -c %s \"$p\" 2>/dev/null || wc -c < \"$p\")\n"
                     + "    dh=$(sha256sum \"$p\" | while read h _; do echo \"$h\"; break; done)\n"
@@ -551,13 +556,18 @@ final class ShizukuShellBackend {
             String targetVer = plan.getString("resource_version");
             JSONArray arr = plan.getJSONArray("files");
 
-            // Step 1: Verify every backup file first via probe
+            // Step 1: Verify every backup file first via probe across versioned backup folders
             String verifyScript = "gf=\"$1\"; ver=\"$2\"; rel=\"$3\"; src_sha=\"$4\"; exp_sz=\"$5\"\n"
-                    + "bak=\"$gf/.vi-android-backup-$ver/$rel\"\n"
-                    + "[ -f \"$bak\" ] || { echo \"MISS\"; exit 1; }\n"
-                    + "bs=$(stat -c %s \"$bak\" 2>/dev/null || wc -c < \"$bak\")\n"
-                    + "bh=$(sha256sum \"$bak\" | while read h _; do echo \"$h\"; break; done)\n"
-                    + "[ \"$bs\" = \"$exp_sz\" ] && [ \"$bh\" = \"$src_sha\" ] && echo \"OK\" || echo \"BAD\"\n";
+                    + "found=0\n"
+                    + "for d in \"$gf/.vi-android-backup-$ver\" \"$gf/.vi-android-dynamic-backup-$ver\" \"$gf\"/.vi-android-backup-* \"$gf\"/.vi-android-*-backup*; do\n"
+                    + "  bak=\"$d/$rel\"\n"
+                    + "  [ -f \"$bak\" ] || continue\n"
+                    + "  bs=$(stat -c %s \"$bak\" 2>/dev/null || wc -c < \"$bak\")\n"
+                    + "  [ \"$bs\" = \"$exp_sz\" ] || continue\n"
+                    + "  bh=$(sha256sum \"$bak\" | while read h _; do echo \"$h\"; break; done)\n"
+                    + "  if [ \"$bh\" = \"$src_sha\" ]; then found=1; break; fi\n"
+                    + "done\n"
+                    + "[ \"$found\" -eq 1 ] && echo \"OK\" || { echo \"MISS\"; exit 1; }\n";
 
             // Chỉ khôi phục file có backup hợp lệ. File bị skip ở legacy vốn đã là bản gốc.
             List<Integer> restorable = new ArrayList<>();
@@ -578,10 +588,17 @@ final class ShizukuShellBackend {
                 return "ERR:Không có file backup hợp lệ để khôi phục.";
             }
 
-            // Step 2: Restore atomically
+            // Step 2: Restore atomically from matching backup folder
             String restoreScript = "set -e\n"
                     + "gf=\"$1\"; ver=\"$2\"; rel=\"$3\"; src_sha=\"$4\"\n"
-                    + "bak=\"$gf/.vi-android-backup-$ver/$rel\"\n"
+                    + "bak=\"\"\n"
+                    + "for d in \"$gf/.vi-android-backup-$ver\" \"$gf/.vi-android-dynamic-backup-$ver\" \"$gf\"/.vi-android-backup-* \"$gf\"/.vi-android-*-backup*; do\n"
+                    + "  cand=\"$d/$rel\"\n"
+                    + "  [ -f \"$cand\" ] || continue\n"
+                    + "  bh=$(sha256sum \"$cand\" | while read h _; do echo \"$h\"; break; done)\n"
+                    + "  if [ \"$bh\" = \"$src_sha\" ]; then bak=\"$cand\"; break; fi\n"
+                    + "done\n"
+                    + "[ -n \"$bak\" ] || { echo \"ERR:MISS\"; exit 1; }\n"
                     + "dest=\"$gf/.res/$rel\"\n"
                     + "mkdir -p \"${dest%/*}\"\n"
                     + "tmp=\"${dest}.vitmp\"\n"
