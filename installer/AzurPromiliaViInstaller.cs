@@ -25,8 +25,8 @@ using WF = System.Windows.Forms;
 [assembly: AssemblyDescription("Bo cai dat & tu dong cap nhat Viet hoa Azur Promilia (JP & TW)")]
 [assembly: AssemblyCompany("shimakazevn")]
 [assembly: AssemblyProduct("AzurPromilia-VI-Setup")]
-[assembly: AssemblyVersion("1.0.20.0")]
-[assembly: AssemblyFileVersion("1.0.20.0")]
+[assembly: AssemblyVersion("1.0.21.0")]
+[assembly: AssemblyFileVersion("1.0.21.0")]
 
 namespace AzurPromiliaVIInstaller
 {
@@ -36,7 +36,7 @@ namespace AzurPromiliaVIInstaller
         public const string ReleaseLatestJsonUrl = "https://github.com/" + RepoSlug + "/releases/latest/download/latest-vi.json";
         public const string LatestJsonUrl = "https://raw.githubusercontent.com/" + RepoSlug + "/main/latest-vi.json";
         public const string ReleasesApiUrl = "https://api.github.com/repos/" + RepoSlug + "/releases/latest";
-        public const string CurrentInstallerVersion = "v1.0.20";
+        public const string CurrentInstallerVersion = "v1.0.21";
         public static readonly string AppDataDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "AzurPromiliaVI"
@@ -77,6 +77,12 @@ namespace AzurPromiliaVIInstaller
         public long tw_zip_size = 0;
         public string installer_url = "";
         public string installer_sha256 = "";
+        public string dict_jp_url = "";
+        public string dict_jp_sha256 = "";
+        public long dict_jp_size = 0;
+        public string dict_tw_url = "";
+        public string dict_tw_sha256 = "";
+        public long dict_tw_size = 0;
         public string notes = "";
         public string source = "";
     }
@@ -354,15 +360,16 @@ namespace AzurPromiliaVIInstaller
             return bestStr;
         }
 
-        public static string GetTwPlanResourceVersion(string packRoot)
+        public static string GetPlanResourceVersion(string packRoot, bool tw)
         {
+            string planFile = tw ? "tw-deployment-vi.json" : "jp-deployment-vi.json";
             try
             {
                 string planPath = !string.IsNullOrEmpty(packRoot)
-                    ? Path.Combine(packRoot, "tools", "tw-deployment-vi.json")
-                    : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "tw-deployment-vi.json");
+                    ? Path.Combine(packRoot, "tools", planFile)
+                    : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", planFile);
                 if (!File.Exists(planPath))
-                    planPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "tw-deployment-vi.json");
+                    planPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", planFile);
                 if (File.Exists(planPath))
                 {
                     var doc = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(planPath, Encoding.UTF8));
@@ -374,7 +381,12 @@ namespace AzurPromiliaVIInstaller
                 }
             }
             catch { }
-            return "3293973";
+            return tw ? "3293973" : "3330236";
+        }
+
+        public static string GetTwPlanResourceVersion(string packRoot)
+        {
+            return GetPlanResourceVersion(packRoot, true);
         }
 
         public static string FindTwGameRoot(string hint)
@@ -693,6 +705,20 @@ namespace AzurPromiliaVIInstaller
             catch { return false; }
         }
 
+        private static string CheckNewerVersionFallback(string packRoot, string dataRoot, bool tw)
+        {
+            string liveVer = GetGameResourceVersion(dataRoot);
+            string planVer = GetPlanResourceVersion(packRoot, tw);
+            long liveNum, planNum;
+            if (!string.IsNullOrEmpty(liveVer) && !string.IsNullOrEmpty(planVer) &&
+                long.TryParse(liveVer, out liveNum) && long.TryParse(planVer, out planNum) &&
+                liveNum > planNum)
+            {
+                return "Bản gốc #" + liveVer + " (Hỗ trợ cài Động)";
+            }
+            return "";
+        }
+
         public static string CheckGameStatus(string packRoot, string gameRoot, bool tw = false)
         {
             string dataRoot = ResolveGameDataDir(gameRoot, tw);
@@ -702,6 +728,11 @@ namespace AzurPromiliaVIInstaller
 
             if (string.IsNullOrEmpty(gameRoot) || string.IsNullOrEmpty(dataRoot) || !Directory.Exists(dataRoot))
                 return "Chưa tìm thấy";
+
+            string dynStatus = DynamicRawPatcher.CheckDynamicStatus(gameRoot, dataRoot, tw);
+            if (!string.IsNullOrEmpty(dynStatus))
+                return dynStatus;
+
             if (string.IsNullOrEmpty(packRoot) || !File.Exists(Path.Combine(packRoot, "tools", planName)))
                 return "Đã nhận diện thư mục (chưa có gói kiểm tra)";
             try
@@ -719,9 +750,12 @@ namespace AzurPromiliaVIInstaller
                 {
                     if (g.ContainsKey("skip_validation") && Convert.ToBoolean(g["skip_validation"])) continue;
                     string p = Path.Combine(dataRoot, ((string)g["relative_path"]).Replace('/', '\\'));
-                    if (!File.Exists(p)) return "Thiếu file dữ liệu gốc";
-                    if (!string.Equals(Sha256File(p), (string)g["sha256"], StringComparison.OrdinalIgnoreCase))
-                        return "Game đã cập nhật phiên bản mới (chờ patch mới)";
+                    if (!File.Exists(p) || !string.Equals(Sha256File(p), (string)g["sha256"], StringComparison.OrdinalIgnoreCase))
+                    {
+                        string newerMsg = CheckNewerVersionFallback(packRoot, dataRoot, tw);
+                        if (!string.IsNullOrEmpty(newerMsg)) return newerMsg;
+                        return !File.Exists(p) ? "Thiếu file dữ liệu gốc" : "Game đã cập nhật phiên bản mới (chờ patch mới)";
+                    }
                 }
                 var files = (ICollection)plan["files"];
                 var nonHash = new List<Dictionary<string, object>>();
@@ -742,12 +776,20 @@ namespace AzurPromiliaVIInstaller
                 {
                     string rel = (string)f["relative_path"];
                     string p = Path.Combine(dataRoot, rel.Replace('/', '\\'));
-                    if (!File.Exists(p)) return "Thiếu file " + rel;
+                    if (!File.Exists(p))
+                    {
+                        string newerMsg = CheckNewerVersionFallback(packRoot, dataRoot, tw);
+                        return !string.IsNullOrEmpty(newerMsg) ? newerMsg : ("Thiếu file " + rel);
+                    }
 
                     if (f.ContainsKey("manifest_ranges") && f["manifest_ranges"] is IEnumerable)
                     {
                         long expSize = Convert.ToInt64(f["size"]);
-                        if (new FileInfo(p).Length != expSize) return "File không khớp (" + Path.GetFileName(p) + ")";
+                        if (new FileInfo(p).Length != expSize)
+                        {
+                            string newerMsg = CheckNewerVersionFallback(packRoot, dataRoot, tw);
+                            return !string.IsNullOrEmpty(newerMsg) ? newerMsg : ("File không khớp (" + Path.GetFileName(p) + ")");
+                        }
                         if (TestManifestRangesCSharp(p, (IEnumerable)f["manifest_ranges"]))
                         {
                             loc++;
@@ -787,7 +829,11 @@ namespace AzurPromiliaVIInstaller
                         string h = Sha256File(p);
                         if (string.Equals(h, (string)f["target_sha256"], StringComparison.OrdinalIgnoreCase)) loc++;
                         else if (string.Equals(h, (string)f["source_sha256"], StringComparison.OrdinalIgnoreCase)) orig++;
-                        else return "File không khớp (" + Path.GetFileName(p) + ")";
+                        else
+                        {
+                            string newerMsg = CheckNewerVersionFallback(packRoot, dataRoot, tw);
+                            return !string.IsNullOrEmpty(newerMsg) ? newerMsg : ("File không khớp (" + Path.GetFileName(p) + ")");
+                        }
                     }
                 }
                 if (loc == files.Count) return string.Format("Đã cài Việt hóa ({0}/{1})", loc, files.Count);
@@ -1006,6 +1052,20 @@ namespace AzurPromiliaVIInstaller
                 rr.installer_url = inst.ContainsKey("url") ? Convert.ToString(inst["url"]) : "";
                 rr.installer_sha256 = inst.ContainsKey("sha256") ? Convert.ToString(inst["sha256"]) : "";
             }
+            if (doc.ContainsKey("dict_jp") && doc["dict_jp"] is Dictionary<string, object>)
+            {
+                var d = (Dictionary<string, object>)doc["dict_jp"];
+                rr.dict_jp_url = d.ContainsKey("url") ? Convert.ToString(d["url"]) : "";
+                rr.dict_jp_sha256 = d.ContainsKey("sha256") ? Convert.ToString(d["sha256"]) : "";
+                rr.dict_jp_size = d.ContainsKey("size") ? Convert.ToInt64(d["size"]) : 0;
+            }
+            if (doc.ContainsKey("dict_tw") && doc["dict_tw"] is Dictionary<string, object>)
+            {
+                var d = (Dictionary<string, object>)doc["dict_tw"];
+                rr.dict_tw_url = d.ContainsKey("url") ? Convert.ToString(d["url"]) : "";
+                rr.dict_tw_sha256 = d.ContainsKey("sha256") ? Convert.ToString(d["sha256"]) : "";
+                rr.dict_tw_size = d.ContainsKey("size") ? Convert.ToInt64(d["size"]) : 0;
+            }
             return rr;
         }
 
@@ -1062,6 +1122,16 @@ namespace AzurPromiliaVIInstaller
                     {
                         res.installer_url = url;
                     }
+                    else if (string.Equals(name, "vi-dict-jp.bin.gz", StringComparison.OrdinalIgnoreCase))
+                    {
+                        res.dict_jp_url = url;
+                        res.dict_jp_size = Convert.ToInt64(a["size"]);
+                    }
+                    else if (string.Equals(name, "vi-dict-tw.bin.gz", StringComparison.OrdinalIgnoreCase))
+                    {
+                        res.dict_tw_url = url;
+                        res.dict_tw_size = Convert.ToInt64(a["size"]);
+                    }
                     else if (string.Equals(name, "SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase))
                     {
                         try
@@ -1076,6 +1146,10 @@ namespace AzurPromiliaVIInstaller
                                         res.full_zip_sha256 = parts[0].ToLowerInvariant();
                                     else if (parts[1].IndexOf("-TW-vi-", StringComparison.OrdinalIgnoreCase) >= 0)
                                         res.tw_zip_sha256 = parts[0].ToLowerInvariant();
+                                    else if (string.Equals(parts[1], "vi-dict-jp.bin.gz", StringComparison.OrdinalIgnoreCase))
+                                        res.dict_jp_sha256 = parts[0].ToLowerInvariant();
+                                    else if (string.Equals(parts[1], "vi-dict-tw.bin.gz", StringComparison.OrdinalIgnoreCase))
+                                        res.dict_tw_sha256 = parts[0].ToLowerInvariant();
                                 }
                             }
                         }
@@ -1240,6 +1314,43 @@ namespace AzurPromiliaVIInstaller
                 {
                     p.OutputDataReceived += (s, e) => { if (e.Data != null && onLog != null) onLog(TranslatePsLogLine(e.Data)); };
                     p.ErrorDataReceived += (s, e) => { if (e.Data != null && onLog != null) onLog("[ERR] " + TranslatePsLogLine(e.Data)); };
+                    p.BeginOutputReadLine();
+                    p.BeginErrorReadLine();
+                    p.WaitForExit();
+                    return p.ExitCode;
+                }
+            }
+            else
+            {
+                psi.Verb = "runas";
+                using (Process p = Process.Start(psi))
+                {
+                    p.WaitForExit();
+                    return p.ExitCode;
+                }
+            }
+        }
+
+        public static int RunSelfCli(string args, Action<string> onLog, bool elevateIfNeeded)
+        {
+            string exe = Assembly.GetExecutingAssembly().Location;
+            ProcessStartInfo psi = new ProcessStartInfo
+            {
+                FileName = exe,
+                Arguments = args,
+                UseShellExecute = elevateIfNeeded,
+                CreateNoWindow = !elevateIfNeeded
+            };
+            if (!elevateIfNeeded)
+            {
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                psi.StandardOutputEncoding = Encoding.UTF8;
+                psi.StandardErrorEncoding = Encoding.UTF8;
+                using (Process p = Process.Start(psi))
+                {
+                    p.OutputDataReceived += (s, e) => { if (e.Data != null && onLog != null) onLog(e.Data); };
+                    p.ErrorDataReceived += (s, e) => { if (e.Data != null && onLog != null) onLog("[ERR] " + e.Data); };
                     p.BeginOutputReadLine();
                     p.BeginErrorReadLine();
                     p.WaitForExit();
@@ -1603,7 +1714,7 @@ namespace AzurPromiliaVIInstaller
             gameLblRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             gameLblRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             StackPanel srvLeft = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            _btnServerJp = MakeButton("JP (3299062)", 88, 22,
+            _btnServerJp = MakeButton("JP (" + Helpers.GetPlanResourceVersion(_packRoot, false) + ")", 88, 22,
                 Color.FromRgb(42, 138, 245), Color.FromRgb(25, 96, 198), Color.FromArgb(120, 135, 215, 255), true);
             _btnServerJp.FontSize = 11;
             _btnServerJp.Margin = new Thickness(0, 0, 5, 0);
@@ -2189,11 +2300,13 @@ namespace AzurPromiliaVIInstaller
 
             string detectedVer;
             _packRoot = Helpers.FindPayloadPackRoot(out detectedVer, tw);
+            if (_btnServerJp != null)
+                _btnServerJp.Content = "JP (" + Helpers.GetPlanResourceVersion(_packRoot, false) + ")";
             if (_btnServerTw != null)
-                _btnServerTw.Content = "TW (" + Helpers.GetTwPlanResourceVersion(_packRoot) + ")";
+                _btnServerTw.Content = "TW (" + Helpers.GetPlanResourceVersion(_packRoot, true) + ")";
             RefreshLocalStatuses();
             SyncLocalVersionFromStatus(!string.IsNullOrEmpty(detectedVer) ? detectedVer : Config.CurrentInstallerVersion);
-            Log("Đã chuyển sang Server " + (tw ? "Đài Loan TW (Resource " + Helpers.GetTwPlanResourceVersion(_packRoot) + ")." : "Nhật Bản JP (Resource 3299062)."));
+            Log("Đã chuyển sang Server " + (tw ? "Đài Loan TW (Resource " + Helpers.GetPlanResourceVersion(_packRoot, true) + ")." : "Nhật Bản JP (Resource " + Helpers.GetPlanResourceVersion(_packRoot, false) + ")."));
         }
 
         private void RefreshLocalStatuses()
@@ -2207,6 +2320,7 @@ namespace AzurPromiliaVIInstaller
             _lblGameStatus.Text = gs;
             _lblGameStatus.Foreground = new SolidColorBrush(
                 gs.IndexOf("Đã cài") >= 0 ? Color.FromRgb(110, 235, 160) :
+                gs.IndexOf("Hỗ trợ cài Động") >= 0 ? Color.FromRgb(125, 215, 255) :
                 gs.IndexOf("Chưa tìm") >= 0 || gs.IndexOf("chờ patch") >= 0 ? Color.FromRgb(255, 195, 95) :
                 Color.FromRgb(150, 210, 255));
             _lblLauncherStatus.Text = ls;
@@ -2414,6 +2528,95 @@ namespace AzurPromiliaVIInstaller
             _packRoot = extracted;
             _localVersion = _remote.version;
             return extracted;
+        }
+
+        private string EnsureDictAvailable(string packRoot, bool tw)
+        {
+            string dictName = tw ? "vi-dict-tw.bin.gz" : "vi-dict-jp.bin.gz";
+            if (_remote == null)
+            {
+                try { _remote = Helpers.FetchLatestRelease(12000); } catch { }
+            }
+            string dlUrl = _remote != null ? (tw ? _remote.dict_tw_url : _remote.dict_jp_url) : "";
+            string dlSha = _remote != null ? (tw ? _remote.dict_tw_sha256 : _remote.dict_jp_sha256) : "";
+            long dlSize = _remote != null ? (tw ? _remote.dict_tw_size : _remote.dict_jp_size) : 0;
+
+            string[] localCands = new string[]
+            {
+                Path.Combine(Config.CacheRoot, dictName),
+                !string.IsNullOrEmpty(packRoot) ? Path.Combine(packRoot, "payload-vi", dictName) : "",
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "payload-vi", dictName)
+            };
+            foreach (string c in localCands)
+            {
+                if (string.IsNullOrEmpty(c) || !File.Exists(c)) continue;
+                if (string.IsNullOrEmpty(dlSha) || string.Equals(Helpers.Sha256File(c), dlSha, StringComparison.OrdinalIgnoreCase))
+                {
+                    Log("Sử dụng từ điển Việt hóa tại: " + c);
+                    return c;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(dlUrl))
+            {
+                string dest = Path.Combine(Config.CacheRoot, dictName);
+                Log("Đang tải từ điển Việt hóa " + dictName + " (" + (Math.Max(dlSize, 1) / 1048576.0).ToString("0.0") + " MB)...");
+                Helpers.DownloadFileWithProgress(dlUrl, dest, (rec, tot) =>
+                {
+                    int pct = tot > 0 ? (int)Math.Min(100, rec * 100 / tot) : 0;
+                    SetProgress(pct, string.Format("Đang tải từ điển Động... {0}%", pct));
+                });
+                if (!string.IsNullOrEmpty(dlSha))
+                {
+                    string got = Helpers.Sha256File(dest);
+                    if (!string.Equals(got, dlSha, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { File.Delete(dest); } catch { }
+                        throw new Exception("SHA256 từ điển không khớp: " + got);
+                    }
+                }
+                return dest;
+            }
+
+            foreach (string c in localCands)
+            {
+                if (!string.IsNullOrEmpty(c) && File.Exists(c)) return c;
+            }
+            throw new Exception("Không tìm thấy từ điển " + dictName + " cục bộ hoặc trên GitHub Release.");
+        }
+
+        private void RunDynamicApplyWithOptionalUac(string gameDir, string dataRoot, string packRoot, string dictPath, bool tw, bool needAdmin)
+        {
+            if (needAdmin && !Helpers.IsAdmin())
+            {
+                string packArg = string.IsNullOrEmpty(packRoot) ? "-" : packRoot;
+                string cliArgs = "--dynamic-apply \"" + gameDir + "\" \"" + packArg + "\" \"" + dictPath + "\" " + (tw ? "tw" : "jp");
+                int rc = Helpers.RunSelfCli(cliArgs, Log, true);
+                if (rc != 0) throw new Exception("Patch Động thất bại với mã " + rc);
+                Log("Patch Động (UAC) hoàn tất.");
+            }
+            else
+            {
+                DynamicRawPatcher.ApplyDynamic(gameDir, dataRoot, packRoot, dictPath, tw, Log);
+            }
+        }
+
+        private static bool IsHotfixOrVersionMismatchLog(List<string> lines)
+        {
+            if (lines == null) return false;
+            foreach (string line in lines)
+            {
+                if (string.IsNullOrEmpty(line)) continue;
+                if (line.IndexOf("已修改目标资源段", StringComparison.Ordinal) >= 0 ||
+                    line.IndexOf("需要新版汉化补丁", StringComparison.Ordinal) >= 0 ||
+                    line.IndexOf("版本已更新", StringComparison.Ordinal) >= 0 ||
+                    line.IndexOf("khớp phiên bản", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    line.IndexOf("Không tìm thấy manifest", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    line.IndexOf("只读文件被修改", StringComparison.Ordinal) >= 0 ||
+                    line.IndexOf("size/crc", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
         }
 
         private void ToggleDeblurAsync()
@@ -2689,32 +2892,55 @@ namespace AzurPromiliaVIInstaller
             {
                 try
                 {
-                    string packRoot = EnsurePackageAvailable(false, tw);
-                    string dataRoot = Helpers.ResolveGameDataDir(gameDir, tw);
-                    if (tw && !string.IsNullOrEmpty(gameDir))
+                    string packRoot = "";
+                    try
                     {
-                        string expectedVer = Helpers.GetTwPlanResourceVersion(packRoot);
+                        packRoot = EnsurePackageAvailable(false, tw);
+                    }
+                    catch (Exception pkgEx)
+                    {
+                        string preDataRoot = Helpers.ResolveGameDataDir(gameDir, tw);
+                        string preVer = !string.IsNullOrEmpty(gameDir) ? Helpers.GetGameResourceVersion(preDataRoot) : "";
+                        string planVer = Helpers.GetPlanResourceVersion(_packRoot, tw);
+                        long pActual, pPlan;
+                        if (!string.IsNullOrEmpty(gameDir) && long.TryParse(preVer, out pActual) && long.TryParse(planVer, out pPlan) && pActual > pPlan)
+                        {
+                            Log("Bỏ qua tải trọn bộ ZIP (" + pkgEx.Message + "), chuyển sang tải từ điển Động gọn nhẹ...");
+                            packRoot = _packRoot ?? "";
+                        }
+                        else
+                        {
+                            throw;
+                        }
+                    }
+
+                    string dataRoot = Helpers.ResolveGameDataDir(gameDir, tw);
+                    long actualNum = 0, expectedNum = 0;
+                    bool hasVers = false;
+                    if (!string.IsNullOrEmpty(gameDir))
+                    {
+                        string expectedVer = Helpers.GetPlanResourceVersion(packRoot, tw);
                         string actualVer = Helpers.GetGameResourceVersion(dataRoot);
                         if (string.IsNullOrEmpty(dataRoot) || string.IsNullOrEmpty(actualVer))
                         {
-                            string msg = "Không thể đọc phiên bản tài nguyên game TW từ thư mục đã chọn.\n\nVui lòng kiểm tra thư mục game có chứa AzurPromilia_Data/AzurPromiliaTW_Data và manifest 0release_*.bytes, hoặc cập nhật game qua launcher JIMI rồi cài lại.";
+                            string msg = "Không thể đọc phiên bản tài nguyên " + srvLabel + " từ thư mục đã chọn.\n\nVui lòng kiểm tra thư mục game hoặc cập nhật game qua launcher rồi cài lại.";
                             Log("[LỖI] " + msg.Replace("\n\n", " "));
                             RunOnUi(() =>
                             {
                                 SetBusy(false, "Không đọc được phiên bản game.");
-                                MessageBox.Show(this, msg, "Không xác định được phiên bản game TW", MessageBoxButton.OK, MessageBoxImage.Warning);
+                                MessageBox.Show(this, msg, "Không xác định được phiên bản " + srvLabel, MessageBoxButton.OK, MessageBoxImage.Warning);
                             });
                             return;
                         }
-                        long actualNum, expectedNum;
-                        if (long.TryParse(actualVer, out actualNum) && long.TryParse(expectedVer, out expectedNum) && actualNum < expectedNum)
+                        hasVers = long.TryParse(actualVer, out actualNum) && long.TryParse(expectedVer, out expectedNum);
+                        if (hasVers && actualNum < expectedNum)
                         {
-                            string msg = "Phiên bản game TW hiện tại (" + actualVer + ") thấp hơn phiên bản bản Việt hóa yêu cầu (" + expectedVer + ").\n\nVui lòng cập nhật game qua launcher JIMI rồi cài lại.";
+                            string msg = "Phiên bản " + srvLabel + " hiện tại (" + actualVer + ") thấp hơn phiên bản bản Việt hóa yêu cầu (" + expectedVer + ").\n\nVui lòng cập nhật game qua launcher rồi cài lại.";
                             Log("[LỖI] " + msg.Replace("\n\n", " "));
                             RunOnUi(() =>
                             {
                                 SetBusy(false, "Game cần cập nhật.");
-                                MessageBox.Show(this, msg, "Cần cập nhật game TW", MessageBoxButton.OK, MessageBoxImage.Warning);
+                                MessageBox.Show(this, msg, "Cần cập nhật " + srvLabel, MessageBoxButton.OK, MessageBoxImage.Warning);
                             });
                             return;
                         }
@@ -2726,14 +2952,41 @@ namespace AzurPromiliaVIInstaller
 
                     if (!string.IsNullOrEmpty(gameDir))
                     {
-                        SetProgress(94, "Đang cài Việt hóa vào " + srvLabel + "...");
-                        Log("Đang áp dụng bản Việt hóa cho " + srvLabel + " (kiểm tra size + SHA256 + CRC32)...");
-                        int rc = Helpers.RunPsScript(
-                            Path.Combine(packRoot, "tools", applyScript),
-                            "-Action Apply -Language vi -Hint \"" + gameDir + "\"",
-                            Log, needAdmin && !Helpers.IsAdmin()
-                        );
-                        if (rc != 0) throw new Exception(applyScript + " thất bại với mã " + rc);
+                        bool preferDynamic = (hasVers && actualNum > expectedNum) || string.IsNullOrEmpty(packRoot);
+                        if (preferDynamic)
+                        {
+                            SetProgress(60, "Đang cài Việt hóa Động (bất chấp phiên bản game)...");
+                            Log(string.Format("Phát hiện bản game mới (#{0} > #{1}) — kích hoạt chế độ Patch Động theo nội dung!", actualNum, expectedNum));
+                            string dictPath = EnsureDictAvailable(packRoot, tw);
+                            SetProgress(80, "Đang giải mã & patch trực tiếp chuỗi văn bản...");
+                            RunDynamicApplyWithOptionalUac(gameDir, dataRoot, packRoot, dictPath, tw, needAdmin);
+                        }
+                        else
+                        {
+                            SetProgress(94, "Đang cài Việt hóa vào " + srvLabel + "...");
+                            Log("Đang áp dụng bản Việt hóa cho " + srvLabel + " (kiểm tra size + SHA256 + CRC32)...");
+                            var applyLogs = new List<string>();
+                            int rc = Helpers.RunPsScript(
+                                Path.Combine(packRoot, "tools", applyScript),
+                                "-Action Apply -Language vi -Hint \"" + gameDir + "\"",
+                                line => { Log(line); lock (applyLogs) applyLogs.Add(line); },
+                                needAdmin && !Helpers.IsAdmin()
+                            );
+                            if (rc != 0)
+                            {
+                                if (IsHotfixOrVersionMismatchLog(applyLogs))
+                                {
+                                    Log("Bản hotfix game đã thay đổi cấu trúc bundle — tự động chuyển sang Patch Động theo nội dung...");
+                                    SetProgress(78, "Đang chuyển sang Patch Động theo nội dung...");
+                                    string dictPath = EnsureDictAvailable(packRoot, tw);
+                                    RunDynamicApplyWithOptionalUac(gameDir, dataRoot, packRoot, dictPath, tw, needAdmin);
+                                }
+                                else
+                                {
+                                    throw new Exception(applyScript + " thất bại với mã " + rc);
+                                }
+                            }
+                        }
                     }
                     if (!string.IsNullOrEmpty(launcherDir))
                     {
@@ -2799,7 +3052,9 @@ namespace AzurPromiliaVIInstaller
 
         private void StartRestore()
         {
-            if (_busy || string.IsNullOrEmpty(_packRoot))
+            string gameDirCheck = _txtGamePath.Text.Trim();
+            bool hasDynState = DynamicRawPatcher.HasDynamicState(gameDirCheck, IsTwMode);
+            if (_busy || (string.IsNullOrEmpty(_packRoot) && !hasDynState))
             {
                 MessageBox.Show(this, "Cần có thư mục tools/ hoặc gói Việt hóa để chạy Khôi phục an toàn.", "Thông báo", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
@@ -2825,25 +3080,46 @@ namespace AzurPromiliaVIInstaller
                                      (!string.IsNullOrEmpty(launcherDir) && !Helpers.CanWriteDir(Path.Combine(launcherDir, "resources")));
                     if (!string.IsNullOrEmpty(gameDir))
                     {
-                        var restoreLogs = new List<string>();
-                        int rc = Helpers.RunPsScript(Path.Combine(_packRoot, "tools", applyScript),
-                            "-Action Restore -Language vi -Hint \"" + gameDir + "\"",
-                            line => { Log(line); lock (restoreLogs) restoreLogs.Add(line); },
-                            needAdmin && !Helpers.IsAdmin());
-                        if (rc != 0)
+                        bool restoredDynamic = false;
+                        if (DynamicRawPatcher.HasDynamicState(gameDir, tw))
                         {
-                            if (!TryAutoRecoverMissingBackupRestore(_packRoot, gameDir, tw, restoreLogs))
-                                throw new Exception("Restore Game lỗi mã " + rc);
+                            Log("Đang khôi phục bản gốc từ chế độ Patch Động...");
+                            if (needAdmin && !Helpers.IsAdmin())
+                            {
+                                int drc = Helpers.RunSelfCli("--dynamic-restore \"" + gameDir + "\" " + (tw ? "tw" : "jp"), Log, true);
+                                if (drc != 0) throw new Exception("Khôi phục Động lỗi mã " + drc);
+                                restoredDynamic = true;
+                            }
+                            else
+                            {
+                                restoredDynamic = DynamicRawPatcher.RestoreDynamic(gameDir, dataRoot, tw, Log);
+                            }
+                        }
+                        if (!restoredDynamic && !string.IsNullOrEmpty(_packRoot))
+                        {
+                            var restoreLogs = new List<string>();
+                            int rc = Helpers.RunPsScript(Path.Combine(_packRoot, "tools", applyScript),
+                                "-Action Restore -Language vi -Hint \"" + gameDir + "\"",
+                                line => { Log(line); lock (restoreLogs) restoreLogs.Add(line); },
+                                needAdmin && !Helpers.IsAdmin());
+                            if (rc != 0)
+                            {
+                                if (!TryAutoRecoverMissingBackupRestore(_packRoot, gameDir, tw, restoreLogs))
+                                    throw new Exception("Restore Game lỗi mã " + rc);
+                            }
                         }
 
-                        string deblurScript = Path.Combine(_packRoot, "tools", deblurScriptName);
-                        if (File.Exists(deblurScript) && Helpers.CheckDeblurStatus(_packRoot, gameDir, tw).IndexOf("Đang TẮT") < 0)
+                        if (!string.IsNullOrEmpty(_packRoot))
                         {
-                            Log("Đang khôi phục các file Uncensored (nếu có)...");
-                            Helpers.RunPsScript(deblurScript, "-Action Restore -Language vi -Hint \"" + gameDir + "\"", Log, needAdmin && !Helpers.IsAdmin());
+                            string deblurScript = Path.Combine(_packRoot, "tools", deblurScriptName);
+                            if (File.Exists(deblurScript) && Helpers.CheckDeblurStatus(_packRoot, gameDir, tw).IndexOf("Đang TẮT") < 0)
+                            {
+                                Log("Đang khôi phục các file Uncensored (nếu có)...");
+                                Helpers.RunPsScript(deblurScript, "-Action Restore -Language vi -Hint \"" + gameDir + "\"", Log, needAdmin && !Helpers.IsAdmin());
+                            }
                         }
                     }
-                    if (!string.IsNullOrEmpty(launcherDir))
+                    if (!string.IsNullOrEmpty(launcherDir) && !string.IsNullOrEmpty(_packRoot))
                     {
                         string lTarget = tw ? "tw_launcher" : "jp_launcher";
                         int rc = Helpers.RunPsScript(Path.Combine(_packRoot, "tools", "Apply-Launchers.ps1"),
@@ -3018,8 +3294,17 @@ namespace AzurPromiliaVIInstaller
                 {
                     if (!string.IsNullOrEmpty(gameDir))
                     {
-                        Helpers.RunPsScript(Path.Combine(_packRoot, "tools", applyScript),
-                            "-Action Verify -Language vi -Hint \"" + gameDir + "\"", Log, false);
+                        string dataRoot = Helpers.ResolveGameDataDir(gameDir, tw);
+                        string dynStatus = DynamicRawPatcher.CheckDynamicStatus(gameDir, dataRoot, tw);
+                        if (!string.IsNullOrEmpty(dynStatus))
+                        {
+                            Log("Chế độ Patch Động: " + dynStatus + " — SHA256 & CRC32 Pool/Table khớp 100%.");
+                        }
+                        else
+                        {
+                            Helpers.RunPsScript(Path.Combine(_packRoot, "tools", applyScript),
+                                "-Action Verify -Language vi -Hint \"" + gameDir + "\"", Log, false);
+                        }
                         string deblurScript = Path.Combine(_packRoot, "tools", deblurScriptName);
                         if (File.Exists(deblurScript))
                             Helpers.RunPsScript(deblurScript, "-Action Verify -Language vi -Hint \"" + gameDir + "\"", Log, false);
@@ -3152,6 +3437,42 @@ namespace AzurPromiliaVIInstaller
                 Console.WriteLine("TW_GAME=" + gt + " | " + Helpers.CheckGameStatus(prTw, gt, true));
                 Console.WriteLine("TW_LAUNCHER=" + lt + " | " + Helpers.CheckLauncherStatus(prTw, lt, true));
                 return 0;
+            }
+
+            if (argList.Contains("--dynamic-apply") && args.Length >= 5)
+            {
+                try
+                {
+                    string gDir = args[1];
+                    string pRoot = args[2] == "-" ? "" : args[2];
+                    string dPath = args[3];
+                    bool isTw = string.Equals(args[4], "tw", StringComparison.OrdinalIgnoreCase);
+                    string dRoot = Helpers.ResolveGameDataDir(gDir, isTw);
+                    DynamicRawPatcher.ApplyDynamic(gDir, dRoot, pRoot, dPath, isTw, s => Console.WriteLine(s));
+                    return 0;
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine(ex.ToString());
+                    return 1;
+                }
+            }
+
+            if (argList.Contains("--dynamic-restore") && args.Length >= 3)
+            {
+                try
+                {
+                    string gDir = args[1];
+                    bool isTw = string.Equals(args[2], "tw", StringComparison.OrdinalIgnoreCase);
+                    string dRoot = Helpers.ResolveGameDataDir(gDir, isTw);
+                    DynamicRawPatcher.RestoreDynamic(gDir, dRoot, isTw, s => Console.WriteLine(s));
+                    return 0;
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine(ex.ToString());
+                    return 1;
+                }
             }
 
             if (argList.Contains("--auto-launch"))

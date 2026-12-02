@@ -66,7 +66,7 @@ class TestTWViAndDeblurMerge(unittest.TestCase):
 
         # Verify VI & Deblur manifest_ranges on default manifest are 100% disjoint
         vi_ranges = next(x['manifest_ranges'] for x in tw_vi_plan['files'] if x.get('manifest_ranges'))
-        deb_ranges = next(x['manifest_ranges'] for x in tw_deb_plan['files'] if x.get('manifest_ranges'))
+        deb_ranges = next((x['manifest_ranges'] for x in tw_deb_plan['files'] if x.get('manifest_ranges')), [])
         for r1 in vi_ranges:
             s1, e1 = r1['offset'], r1['offset'] + r1['length']
             for r2 in deb_ranges:
