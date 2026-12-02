@@ -13,10 +13,7 @@ sys.path.insert(0, str(HERE))
 import vi_codec as V  # noqa: E402
 from build_vi_raw import read_table_index, solve_columns  # noqa: E402
 
-TABLE_REL = "raw_streaming_package/BundleFiles/siybjb4yevdjs7yv6iiw.r"
 ANDROID_DEPLOY_JSON = REPO / "tools" / "android-deployment-vi.json"
-ANDROID_BASE_VI = REPO / "payload-vi" / "android_game" / TABLE_REL
-ANDROID_PERF_OUT = REPO / "payload-vi" / "android_perf" / TABLE_REL
 ANDROID_PERF_JSON = REPO / "tools" / "android-perf-vi.json"
 
 
@@ -140,17 +137,23 @@ def _balance_crc_by_header_swaps(plain: bytearray, orig_raw: bytes, orig_crc: in
 
 def build() -> None:
     deploy = json.loads(ANDROID_DEPLOY_JSON.read_text("utf-8-sig"))
-    entry = next(f for f in deploy["files"] if f["relative_path"] == TABLE_REL)
+    entry = next(
+        f for f in deploy["files"]
+        if f["relative_path"].replace("\\", "/").startswith("raw_streaming_package/BundleFiles/")
+    )
+    table_rel = entry["relative_path"].replace("\\", "/")
+    android_base_vi = REPO / "payload-vi" / "android_game" / table_rel
+    android_perf_out = REPO / "payload-vi" / "android_perf" / table_rel
     pool_rel = next(
         f["relative_path"]
         for f in deploy["files"]
         if f["relative_path"].startswith("raw_base_package/") and f["size"] > 50_000_000
     )
     pool_path = REPO / "payload-vi" / "android_game" / pool_rel
-    if not pool_path.is_file() or not ANDROID_BASE_VI.is_file():
+    if not pool_path.is_file() or not android_base_vi.is_file():
         raise FileNotFoundError("Missing payload-vi/android_game baseline files.")
 
-    base_bytes = ANDROID_BASE_VI.read_bytes()
+    base_bytes = android_base_vi.read_bytes()
     base_sha = hashlib.sha256(base_bytes).hexdigest()
     if base_sha != entry["target_sha256"]:
         raise ValueError(f"Base VI table hash mismatch: {base_sha} != {entry['target_sha256']}")
@@ -167,15 +170,19 @@ def build() -> None:
     assert dec_tabs == base_tabs
     assert dec_langs == langs
 
-    ANDROID_PERF_OUT.parent.mkdir(parents=True, exist_ok=True)
-    ANDROID_PERF_OUT.write_bytes(final_raw)
+    perf_bundle_dir = android_perf_out.parent
+    perf_bundle_dir.mkdir(parents=True, exist_ok=True)
+    for stale in perf_bundle_dir.glob("*.r"):
+        if stale.name != android_perf_out.name:
+            stale.unlink()
+    android_perf_out.write_bytes(final_raw)
     perf_sha = hashlib.sha256(final_raw).hexdigest()
 
     meta = {
         "schema_version": 1,
         "package_name": deploy["package_name"],
         "resource_version": deploy["resource_version"],
-        "relative_path": TABLE_REL,
+        "relative_path": table_rel,
         "size": len(final_raw),
         "crc32": entry["crc32"],
         "source_sha256": entry["source_sha256"],
@@ -193,7 +200,7 @@ def build() -> None:
         ],
     }
     ANDROID_PERF_JSON.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"[OK] Wrote {ANDROID_PERF_OUT} ({len(final_raw)} bytes, sha256={perf_sha})")
+    print(f"[OK] Wrote {android_perf_out} ({len(final_raw)} bytes, sha256={perf_sha})")
 
 
 if __name__ == "__main__":

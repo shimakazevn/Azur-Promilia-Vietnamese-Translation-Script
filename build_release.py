@@ -635,7 +635,7 @@ def main():
                 'sha256': sha256(setup_exe) if setup_exe.is_file() else '',
                 'url': f'{base_dl}/AzurPromilia-VI-Setup.exe',
             },
-            'notes': f'{args.version}: Patch Động bất chấp update game (PC JP+TW & Android) + Việt hóa JP PC ({jp_res_ver}, 156 chuỗi mới) + Uncensored JP ({jp_res_ver}) & Android ({an_res_ver}) + TW PC ({tw_res_ver}).',
+            'notes': f'{args.version}: Sửa lỗi Patch Động chọn nhầm pack cũ khi game hot-update (đọc manifest YooAsset + tự phục hồi bản gốc sạch cho PC & Android) + cập nhật gói tĩnh Việt hóa, Uncensored & Perf cho Android JP ({an_res_ver}), JP PC ({jp_res_ver}), TW PC ({tw_res_ver}).',
         }
         if 'dict_jp' in dict_objs:
             latest['dict_jp'] = dict_objs['dict_jp']
