@@ -331,6 +331,7 @@ final class ShizukuShellBackend {
                 String srcSha = item.getString("source_sha256").toLowerCase(Locale.ROOT);
                 String tgtSha = item.getString("target_sha256").toLowerCase(Locale.ROOT);
                 String perfSha = item.optString("perf_target_sha256", "").toLowerCase(Locale.ROOT);
+                String perfAltSha = item.optString("perf_target_sha256_alt", "").toLowerCase(Locale.ROOT);
 
                 String[] d = destMap.get(i);
                 if (d == null || !"1".equals(d[2])) {
@@ -342,7 +343,7 @@ final class ShizukuShellBackend {
                         mismatchCount++;
                     } else if (dHash.equals(tgtSha)) {
                         viCount++;
-                    } else if (!perfSha.isEmpty() && dHash.equals(perfSha)) {
+                    } else if ((!perfSha.isEmpty() && dHash.equals(perfSha)) || (!perfAltSha.isEmpty() && dHash.equals(perfAltSha))) {
                         viCount++;
                         perfCount++;
                     } else if (dHash.equals(srcSha)) {
@@ -451,7 +452,7 @@ final class ShizukuShellBackend {
 
             // Step 2: Backup originals and write patched files atomically as UID 2000
             String script = "set -e\n"
-                    + "gf=\"$1\"; ver=\"$2\"; rel=\"$3\"; stg=\"$4\"; src_sha=\"$5\"; tgt_sha=\"$6\"; exp_sz=\"$7\"; alt_sha=\"$8\"; skip_mode=\"$9\"\n"
+                    + "gf=\"$1\"; ver=\"$2\"; rel=\"$3\"; stg=\"$4\"; src_sha=\"$5\"; tgt_sha=\"$6\"; exp_sz=\"$7\"; alt_sha=\"$8\"; skip_mode=\"$9\"; alt_sha2=\"${10}\"\n"
                     + "dest=\"$gf/.res/$rel\"\n"
                     + "bak=\"$gf/.vi-android-backup-$ver/$rel\"\n"
                     + "if [ ! -f \"$dest\" ]; then\n"
@@ -471,11 +472,11 @@ final class ShizukuShellBackend {
                     + "    bh=$(sha256sum \"$bak\" | while read h _; do echo \"$h\"; break; done)\n"
                     + "    [ \"$bh\" = \"$src_sha\" ] || { [ \"$skip_mode\" = \"1\" ] && { echo \"SKIP:BAKSHA\"; exit 0; }; echo \"ERR:BAKSHA\"; exit 1; }\n"
                     + "  fi\n"
-                    + "elif [ \"$cur\" != \"$tgt_sha\" ] && { [ -z \"$alt_sha\" ] || [ \"$cur\" != \"$alt_sha\" ]; }; then\n"
+                    + "elif [ \"$cur\" != \"$tgt_sha\" ] && { [ -z \"$alt_sha\" ] || [ \"$cur\" != \"$alt_sha\" ]; } && { [ -z \"$alt_sha2\" ] || [ \"$cur\" != \"$alt_sha2\" ]; }; then\n"
                     + "  [ \"$skip_mode\" = \"1\" ] && { echo \"SKIP:MISMATCH\"; exit 0; }\n"
                     + "  echo \"ERR:MISMATCH\"; exit 1\n"
                     + "fi\n"
-                    + "if [ \"$cur\" = \"$tgt_sha\" ] || { [ -n \"$alt_sha\" ] && [ \"$cur\" = \"$alt_sha\" ]; }; then echo \"OK:SKIP\"; exit 0; fi\n"
+                    + "if [ \"$cur\" = \"$tgt_sha\" ]; then echo \"OK:SKIP\"; exit 0; fi\n"
                     + "tmp=\"${dest}.vitmp\"\n"
                     + "cp -f \"$stg\" \"$tmp\" || { rm -f \"$tmp\"; echo \"ERR:CPTMP\"; exit 1; }\n"
                     + "ts=$(stat -c %s \"$tmp\" 2>/dev/null || wc -c < \"$tmp\")\n"
@@ -496,6 +497,7 @@ final class ShizukuShellBackend {
                 String srcSha = item.getString("source_sha256").toLowerCase(Locale.ROOT);
                 String tgtSha = item.getString("target_sha256").toLowerCase(Locale.ROOT);
                 String altSha = item.optString("perf_target_sha256", "").toLowerCase(Locale.ROOT);
+                String altSha2 = item.optString("perf_target_sha256_alt", "").toLowerCase(Locale.ROOT);
                 File staged = stagedFiles.get(i);
                 boolean crcBad = Boolean.TRUE.equals(crcBadList.get(i));
 
@@ -512,7 +514,7 @@ final class ShizukuShellBackend {
 
                 ExecResult r = exec("sh", "-c", script, "sh",
                         gameFilesDir, targetVer, rel, staged.getAbsolutePath(),
-                        srcSha, tgtSha, Long.toString(size), altSha, legacy ? "1" : "0");
+                        srcSha, tgtSha, Long.toString(size), altSha, legacy ? "1" : "0", altSha2);
                 String out = r.stdout.trim();
                 if (out.startsWith("SKIP:")) {
                     android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — " + out.substring(5));

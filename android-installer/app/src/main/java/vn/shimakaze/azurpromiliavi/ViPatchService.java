@@ -222,6 +222,7 @@ public class ViPatchService extends IViPatchService.Stub {
                 String srcSha = item.getString("source_sha256").toLowerCase(Locale.ROOT);
                 String tgtSha = item.getString("target_sha256").toLowerCase(Locale.ROOT);
                 String perfSha = item.optString("perf_target_sha256", "").toLowerCase(Locale.ROOT);
+                String perfAltSha = item.optString("perf_target_sha256_alt", "").toLowerCase(Locale.ROOT);
 
                 File dest = new File(resDir, rel);
                 if (!dest.isFile()) {
@@ -232,7 +233,7 @@ public class ViPatchService extends IViPatchService.Stub {
                     String h = sha256(dest);
                     if (h.equals(tgtSha)) {
                         viCount++;
-                    } else if (!perfSha.isEmpty() && h.equals(perfSha)) {
+                    } else if ((!perfSha.isEmpty() && h.equals(perfSha)) || (!perfAltSha.isEmpty() && h.equals(perfAltSha))) {
                         viCount++;
                         perfCount++;
                     } else if (h.equals(srcSha)) {
@@ -365,6 +366,7 @@ public class ViPatchService extends IViPatchService.Stub {
                 String srcSha = item.getString("source_sha256").toLowerCase(Locale.ROOT);
                 String tgtSha = item.getString("target_sha256").toLowerCase(Locale.ROOT);
                 String altSha = item.optString("perf_target_sha256", "").toLowerCase(Locale.ROOT);
+                String altSha2 = item.optString("perf_target_sha256_alt", "").toLowerCase(Locale.ROOT);
                 File staged = stagedList.get(i);
                 boolean crcBad = Boolean.TRUE.equals(crcBadList.get(i));
 
@@ -403,7 +405,9 @@ public class ViPatchService extends IViPatchService.Stub {
                             return "ERR:Lỗi tạo backup cho " + rel;
                         }
                     }
-                } else if (!curSha.equals(tgtSha) && (altSha.isEmpty() || !curSha.equals(altSha))) {
+                } else if (!curSha.equals(tgtSha)
+                        && (altSha.isEmpty() || !curSha.equals(altSha))
+                        && (altSha2.isEmpty() || !curSha.equals(altSha2))) {
                     if (legacy) {
                         android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — lệch baseline");
                         skipped++;
@@ -412,9 +416,9 @@ public class ViPatchService extends IViPatchService.Stub {
                     return "ERR:File gốc trên máy không khớp baseline (" + rel + "), hãy Verify tài nguyên trong game trước.";
                 }
 
-                if (curSha.equals(tgtSha) || (!altSha.isEmpty() && curSha.equals(altSha))) {
+                if (curSha.equals(tgtSha)) {
                     skipped++;
-                    continue; // đã ở bản dịch (hoặc bản perf)
+                    continue; // đã đúng SHA đích cần cài
                 }
 
                 File tmp = new File(dest.getParentFile(), dest.getName() + ".vitmp");
