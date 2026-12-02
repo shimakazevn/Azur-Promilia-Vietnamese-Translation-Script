@@ -342,7 +342,7 @@ public class MainActivity extends Activity {
     private void buildUi() {
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL);
-        outer.setBackgroundColor(Color.parseColor("#0B101B"));
+        outer.setBackgroundColor(UiTheme.BG_SOLID);
         ViewCompat.setOnApplyWindowInsetsListener(outer, (v, windowInsets) -> {
             Insets insets = windowInsets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
@@ -350,24 +350,24 @@ public class MainActivity extends Activity {
             return WindowInsetsCompat.CONSUMED;
         });
 
-        // Top Header
+        // Top Header (TuLinh PanelSolid)
         LinearLayout headerBox = new LinearLayout(this);
         headerBox.setOrientation(LinearLayout.VERTICAL);
-        headerBox.setPadding(dp(16), dp(12), dp(16), dp(8));
-        headerBox.setBackgroundColor(Color.parseColor("#0F172A"));
+        headerBox.setPadding(dp(16), dp(14), dp(16), dp(12));
+        headerBox.setBackgroundColor(UiTheme.PANEL_SOLID);
 
         TextView title = new TextView(this);
         title.setText("Azur Promilia — Việt Hóa Mobile");
-        title.setTextColor(Color.parseColor("#F8FAFC"));
+        title.setTextColor(UiTheme.TEXT_PRIMARY);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         headerBox.addView(title);
 
         TextView subtitle = new TextView(this);
         subtitle.setText("App " + getAppVersionName() + " · Không cần Root · Giữ nguyên chữ ký APK");
-        subtitle.setTextColor(Color.parseColor("#94A3B8"));
+        subtitle.setTextColor(UiTheme.TEXT_MUTED);
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        subtitle.setPadding(0, dp(2), 0, 0);
+        subtitle.setPadding(0, dp(3), 0, 0);
         headerBox.addView(subtitle);
 
         tvUpdateBanner = new TextView(this);
@@ -638,38 +638,45 @@ public class MainActivity extends Activity {
         btnFb.setOnClickListener(v -> openUrl("https://www.facebook.com/Seikowo.team"));
         btnDiscord.setOnClickListener(v -> openUrl("https://discord.gg/uDK97hAbYE"));
 
-        // Bottom Navigation Bar: Setup | Patch | Log | Setting
+        // Bottom Navigation Bar: Setup | Patch | Log | Setting (TuLinh PanelSolid)
         LinearLayout bottomBar = new LinearLayout(this);
         bottomBar.setOrientation(LinearLayout.HORIZONTAL);
-        bottomBar.setBackgroundColor(Color.parseColor("#0F172A"));
-        bottomBar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        bottomBar.setBackgroundColor(UiTheme.PANEL_SOLID);
+        bottomBar.setPadding(dp(8), dp(8), dp(8), dp(8));
 
-        final String[] tabLabels = {"⚙️ Setup", "🧩 Patch", "📋 Log", "🛠️ Setting"};
+        final String[] tabLabels = {"Setup", "Patch", "Log", "Setting"};
         final Button[] tabBtns = new Button[4];
         for (int t = 0; t < 4; t++) {
             final int idx = t;
             Button b = new Button(this);
             b.setAllCaps(false);
             b.setText(tabLabels[t]);
-            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            b.setPadding(dp(4), dp(8), dp(4), dp(8));
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            b.setTypeface(Typeface.DEFAULT_BOLD);
+            b.setPadding(dp(4), dp(9), dp(4), dp(9));
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (t > 0) blp.leftMargin = dp(4);
+            if (t > 0) blp.leftMargin = dp(6);
             bottomBar.addView(b, blp);
             tabBtns[t] = b;
             b.setOnClickListener(v -> {
                 for (int k = 0; k < 4; k++) {
                     tabScrolls[k].setVisibility(k == idx ? View.VISIBLE : View.GONE);
-                    tabBtns[k].setBackground(makeCardBg(k == idx ? "#1E293B" : "#0F172A", k == idx ? "#38BDF8" : "#1E293B", 10));
-                    tabBtns[k].setTextColor(Color.parseColor(k == idx ? "#38BDF8" : "#94A3B8"));
+                    tabBtns[k].setBackground(UiTheme.roundedBg(this,
+                            k == idx ? UiTheme.APPLE_BLUE_SOFT : UiTheme.PANEL_SOLID,
+                            k == idx ? UiTheme.APPLE_BLUE : UiTheme.CARD_BORDER,
+                            12, 1));
+                    tabBtns[k].setTextColor(k == idx ? UiTheme.APPLE_BLUE : UiTheme.TEXT_MUTED);
                 }
             });
         }
         int initialTab = isBackendReady() ? 1 : 0;
         for (int k = 0; k < 4; k++) {
             tabScrolls[k].setVisibility(k == initialTab ? View.VISIBLE : View.GONE);
-            tabBtns[k].setBackground(makeCardBg(k == initialTab ? "#1E293B" : "#0F172A", k == initialTab ? "#38BDF8" : "#1E293B", 10));
-            tabBtns[k].setTextColor(Color.parseColor(k == initialTab ? "#38BDF8" : "#94A3B8"));
+            tabBtns[k].setBackground(UiTheme.roundedBg(this,
+                    k == initialTab ? UiTheme.APPLE_BLUE_SOFT : UiTheme.PANEL_SOLID,
+                    k == initialTab ? UiTheme.APPLE_BLUE : UiTheme.CARD_BORDER,
+                    12, 1));
+            tabBtns[k].setTextColor(k == initialTab ? UiTheme.APPLE_BLUE : UiTheme.TEXT_MUTED);
         }
         outer.addView(bottomBar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -679,30 +686,17 @@ public class MainActivity extends Activity {
     }
 
     private LinearLayout makeCard(LinearLayout parent, String heading) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        int p = dp(14);
-        card.setPadding(p, p, p, p);
-        card.setBackground(makeCardBg("#141C2B", "#23304A", 14));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(12);
-        parent.addView(card, lp);
+        LinearLayout card = UiTheme.card(this);
+        parent.addView(card);
 
-        TextView h = new TextView(this);
-        h.setText(heading);
-        h.setTextColor(Color.parseColor("#F1F5F9"));
-        h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        h.setTypeface(Typeface.DEFAULT_BOLD);
-        h.setPadding(0, 0, 0, dp(6));
+        TextView h = UiTheme.cardTitle(this, heading);
+        h.setPadding(0, 0, 0, dp(8));
         card.addView(h);
         return card;
     }
 
     private TextView makeBodyText(LinearLayout parent, String text) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextColor(Color.parseColor("#CBD5E1"));
+        TextView tv = UiTheme.cardSubtitle(this, text);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         tv.setPadding(0, dp(2), 0, dp(4));
         parent.addView(tv);
