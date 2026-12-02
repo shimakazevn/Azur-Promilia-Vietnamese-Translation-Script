@@ -564,32 +564,264 @@ namespace AzurPromiliaVIInstaller
             }
         }
 
-        public static string FindPoolPack(string dataRoot)
+        private const uint YooMagic = 0x00594F4FU;
+        private const string Base38Alphabet = " 0123456789abcdefghijklmnopqrstuvwxyz.";
+
+        private static string DecodeBase38(ulong value)
+        {
+            if (value == 0UL) return "";
+            var chars = new char[16];
+            int idx = chars.Length;
+            ulong n = value;
+            while (n != 0UL)
+            {
+                ulong rem = n % 38UL;
+                n = n / 38UL;
+                chars[--idx] = Base38Alphabet[(int)rem];
+            }
+            return new string(chars, idx, chars.Length - idx);
+        }
+
+        private static ushort ReadYooUInt16LE(byte[] b, int p)
+        {
+            return (ushort)(b[p] | (b[p + 1] << 8));
+        }
+
+        private static int ReadYooInt32LE(byte[] b, int p)
+        {
+            return b[p] | (b[p + 1] << 8) | (b[p + 2] << 16) | (b[p + 3] << 24);
+        }
+
+        private static uint ReadYooUInt32LE(byte[] b, int p)
+        {
+            return (uint)ReadYooInt32LE(b, p);
+        }
+
+        private static long ReadYooInt64LE(byte[] b, int p)
+        {
+            uint lo = ReadYooUInt32LE(b, p);
+            uint hi = ReadYooUInt32LE(b, p + 4);
+            return unchecked((long)(((ulong)hi << 32) | lo));
+        }
+
+        private static ulong ReadYooUInt64LE(byte[] b, int p)
+        {
+            return unchecked((ulong)ReadYooInt64LE(b, p));
+        }
+
+        private static int SkipYooString(byte[] raw, int pos)
+        {
+            if (pos < 0 || pos + 2 > raw.Length) return -1;
+            int len = ReadYooUInt16LE(raw, pos);
+            int next = pos + 2 + len;
+            return (next <= raw.Length) ? next : -1;
+        }
+
+        private static byte[] ReadManifestBytesAutoInflate(string manifestPath)
+        {
+            byte[] raw = File.ReadAllBytes(manifestPath);
+            if (raw.Length >= 2 && raw[0] == 0x1F && raw[1] == 0x8B)
+            {
+                using (var ms = new MemoryStream(raw))
+                using (var gz = new GZipStream(ms, CompressionMode.Decompress))
+                using (var outMs = new MemoryStream(Math.Max(4096, raw.Length * 2)))
+                {
+                    gz.CopyTo(outMs);
+                    return outMs.ToArray();
+                }
+            }
+            return raw;
+        }
+
+        internal static string ResolveManifestFile(string dataRoot, string pkgName, string liveVer)
+        {
+            try
+            {
+                string pkgDir = Path.Combine(dataRoot, ".res", pkgName);
+                string mfDir = Path.Combine(pkgDir, "ManifestFiles");
+                if (!string.IsNullOrEmpty(liveVer) && !string.Equals(liveVer, "unknown", StringComparison.OrdinalIgnoreCase))
+                {
+                    string exactMf = Path.Combine(mfDir, "0release_" + pkgName + "_" + liveVer + ".bytes");
+                    if (File.Exists(exactMf)) return exactMf;
+                    string exactPkg = Path.Combine(pkgDir, "0release_" + pkgName + "_" + liveVer + ".bytes");
+                    if (File.Exists(exactPkg)) return exactPkg;
+                }
+
+                var candInfos = new List<FileInfo>();
+                if (Directory.Exists(mfDir))
+                {
+                    foreach (string f in Directory.GetFiles(mfDir, "0release_" + pkgName + "_*.bytes"))
+                        candInfos.Add(new FileInfo(f));
+                }
+                if (Directory.Exists(pkgDir))
+                {
+                    foreach (string f in Directory.GetFiles(pkgDir, "0release_" + pkgName + "_*.bytes"))
+                        candInfos.Add(new FileInfo(f));
+                }
+                if (candInfos.Count > 0)
+                {
+                    candInfos.Sort((a, b) => DateTime.Compare(b.LastWriteTimeUtc, a.LastWriteTimeUtc));
+                    return candInfos[0].FullName;
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        internal static List<string> ParseYooManifestActivePacks(string manifestPath, long minPackSize, int preferredBundleIndex)
+        {
+            var result = new List<string>();
+            if (string.IsNullOrEmpty(manifestPath) || !File.Exists(manifestPath)) return result;
+            try
+            {
+                byte[] raw = ReadManifestBytesAutoInflate(manifestPath);
+                if (raw.Length < 24 || ReadYooUInt32LE(raw, 0) != YooMagic) return result;
+
+                int pos = SkipYooString(raw, 4); // format
+                if (pos < 0 || pos + 11 > raw.Length) return result;
+                pos += 3; // 3 flags bytes
+                pos += 8; // name_style + bundle_type
+                for (int i = 0; i < 4; i++) // pipeline, package, version, note
+                {
+                    pos = SkipYooString(raw, pos);
+                    if (pos < 0) return result;
+                }
+
+                if (pos + 4 > raw.Length) return result;
+                int assetCount = ReadYooInt32LE(raw, pos);
+                pos += 4;
+                if (assetCount < 0 || (long)assetCount * 24L > raw.Length - pos) return result;
+                pos += assetCount * 24;
+
+                if (pos + 4 > raw.Length) return result;
+                int adpCount = ReadYooInt32LE(raw, pos);
+                pos += 4;
+                if (adpCount < 0 || (long)adpCount * 4L > raw.Length - pos) return result;
+                pos += adpCount * 4;
+
+                if (pos + 4 > raw.Length) return result;
+                int bundleCount = ReadYooInt32LE(raw, pos);
+                pos += 4;
+                if (bundleCount < 0 || (long)bundleCount * 56L > raw.Length - pos) return result;
+                int bundlesStart = pos;
+                pos += bundleCount * 56;
+
+                if (pos + 4 > raw.Length) return result;
+                int brpCount = ReadYooInt32LE(raw, pos);
+                pos += 4;
+                if (brpCount < 0 || (long)brpCount * 4L > raw.Length - pos) return result;
+                pos += brpCount * 4;
+
+                if (pos + 4 > raw.Length) return result;
+                int hashCount = ReadYooInt32LE(raw, pos);
+                pos += 4;
+                if (hashCount < 0 || (long)hashCount * 16L > raw.Length - pos) return result;
+                pos += hashCount * 16;
+
+                if (pos + 4 > raw.Length) return result;
+                int packCount = ReadYooInt32LE(raw, pos);
+                pos += 4;
+                if (packCount < 0 || (long)packCount * 48L > raw.Length - pos) return result;
+                int packsStart = pos;
+
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (preferredBundleIndex >= 0 && preferredBundleIndex < bundleCount)
+                {
+                    int prefPackId = ReadYooInt32LE(raw, bundlesStart + preferredBundleIndex * 56 + 32);
+                    if (prefPackId >= 0 && prefPackId < packCount)
+                    {
+                        int pkOff = packsStart + prefPackId * 48;
+                        long pkSize = ReadYooInt64LE(raw, pkOff + 32);
+                        if (pkSize >= minPackSize)
+                        {
+                            string pName = (DecodeBase38(ReadYooUInt64LE(raw, pkOff)) + DecodeBase38(ReadYooUInt64LE(raw, pkOff + 8))).Trim();
+                            if (!string.IsNullOrEmpty(pName))
+                            {
+                                if (!pName.EndsWith(".r", StringComparison.OrdinalIgnoreCase)) pName += ".r";
+                                if (seen.Add(pName)) result.Add(pName);
+                            }
+                        }
+                    }
+                }
+
+                var candidates = new List<KeyValuePair<int, long>>();
+                for (int i = 0; i < packCount; i++)
+                {
+                    long pkSize = ReadYooInt64LE(raw, packsStart + i * 48 + 32);
+                    if (pkSize >= minPackSize)
+                        candidates.Add(new KeyValuePair<int, long>(i, pkSize));
+                }
+                candidates.Sort((a, b) => b.Value.CompareTo(a.Value));
+                foreach (var c in candidates)
+                {
+                    int pkOff = packsStart + c.Key * 48;
+                    string pName = (DecodeBase38(ReadYooUInt64LE(raw, pkOff)) + DecodeBase38(ReadYooUInt64LE(raw, pkOff + 8))).Trim();
+                    if (!string.IsNullOrEmpty(pName))
+                    {
+                        if (!pName.EndsWith(".r", StringComparison.OrdinalIgnoreCase)) pName += ".r";
+                        if (seen.Add(pName)) result.Add(pName);
+                    }
+                }
+            }
+            catch { }
+            return result;
+        }
+
+        private static string FindMatchingPack(
+            string dataRoot, string pkgName, string liveVer, long minBytes, int preferredBundleIndex, Predicate<string> predicate)
         {
             if (string.IsNullOrEmpty(dataRoot)) return "";
-            string dir = Path.Combine(dataRoot, ".res", "raw_base_package", "BundleFiles");
+            string dir = Path.Combine(dataRoot, ".res", pkgName, "BundleFiles");
             if (!Directory.Exists(dir)) return "";
+
+            var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string mfPath = ResolveManifestFile(dataRoot, pkgName, liveVer);
+            if (!string.IsNullOrEmpty(mfPath))
+            {
+                List<string> activeNames = ParseYooManifestActivePacks(mfPath, minBytes, preferredBundleIndex);
+                foreach (string name in activeNames)
+                {
+                    string f = Path.Combine(dir, name);
+                    if (File.Exists(f) && tried.Add(f))
+                    {
+                        if (new FileInfo(f).Length >= minBytes && predicate(f)) return f;
+                    }
+                }
+            }
+
             string[] files = Directory.GetFiles(dir, "*.r");
-            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+            var infos = new List<FileInfo>(files.Length);
             foreach (string f in files)
             {
-                if (IsPoolFileCandidate(f)) return f;
+                if (!tried.Contains(f))
+                    infos.Add(new FileInfo(f));
+            }
+            infos.Sort((a, b) => DateTime.Compare(b.LastWriteTimeUtc, a.LastWriteTimeUtc));
+            foreach (FileInfo fi in infos)
+            {
+                if (fi.Length >= minBytes && predicate(fi.FullName)) return fi.FullName;
             }
             return "";
         }
 
+        public static string FindPoolPack(string dataRoot)
+        {
+            return FindPoolPack(dataRoot, "");
+        }
+
+        public static string FindPoolPack(string dataRoot, string liveVer)
+        {
+            return FindMatchingPack(dataRoot, "raw_base_package", liveVer, 10000000L, 12, IsPoolFileCandidate);
+        }
+
         public static string FindTablePack(string dataRoot, string langKey)
         {
-            if (string.IsNullOrEmpty(dataRoot)) return "";
-            string dir = Path.Combine(dataRoot, ".res", "raw_streaming_package", "BundleFiles");
-            if (!Directory.Exists(dir)) return "";
-            string[] files = Directory.GetFiles(dir, "*.r");
-            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
-            foreach (string f in files)
-            {
-                if (IsTableFileCandidate(f, langKey)) return f;
-            }
-            return "";
+            return FindTablePack(dataRoot, langKey, "");
+        }
+
+        public static string FindTablePack(string dataRoot, string langKey, string liveVer)
+        {
+            return FindMatchingPack(dataRoot, "raw_streaming_package", liveVer, 5000000L, 0, f => IsTableFileCandidate(f, langKey));
         }
 
         public static Dictionary<string, string> LoadVid1Dict(string gzPath)
@@ -1085,7 +1317,7 @@ namespace AzurPromiliaVIInstaller
         private static bool TryFindSiblingCleanPair(
             string gameRoot, string poolRel, string tableRel,
             int poolLen, uint poolCrc, int tableLen, uint tableCrc,
-            string langKey,
+            string langKey, byte[] seedPool, byte[] seedTable,
             out byte[] cleanPool, out byte[] cleanTable, out Dictionary<int, string> cleanKids)
         {
             cleanPool = null;
@@ -1114,22 +1346,30 @@ namespace AzurPromiliaVIInstaller
                 var poolCands = new List<byte[]>();
                 var tableCands = new List<byte[]>();
                 var seenSha = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (seedPool != null) poolCands.Add(seedPool);
+                if (seedTable != null) tableCands.Add(seedTable);
 
                 foreach (DirectoryInfo dir in backupRoots)
                 {
-                    string pf = Path.Combine(dir.FullName, poolRel.Replace('/', '\\'));
-                    if (File.Exists(pf) && new FileInfo(pf).Length == poolLen)
+                    if (seedPool == null)
                     {
-                        byte[] pb = File.ReadAllBytes(pf);
-                        if (ComputeCrc32(pb) == poolCrc && seenSha.Add("P:" + ComputeBytesSha256(pb)))
-                            poolCands.Add(pb);
+                        string pf = Path.Combine(dir.FullName, poolRel.Replace('/', '\\'));
+                        if (File.Exists(pf) && new FileInfo(pf).Length == poolLen)
+                        {
+                            byte[] pb = File.ReadAllBytes(pf);
+                            if (ComputeCrc32(pb) == poolCrc && seenSha.Add("P:" + ComputeBytesSha256(pb)))
+                                poolCands.Add(pb);
+                        }
                     }
-                    string tf = Path.Combine(dir.FullName, tableRel.Replace('/', '\\'));
-                    if (File.Exists(tf) && new FileInfo(tf).Length == tableLen)
+                    if (seedTable == null)
                     {
-                        byte[] tb = File.ReadAllBytes(tf);
-                        if (ComputeCrc32(tb) == tableCrc && seenSha.Add("T:" + ComputeBytesSha256(tb)))
-                            tableCands.Add(tb);
+                        string tf = Path.Combine(dir.FullName, tableRel.Replace('/', '\\'));
+                        if (File.Exists(tf) && new FileInfo(tf).Length == tableLen)
+                        {
+                            byte[] tb = File.ReadAllBytes(tf);
+                            if (ComputeCrc32(tb) == tableCrc && seenSha.Add("T:" + ComputeBytesSha256(tb)))
+                                tableCands.Add(tb);
+                        }
                     }
                 }
 
@@ -1166,10 +1406,10 @@ namespace AzurPromiliaVIInstaller
             if (string.IsNullOrEmpty(liveVer)) liveVer = "unknown";
 
             log("Đang quét tìm VStringPool và bảng ngôn ngữ theo nội dung (chế độ Động #" + liveVer + ")...");
-            string poolPath = FindPoolPack(dataRoot);
+            string poolPath = FindPoolPack(dataRoot, liveVer);
             if (string.IsNullOrEmpty(poolPath))
                 throw new FileNotFoundException("Không tìm thấy gói VStringPool (.res/raw_base_package/BundleFiles/*.r). Hãy kiểm tra lại thư mục game.");
-            string tablePath = FindTablePack(dataRoot, langKey);
+            string tablePath = FindTablePack(dataRoot, langKey, liveVer);
             if (string.IsNullOrEmpty(tablePath))
                 throw new FileNotFoundException("Không tìm thấy gói bảng ngôn ngữ '" + langKey + "' (.res/raw_streaming_package/BundleFiles/*.r).");
 
@@ -1194,45 +1434,86 @@ namespace AzurPromiliaVIInstaller
             Dictionary<int, string> cleanKids = null;
 
             Dictionary<string, object> prevState = LoadDynamicState(gameRoot, tw);
-            if (prevState != null &&
-                string.Equals(Convert.ToString(prevState["pool_rel"]), poolRel, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(Convert.ToString(prevState["table_rel"]), tableRel, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(Convert.ToString(prevState["pool_patched_sha256"]), livePoolSha, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(Convert.ToString(prevState["table_patched_sha256"]), liveTableSha, StringComparison.OrdinalIgnoreCase) &&
-                File.Exists(bakPoolPath) && File.Exists(bakTablePath))
+            if (prevState != null)
             {
-                byte[] bp = File.ReadAllBytes(bakPoolPath);
-                byte[] bt = File.ReadAllBytes(bakTablePath);
-                if (bp.Length == livePool.Length && ComputeCrc32(bp) == poolCrc &&
-                    bt.Length == liveTable.Length && ComputeCrc32(bt) == tableCrc &&
-                    string.Equals(ComputeBytesSha256(bp), Convert.ToString(prevState["pool_source_sha256"]), StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(ComputeBytesSha256(bt), Convert.ToString(prevState["table_source_sha256"]), StringComparison.OrdinalIgnoreCase))
+                string prevVer = prevState.ContainsKey("resource_version") ? Convert.ToString(prevState["resource_version"]) : "";
+                string prevBakRoot = !string.IsNullOrEmpty(prevVer)
+                    ? Path.Combine(GetBackupBaseDir(gameRoot, tw), prevVer)
+                    : verBackupDir;
+                string prevPoolRel = prevState.ContainsKey("pool_rel") ? Convert.ToString(prevState["pool_rel"]) : "";
+                string prevTableRel = prevState.ContainsKey("table_rel") ? Convert.ToString(prevState["table_rel"]) : "";
+                string prevPoolPatchSha = prevState.ContainsKey("pool_patched_sha256") ? Convert.ToString(prevState["pool_patched_sha256"]) : "";
+                string prevTablePatchSha = prevState.ContainsKey("table_patched_sha256") ? Convert.ToString(prevState["table_patched_sha256"]) : "";
+                string prevPoolSrcSha = prevState.ContainsKey("pool_source_sha256") ? Convert.ToString(prevState["pool_source_sha256"]) : "";
+                string prevTableSrcSha = prevState.ContainsKey("table_source_sha256") ? Convert.ToString(prevState["table_source_sha256"]) : "";
+
+                string stateBakPool = File.Exists(bakPoolPath) ? bakPoolPath : Path.Combine(prevBakRoot, poolRel.Replace('/', '\\'));
+                if (string.Equals(prevPoolRel, poolRel, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(prevPoolPatchSha, livePoolSha, StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrEmpty(prevPoolSrcSha) && File.Exists(stateBakPool))
                 {
-                    cleanPool = bp;
-                    cleanTable = bt;
-                    MeasureViRatio(cleanPool, cleanTable, langKey, out cleanKids);
-                    log("Đang dùng lại bản sao lưu gốc sạch của #" + liveVer + " để patch lại...");
+                    byte[] bp = File.ReadAllBytes(stateBakPool);
+                    if (bp.Length == livePool.Length && ComputeCrc32(bp) == poolCrc &&
+                        string.Equals(ComputeBytesSha256(bp), prevPoolSrcSha, StringComparison.OrdinalIgnoreCase))
+                    {
+                        cleanPool = bp;
+                        if (!File.Exists(bakPoolPath))
+                            WriteAtomicBytesVerified(bakPoolPath, cleanPool, prevPoolSrcSha);
+                        log("Đang dùng lại Pool gốc sạch từ sao lưu trước (#" + liveVer + ")...");
+                    }
+                }
+
+                string stateBakTable = File.Exists(bakTablePath) ? bakTablePath : Path.Combine(prevBakRoot, tableRel.Replace('/', '\\'));
+                if (string.Equals(prevTableRel, tableRel, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(prevTablePatchSha, liveTableSha, StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrEmpty(prevTableSrcSha) && File.Exists(stateBakTable))
+                {
+                    byte[] bt = File.ReadAllBytes(stateBakTable);
+                    if (bt.Length == liveTable.Length && ComputeCrc32(bt) == tableCrc &&
+                        string.Equals(ComputeBytesSha256(bt), prevTableSrcSha, StringComparison.OrdinalIgnoreCase))
+                    {
+                        cleanTable = bt;
+                        if (!File.Exists(bakTablePath))
+                            WriteAtomicBytesVerified(bakTablePath, cleanTable, prevTableSrcSha);
+                        log("Đang dùng lại Bảng ngôn ngữ gốc sạch từ sao lưu trước (#" + liveVer + ")...");
+                    }
                 }
             }
 
-            if (cleanPool == null)
+            if (cleanPool != null && cleanTable != null)
+            {
+                MeasureViRatio(cleanPool, cleanTable, langKey, out cleanKids);
+            }
+            else
             {
                 Dictionary<int, string> liveKids;
                 double viRatio = MeasureViRatio(livePool, liveTable, langKey, out liveKids);
                 if (viRatio <= 0.08)
                 {
-                    cleanPool = livePool;
-                    cleanTable = liveTable;
-                    cleanKids = liveKids;
-                    log("Đang sao lưu file gốc sạch (#" + liveVer + ") trước khi patch...");
-                    WriteAtomicBytesVerified(bakPoolPath, cleanPool, livePoolSha);
-                    WriteAtomicBytesVerified(bakTablePath, cleanTable, liveTableSha);
+                    if (cleanPool == null)
+                    {
+                        cleanPool = livePool;
+                        WriteAtomicBytesVerified(bakPoolPath, cleanPool, livePoolSha);
+                    }
+                    if (cleanTable == null)
+                    {
+                        cleanTable = liveTable;
+                        WriteAtomicBytesVerified(bakTablePath, cleanTable, liveTableSha);
+                    }
+                    if (ReferenceEquals(cleanPool, livePool) && ReferenceEquals(cleanTable, liveTable))
+                        cleanKids = liveKids;
+                    else
+                        MeasureViRatio(cleanPool, cleanTable, langKey, out cleanKids);
+                    log("Đã sao lưu file gốc sạch (#" + liveVer + ") trước khi patch...");
                 }
                 else
                 {
                     log("File hiện tại đang chứa chữ tiếng Việt; đang tìm bản sao lưu gốc sạch...");
+                    byte[] seedPool = cleanPool;
+                    byte[] seedTable = cleanTable;
                     if (!TryFindSiblingCleanPair(gameRoot, poolRel, tableRel,
                         livePool.Length, poolCrc, liveTable.Length, tableCrc, langKey,
+                        seedPool, seedTable,
                         out cleanPool, out cleanTable, out cleanKids))
                     {
                         throw new InvalidOperationException(

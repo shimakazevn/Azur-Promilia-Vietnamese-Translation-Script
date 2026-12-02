@@ -465,6 +465,165 @@ final class DynamicRawPatcher {
         return ti;
     }
 
+    private static final long YOO_MAGIC = 0x00594F4FL;
+    private static final String B38_ALPHA = " 0123456789abcdefghijklmnopqrstuvwxyz.";
+
+    static String decodeBase38(long unsignedVal) {
+        if (unsignedVal == 0L) return "";
+        StringBuilder sb = new StringBuilder(16);
+        long n = unsignedVal;
+        while (n != 0L) {
+            long rem = Long.remainderUnsigned(n, 38L);
+            n = Long.divideUnsigned(n, 38L);
+            sb.append(B38_ALPHA.charAt((int) rem));
+        }
+        return sb.reverse().toString();
+    }
+
+    private static int skipYooString(byte[] raw, java.nio.ByteBuffer buf, int pos) {
+        if (pos < 0 || pos + 2 > raw.length) return -1;
+        int len = buf.getShort(pos) & 0xFFFF;
+        int next = pos + 2 + len;
+        return (next <= raw.length) ? next : -1;
+    }
+
+    private static byte[] readManifestBytesAutoInflate(File manifestFile) throws IOException {
+        byte[] raw = readAllBytesCapped(manifestFile, 64 * 1024 * 1024);
+        if (raw.length >= 2 && (raw[0] & 0xFF) == 0x1F && (raw[1] & 0xFF) == 0x8B) {
+            try (java.util.zip.GZIPInputStream gis = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(raw));
+                 ByteArrayOutputStream bos = new ByteArrayOutputStream(Math.max(4096, raw.length * 2))) {
+                byte[] buf = new byte[16384];
+                int r;
+                while ((r = gis.read(buf)) >= 0) {
+                    if (bos.size() + r > 64 * 1024 * 1024) {
+                        throw new IOException("Manifest vượt quá giới hạn 64MB sau giải nén");
+                    }
+                    bos.write(buf, 0, r);
+                }
+                return bos.toByteArray();
+            }
+        }
+        return raw;
+    }
+
+    private static byte[] readAllBytesCapped(File f, int maxBytes) throws IOException {
+        long len = f.length();
+        if (len <= 0 || len > maxBytes) {
+            throw new IOException("Kích thước file bất thường: " + len);
+        }
+        byte[] data = new byte[(int) len];
+        try (FileInputStream fis = new FileInputStream(f)) {
+            int off = 0;
+            while (off < data.length) {
+                int r = fis.read(data, off, data.length - off);
+                if (r < 0) break;
+                off += r;
+            }
+            if (off != data.length) {
+                return java.util.Arrays.copyOf(data, off);
+            }
+        }
+        return data;
+    }
+
+    /**
+     * Phân tích manifest nhị phân YooAsset 2.3.1 (OOY\0) để lấy danh sách tên pack .r đang active.
+     * Pack ứng với preferredBundleIndex (nếu hợp lệ và đủ minPackSize) được đặt lên đầu danh sách.
+     */
+    static List<String> parseYooManifestActivePacks(File manifestFile, long minPackSize, int preferredBundleIndex) {
+        List<String> out = new ArrayList<>();
+        if (manifestFile == null || !manifestFile.isFile()) return out;
+        try {
+            byte[] raw = readManifestBytesAutoInflate(manifestFile);
+            if (raw.length < 24) return out;
+            java.nio.ByteBuffer buf = java.nio.ByteBuffer.wrap(raw).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            if ((buf.getInt(0) & 0xFFFFFFFFL) != YOO_MAGIC) return out;
+
+            int pos = skipYooString(raw, buf, 4); // format
+            if (pos < 0 || pos + 11 > raw.length) return out;
+            pos += 3; // 3 flags bytes
+            pos += 8; // name_style + bundle_type
+            for (int i = 0; i < 4; i++) { // pipeline, package, version, note
+                pos = skipYooString(raw, buf, pos);
+                if (pos < 0) return out;
+            }
+
+            if (pos + 4 > raw.length) return out;
+            int assetCount = buf.getInt(pos);
+            pos += 4;
+            if (assetCount < 0 || (long) assetCount * 24L > raw.length - pos) return out;
+            pos += assetCount * 24;
+
+            if (pos + 4 > raw.length) return out;
+            int adpCount = buf.getInt(pos);
+            pos += 4;
+            if (adpCount < 0 || (long) adpCount * 4L > raw.length - pos) return out;
+            pos += adpCount * 4;
+
+            if (pos + 4 > raw.length) return out;
+            int bundleCount = buf.getInt(pos);
+            pos += 4;
+            if (bundleCount < 0 || (long) bundleCount * 56L > raw.length - pos) return out;
+            int bundlesStart = pos;
+            pos += bundleCount * 56;
+
+            if (pos + 4 > raw.length) return out;
+            int brpCount = buf.getInt(pos);
+            pos += 4;
+            if (brpCount < 0 || (long) brpCount * 4L > raw.length - pos) return out;
+            pos += brpCount * 4;
+
+            if (pos + 4 > raw.length) return out;
+            int hashCount = buf.getInt(pos);
+            pos += 4;
+            if (hashCount < 0 || (long) hashCount * 16L > raw.length - pos) return out;
+            pos += hashCount * 16;
+
+            if (pos + 4 > raw.length) return out;
+            int packCount = buf.getInt(pos);
+            pos += 4;
+            if (packCount < 0 || (long) packCount * 48L > raw.length - pos) return out;
+            int packsStart = pos;
+
+            java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
+            if (preferredBundleIndex >= 0 && preferredBundleIndex < bundleCount) {
+                int prefPackId = buf.getInt(bundlesStart + preferredBundleIndex * 56 + 32);
+                if (prefPackId >= 0 && prefPackId < packCount) {
+                    int pkOff = packsStart + prefPackId * 48;
+                    long pkSize = buf.getLong(pkOff + 32);
+                    if (pkSize >= minPackSize) {
+                        String pName = (decodeBase38(buf.getLong(pkOff)) + decodeBase38(buf.getLong(pkOff + 8))).trim();
+                        if (!pName.isEmpty()) {
+                            if (!pName.endsWith(".r")) pName = pName + ".r";
+                            seen.add(pName);
+                        }
+                    }
+                }
+            }
+
+            List<long[]> candidates = new ArrayList<>();
+            for (int i = 0; i < packCount; i++) {
+                int pkOff = packsStart + i * 48;
+                long pkSize = buf.getLong(pkOff + 32);
+                if (pkSize >= minPackSize) {
+                    candidates.add(new long[]{i, pkSize});
+                }
+            }
+            java.util.Collections.sort(candidates, (a, b) -> Long.compare(b[1], a[1]));
+            for (long[] c : candidates) {
+                int pkOff = packsStart + (int) c[0] * 48;
+                String pName = (decodeBase38(buf.getLong(pkOff)) + decodeBase38(buf.getLong(pkOff + 8))).trim();
+                if (!pName.isEmpty()) {
+                    if (!pName.endsWith(".r")) pName = pName + ".r";
+                    seen.add(pName);
+                }
+            }
+            out.addAll(seen);
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
     static boolean isLangTableFile(File f, String langKey) {
         if (f == null || !f.isFile() || f.length() < 5000000L || f.length() > Integer.MAX_VALUE) return false;
         int probeLen = (int) Math.min(f.length(), 4120L + 524288L);

@@ -634,6 +634,122 @@ final class ShizukuShellBackend {
         return out;
     }
 
+    /**
+     * Trích xuất file manifest 0release_<pkgName>_<version>.bytes (ưu tiên trong ManifestFiles/) ra file cục bộ.
+     */
+    static boolean copyPackageManifestToLocal(String gameFilesDir, String pkgName, String version, File localDest) {
+        try {
+            File parent = localDest.getParentFile();
+            if (parent != null && !parent.isDirectory()) parent.mkdirs();
+            if (localDest.exists()) localDest.delete();
+            String script = "gf=\"$1\"; pkg=\"$2\"; ver=\"$3\"; dst=\"$4\"\n"
+                    + "mfdir=\"$gf/.res/$pkg/ManifestFiles\"\n"
+                    + "src=\"\"\n"
+                    + "if [ -n \"$ver\" ] && [ -f \"$mfdir/0release_${pkg}_${ver}.bytes\" ]; then\n"
+                    + "  src=\"$mfdir/0release_${pkg}_${ver}.bytes\"\n"
+                    + "elif [ -n \"$ver\" ] && [ -f \"$gf/.res/$pkg/0release_${pkg}_${ver}.bytes\" ]; then\n"
+                    + "  src=\"$gf/.res/$pkg/0release_${pkg}_${ver}.bytes\"\n"
+                    + "else\n"
+                    + "  for f in $(ls -t \"$mfdir\"/0release_\"$pkg\"_*.bytes \"$gf/.res/$pkg\"/0release_\"$pkg\"_*.bytes 2>/dev/null || true); do\n"
+                    + "    [ -f \"$f\" ] && { src=\"$f\"; break; }\n"
+                    + "  done\n"
+                    + "fi\n"
+                    + "[ -n \"$src\" ] || { echo 'ERR:MISSING'; exit 1; }\n"
+                    + "cp -f \"$src\" \"$dst\" || { echo 'ERR:CP'; exit 1; }\n"
+                    + "chmod 666 \"$dst\" 2>/dev/null || true\n"
+                    + "echo 'OK'\n";
+            ExecResult r = exec("sh", "-c", script, "sh", gameFilesDir, pkgName,
+                    version == null ? "" : version.trim(), localDest.getAbsolutePath());
+            return r.exitCode == 0 && r.stdout.trim().endsWith("OK") && localDest.isFile() && localDest.length() > 0;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void parseMMapPackStdout(String stdout, List<String> out) {
+        if (stdout == null) return;
+        for (String rawLine : stdout.split("\n")) {
+            String line = rawLine.trim();
+            if (!line.isEmpty() && line.contains("|")) out.add(line);
+        }
+    }
+
+    private static void runMMapProbeBatch(String gameFilesDir, String pkgName, long minBytes,
+                                          List<String> names, List<String> out) throws Exception {
+        if (names == null || names.isEmpty()) return;
+        List<String> argv = new ArrayList<>(6 + names.size());
+        argv.add("sh");
+        argv.add("-c");
+        String script = "gf=\"$1\"; pkg=\"$2\"; min=\"$3\"; shift 3\n"
+                + "dir=\"$gf/.res/$pkg/BundleFiles\"\n"
+                + "[ -d \"$dir\" ] || exit 0\n"
+                + "for name in \"$@\"; do\n"
+                + "  f=\"$dir/$name\"\n"
+                + "  [ -f \"$f\" ] || continue\n"
+                + "  sz=$(stat -c %s \"$f\" 2>/dev/null || wc -c < \"$f\")\n"
+                + "  if [ \"$sz\" -ge \"$min\" ] 2>/dev/null; then\n"
+                + "    hd=$(od -An -tx1 -N8 \"$f\" 2>/dev/null | tr -d ' \\t\\r\\n')\n"
+                + "    [ \"$hd\" = \"0100000010100000\" ] || continue\n"
+                + "    sh=$(sha256sum \"$f\" | while read h _; do echo \"$h\"; break; done)\n"
+                + "    printf '%s|%s|%s\\n' \"$pkg/BundleFiles/$name\" \"$sz\" \"$sh\"\n"
+                + "  fi\n"
+                + "done\n";
+        argv.add(script);
+        argv.add("sh");
+        argv.add(gameFilesDir);
+        argv.add(pkgName);
+        argv.add(Long.toString(minBytes));
+        argv.addAll(names);
+        ExecResult r = exec(argv.toArray(new String[0]));
+        if (r.exitCode == 0) {
+            parseMMapPackStdout(r.stdout, out);
+        }
+    }
+
+    /**
+     * Liệt kê pack .r MMap (>= minBytes) theo thứ tự ưu tiên từ manifest đang active (chỉ hash sau khi khớp header MMap).
+     * Fallback về ls -t (mới nhất trước) nếu không đọc được manifest hoặc không tìm thấy file nào khớp manifest.
+     */
+    static List<String> listActiveMMapPacks(String gameFilesDir, String pkgName,
+                                            List<String> activeNamesOrdered, long minBytes) {
+        List<String> out = new ArrayList<>();
+        try {
+            if (activeNamesOrdered != null && !activeNamesOrdered.isEmpty()) {
+                int firstEnd = Math.min(32, activeNamesOrdered.size());
+                runMMapProbeBatch(gameFilesDir, pkgName, minBytes, activeNamesOrdered.subList(0, firstEnd), out);
+                if (!out.isEmpty()) return out;
+
+                for (int start = firstEnd; start < activeNamesOrdered.size(); start += 200) {
+                    int end = Math.min(start + 200, activeNamesOrdered.size());
+                    runMMapProbeBatch(gameFilesDir, pkgName, minBytes, activeNamesOrdered.subList(start, end), out);
+                    if (!out.isEmpty()) return out;
+                }
+            }
+
+            String fallbackScript = "gf=\"$1\"; pkg=\"$2\"; min=\"$3\"\n"
+                    + "dir=\"$gf/.res/$pkg/BundleFiles\"\n"
+                    + "cd \"$dir\" 2>/dev/null || exit 0\n"
+                    + "for name in $(ls -t 2>/dev/null || true); do\n"
+                    + "  case \"$name\" in *.r) ;; *) continue;; esac\n"
+                    + "  f=\"$dir/$name\"\n"
+                    + "  [ -f \"$f\" ] || continue\n"
+                    + "  sz=$(stat -c %s \"$f\" 2>/dev/null || wc -c < \"$f\")\n"
+                    + "  if [ \"$sz\" -ge \"$min\" ] 2>/dev/null; then\n"
+                    + "    hd=$(od -An -tx1 -N8 \"$f\" 2>/dev/null | tr -d ' \\t\\r\\n')\n"
+                    + "    [ \"$hd\" = \"0100000010100000\" ] || continue\n"
+                    + "    sh=$(sha256sum \"$f\" | while read h _; do echo \"$h\"; break; done)\n"
+                    + "    printf '%s|%s|%s\\n' \"$pkg/BundleFiles/$name\" \"$sz\" \"$sh\"\n"
+                    + "  fi\n"
+                    + "done\n";
+            ExecResult r = exec("sh", "-c", fallbackScript, "sh", gameFilesDir, pkgName, Long.toString(minBytes));
+            if (r.exitCode == 0) {
+                parseMMapPackStdout(r.stdout, out);
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
     static String[] probeGameFileStat(String gameFilesDir, String relInsideFiles) {
         try {
             String script = "p=\"$1/$2\"\n"
@@ -713,6 +829,7 @@ final class ShizukuShellBackend {
                 + "th=$(sha256sum \"$tmp\" | while read h _; do echo \"$h\"; break; done)\n"
                 + "[ \"$ts\" = \"$exp_sz\" ] && [ \"$th\" = \"$tgt_sha\" ] || { rm -f \"$tmp\"; echo 'ERR:TMPSHA'; exit 1; }\n"
                 + "mv -f \"$tmp\" \"$dest\" || { rm -f \"$dest\" && mv -f \"$tmp\" \"$dest\"; } || { cp -f \"$stg\" \"$dest\" && rm -f \"$tmp\"; }\n"
+                + "chmod 666 \"$dest\" 2>/dev/null || true\n"
                 + "fs=$(stat -c %s \"$dest\" 2>/dev/null || wc -c < \"$dest\")\n"
                 + "fh=$(sha256sum \"$dest\" | while read h _; do echo \"$h\"; break; done)\n"
                 + "[ \"$fs\" = \"$exp_sz\" ] && [ \"$fh\" = \"$tgt_sha\" ] || { echo 'ERR:FINALSHA'; exit 1; }\n"
@@ -825,6 +942,7 @@ final class ShizukuShellBackend {
                     + "tmp=\"${dest}.vitmp\"\n"
                     + "cp -f \"$bak\" \"$tmp\" || { rm -f \"$tmp\"; echo 'ERR:CP'; exit 1; }\n"
                     + "mv -f \"$tmp\" \"$dest\" || { rm -f \"$dest\" && mv -f \"$tmp\" \"$dest\"; } || { cp -f \"$bak\" \"$dest\" && rm -f \"$tmp\"; }\n"
+                    + "chmod 666 \"$dest\" 2>/dev/null || true\n"
                     + "fh=$(sha256sum \"$dest\" | while read h _; do echo \"$h\"; break; done)\n"
                     + "[ \"$fh\" = \"$src_sha\" ] && echo 'OK' || { echo 'ERR:SHA'; exit 1; }\n";
             int restored = 0;

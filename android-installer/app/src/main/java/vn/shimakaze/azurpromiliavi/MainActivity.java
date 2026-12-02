@@ -1408,7 +1408,7 @@ public class MainActivity extends Activity {
                     out.put("version", tag);
                     out.put("notes", rel.optString("body", ""));
                     JSONObject an = new JSONObject();
-                    an.put("resource_version", "3299060");
+                    an.put("resource_version", "3330234");
                     an.put("filename", zipName);
                     an.put("size", zipSize);
                     an.put("sha256", "");
@@ -1724,7 +1724,7 @@ public class MainActivity extends Activity {
             JSONObject u = getUncensoredRemoteObj();
             if (u != null && u.optJSONArray("files") != null && u.optJSONArray("files").length() > 0) {
                 JSONObject p = new JSONObject();
-                p.put("resource_version", u.optString("resource_version", "3299060"));
+                p.put("resource_version", u.optString("resource_version", "3330234"));
                 p.put("files", u.getJSONArray("files"));
                 return p.toString();
             }
@@ -2359,38 +2359,57 @@ public class MainActivity extends Activity {
                     throw new RuntimeException("Chưa có từ điển vi-dict-jp.bin.gz. Hãy bấm 'Check cập nhật' khi có mạng hoặc chọn gói .ZIP có chứa từ điển.");
                 }
 
-                // 2. Quét pack lớn theo nội dung (VStringPool & Language Table JP)
-                setProgressUi(true, 15, "Đang quét pack chuỗi & bảng ngôn ngữ JP...");
+                // 2. Quét pack lớn theo manifest đang active (VStringPool & Language Table JP)
+                setProgressUi(true, 15, "Đang đọc manifest & quét pack ngôn ngữ JP...");
                 log("Đang quét nội dung dữ liệu game (" + effectiveVer + ")...");
-                List<String> basePacks = ShizukuShellBackend.listLargePackFiles(gf, "raw_base_package", 10_000_000L);
-                List<String> streamPacks = ShizukuShellBackend.listLargePackFiles(gf, "raw_streaming_package", 5_000_000L);
+                File baseMf = new File(staging, "manifest_base.bytes");
+                File streamMf = new File(staging, "manifest_stream.bytes");
+                List<String> activeBaseNames = new ArrayList<>();
+                List<String> activeStreamNames = new ArrayList<>();
+                if (ShizukuShellBackend.copyPackageManifestToLocal(gf, "raw_base_package", effectiveVer, baseMf)) {
+                    activeBaseNames = DynamicRawPatcher.parseYooManifestActivePacks(baseMf, 10_000_000L, 12);
+                }
+                if (baseMf.exists()) baseMf.delete();
+                if (ShizukuShellBackend.copyPackageManifestToLocal(gf, "raw_streaming_package", effectiveVer, streamMf)) {
+                    activeStreamNames = DynamicRawPatcher.parseYooManifestActivePacks(streamMf, 5_000_000L, 0);
+                }
+                if (streamMf.exists()) streamMf.delete();
+                log("Manifest active packs: base=" + activeBaseNames.size() + " | streaming=" + activeStreamNames.size());
+
+                List<String> basePacks = ShizukuShellBackend.listActiveMMapPacks(gf, "raw_base_package", activeBaseNames, 10_000_000L);
+                List<String> streamPacks = ShizukuShellBackend.listActiveMMapPacks(gf, "raw_streaming_package", activeStreamNames, 5_000_000L);
 
                 File livePoolFile = new File(staging, "live_pool.r");
                 File probePool = new File(staging, "probe_pool.r");
                 String poolRelUnderRes = null;
                 long poolLiveSize = 0;
                 String poolLiveSha = "";
-                for (String item : basePacks) {
-                    String[] parts = item.split("\\|", -1);
-                    String rawRel = parts[0].trim();
-                    if (rawRel.isEmpty()) continue;
-                    String relUnderRes = rawRel.startsWith(".res/") ? rawRel.substring(5) : rawRel;
-                    if (probePool.exists()) probePool.delete();
-                    ShizukuShellBackend.copyGameRelativeToLocal(gf, ".res/" + relUnderRes, probePool);
-                    if (probePool.isFile() && probePool.length() > 0 && DynamicRawPatcher.isVStringPoolFile(probePool)) {
-                        if (livePoolFile.exists()) livePoolFile.delete();
-                        if (!probePool.renameTo(livePoolFile)) {
-                            copyFile(probePool, livePoolFile);
-                            probePool.delete();
+                for (int pass = 0; pass < 2 && poolRelUnderRes == null; pass++) {
+                    List<String> candList = (pass == 0) ? basePacks
+                            : (activeBaseNames.isEmpty() ? java.util.Collections.emptyList()
+                            : ShizukuShellBackend.listActiveMMapPacks(gf, "raw_base_package", null, 10_000_000L));
+                    for (String item : candList) {
+                        String[] parts = item.split("\\|", -1);
+                        String rawRel = parts[0].trim();
+                        if (rawRel.isEmpty()) continue;
+                        String relUnderRes = rawRel.startsWith(".res/") ? rawRel.substring(5) : rawRel;
+                        if (probePool.exists()) probePool.delete();
+                        ShizukuShellBackend.copyGameRelativeToLocal(gf, ".res/" + relUnderRes, probePool);
+                        if (probePool.isFile() && probePool.length() > 0 && DynamicRawPatcher.isVStringPoolFile(probePool)) {
+                            if (livePoolFile.exists()) livePoolFile.delete();
+                            if (!probePool.renameTo(livePoolFile)) {
+                                copyFile(probePool, livePoolFile);
+                                probePool.delete();
+                            }
+                            poolRelUnderRes = relUnderRes;
+                            poolLiveSize = parts.length > 1 ? parseLongSafe(parts[1]) : livePoolFile.length();
+                            if (poolLiveSize <= 0) poolLiveSize = livePoolFile.length();
+                            poolLiveSha = (parts.length > 2 ? parts[2].trim() : "").toLowerCase(Locale.ROOT);
+                            if (poolLiveSha.isEmpty()) poolLiveSha = sha256File(livePoolFile);
+                            break;
                         }
-                        poolRelUnderRes = relUnderRes;
-                        poolLiveSize = parts.length > 1 ? parseLongSafe(parts[1]) : livePoolFile.length();
-                        if (poolLiveSize <= 0) poolLiveSize = livePoolFile.length();
-                        poolLiveSha = (parts.length > 2 ? parts[2].trim() : "").toLowerCase(Locale.ROOT);
-                        if (poolLiveSha.isEmpty()) poolLiveSha = sha256File(livePoolFile);
-                        break;
+                        if (probePool.exists()) probePool.delete();
                     }
-                    if (probePool.exists()) probePool.delete();
                 }
 
                 setProgressUi(true, 28, "Đang định vị bảng ngôn ngữ JP...");
@@ -2399,27 +2418,32 @@ public class MainActivity extends Activity {
                 String tableRelUnderRes = null;
                 long tableLiveSize = 0;
                 String tableLiveSha = "";
-                for (String item : streamPacks) {
-                    String[] parts = item.split("\\|", -1);
-                    String rawRel = parts[0].trim();
-                    if (rawRel.isEmpty()) continue;
-                    String relUnderRes = rawRel.startsWith(".res/") ? rawRel.substring(5) : rawRel;
-                    if (probeTable.exists()) probeTable.delete();
-                    ShizukuShellBackend.copyGameRelativeToLocal(gf, ".res/" + relUnderRes, probeTable);
-                    if (probeTable.isFile() && probeTable.length() > 0 && DynamicRawPatcher.isLangTableFile(probeTable, "jp")) {
-                        if (liveTableFile.exists()) liveTableFile.delete();
-                        if (!probeTable.renameTo(liveTableFile)) {
-                            copyFile(probeTable, liveTableFile);
-                            probeTable.delete();
+                for (int pass = 0; pass < 2 && tableRelUnderRes == null; pass++) {
+                    List<String> candList = (pass == 0) ? streamPacks
+                            : (activeStreamNames.isEmpty() ? java.util.Collections.emptyList()
+                            : ShizukuShellBackend.listActiveMMapPacks(gf, "raw_streaming_package", null, 5_000_000L));
+                    for (String item : candList) {
+                        String[] parts = item.split("\\|", -1);
+                        String rawRel = parts[0].trim();
+                        if (rawRel.isEmpty()) continue;
+                        String relUnderRes = rawRel.startsWith(".res/") ? rawRel.substring(5) : rawRel;
+                        if (probeTable.exists()) probeTable.delete();
+                        ShizukuShellBackend.copyGameRelativeToLocal(gf, ".res/" + relUnderRes, probeTable);
+                        if (probeTable.isFile() && probeTable.length() > 0 && DynamicRawPatcher.isLangTableFile(probeTable, "jp")) {
+                            if (liveTableFile.exists()) liveTableFile.delete();
+                            if (!probeTable.renameTo(liveTableFile)) {
+                                copyFile(probeTable, liveTableFile);
+                                probeTable.delete();
+                            }
+                            tableRelUnderRes = relUnderRes;
+                            tableLiveSize = parts.length > 1 ? parseLongSafe(parts[1]) : liveTableFile.length();
+                            if (tableLiveSize <= 0) tableLiveSize = liveTableFile.length();
+                            tableLiveSha = (parts.length > 2 ? parts[2].trim() : "").toLowerCase(Locale.ROOT);
+                            if (tableLiveSha.isEmpty()) tableLiveSha = sha256File(liveTableFile);
+                            break;
                         }
-                        tableRelUnderRes = relUnderRes;
-                        tableLiveSize = parts.length > 1 ? parseLongSafe(parts[1]) : liveTableFile.length();
-                        if (tableLiveSize <= 0) tableLiveSize = liveTableFile.length();
-                        tableLiveSha = (parts.length > 2 ? parts[2].trim() : "").toLowerCase(Locale.ROOT);
-                        if (tableLiveSha.isEmpty()) tableLiveSha = sha256File(liveTableFile);
-                        break;
+                        if (probeTable.exists()) probeTable.delete();
                     }
-                    if (probeTable.exists()) probeTable.delete();
                 }
 
                 if (poolRelUnderRes == null || tableRelUnderRes == null) {
@@ -2427,13 +2451,14 @@ public class MainActivity extends Activity {
                 }
                 log("Tìm thấy pool=" + poolRelUnderRes + " | table=" + tableRelUnderRes);
 
-                // 3. Xác định cặp file gốc sạch (từ state động cũ, file live gốc, hoặc backup anh em)
+                // 3. Xác định bản gốc sạch độc lập cho từng file (hỗ trợ tự sửa nếu 1 file đã patch, file kia chưa patch)
                 setProgressUi(true, 38, "Đang kiểm tra bản gốc sạch để sao lưu...");
                 File cleanPool = new File(staging, "clean_pool.r");
                 File cleanTable = new File(staging, "clean_table.r");
                 String origPoolSha = "";
                 String origTableSha = "";
-                boolean resolvedClean = false;
+                boolean cleanPoolReady = false;
+                boolean cleanTableReady = false;
 
                 JSONObject prevDyn = ShizukuShellBackend.readDynamicState(gf);
                 if (prevDyn != null) {
@@ -2444,32 +2469,46 @@ public class MainActivity extends Activity {
                     String prevTablePatchSha = prevDyn.optString("table_patched_sha256", "").toLowerCase(Locale.ROOT);
                     String prevPoolSrcSha = prevDyn.optString("pool_source_sha256", "").toLowerCase(Locale.ROOT);
                     String prevTableSrcSha = prevDyn.optString("table_source_sha256", "").toLowerCase(Locale.ROOT);
-                    if (!prevVer.isEmpty()
-                            && poolRelUnderRes.equals(prevPoolRel) && tableRelUnderRes.equals(prevTableRel)
-                            && poolLiveSha.equals(prevPoolPatchSha) && tableLiveSha.equals(prevTablePatchSha)
-                            && !prevPoolSrcSha.isEmpty() && !prevTableSrcSha.isEmpty()) {
-                        ShizukuShellBackend.copyGameRelativeToLocal(gf, ".vi-android-dynamic-backup-" + prevVer + "/" + prevPoolRel, cleanPool);
-                        ShizukuShellBackend.copyGameRelativeToLocal(gf, ".vi-android-dynamic-backup-" + prevVer + "/" + prevTableRel, cleanTable);
-                        if (cleanPool.isFile() && cleanTable.isFile()
-                                && sha256File(cleanPool).equals(prevPoolSrcSha)
-                                && sha256File(cleanTable).equals(prevTableSrcSha)) {
-                            origPoolSha = prevPoolSrcSha;
-                            origTableSha = prevTableSrcSha;
-                            resolvedClean = true;
-                            log("Tái sử dụng bản gốc sạch từ sao lưu Việt hóa Động trước.");
+                    if (!prevVer.isEmpty()) {
+                        if (poolRelUnderRes.equals(prevPoolRel) && poolLiveSha.equals(prevPoolPatchSha) && !prevPoolSrcSha.isEmpty()) {
+                            try {
+                                ShizukuShellBackend.copyGameRelativeToLocal(gf, ".vi-android-dynamic-backup-" + prevVer + "/" + prevPoolRel, cleanPool);
+                                if (cleanPool.isFile() && sha256File(cleanPool).equals(prevPoolSrcSha)) {
+                                    origPoolSha = prevPoolSrcSha;
+                                    cleanPoolReady = true;
+                                    log("Tái sử dụng pool gốc sạch từ sao lưu Việt hóa Động trước.");
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                        if (tableRelUnderRes.equals(prevTableRel) && tableLiveSha.equals(prevTablePatchSha) && !prevTableSrcSha.isEmpty()) {
+                            try {
+                                ShizukuShellBackend.copyGameRelativeToLocal(gf, ".vi-android-dynamic-backup-" + prevVer + "/" + prevTableRel, cleanTable);
+                                if (cleanTable.isFile() && sha256File(cleanTable).equals(prevTableSrcSha)) {
+                                    origTableSha = prevTableSrcSha;
+                                    cleanTableReady = true;
+                                    log("Tái sử dụng bảng ngôn ngữ gốc sạch từ sao lưu Việt hóa Động trước.");
+                                }
+                            } catch (Throwable ignored) {
+                            }
                         }
                     }
                 }
 
-                if (!resolvedClean) {
+                if (!cleanPoolReady || !cleanTableReady) {
                     double liveRatio = DynamicRawPatcher.measureViRatioFromPair(livePoolFile, liveTableFile, "jp");
                     if (liveRatio <= 0.08) {
-                        copyFile(livePoolFile, cleanPool);
-                        copyFile(liveTableFile, cleanTable);
-                        origPoolSha = poolLiveSha;
-                        origTableSha = tableLiveSha;
-                        resolvedClean = true;
-                        log(String.format(Locale.US, "File game đang ở trạng thái gốc sạch (tỉ lệ VI %.1f%%).", liveRatio * 100.0));
+                        if (!cleanPoolReady) {
+                            copyFile(livePoolFile, cleanPool);
+                            origPoolSha = poolLiveSha;
+                            cleanPoolReady = true;
+                        }
+                        if (!cleanTableReady) {
+                            copyFile(liveTableFile, cleanTable);
+                            origTableSha = tableLiveSha;
+                            cleanTableReady = true;
+                        }
+                        log(String.format(Locale.US, "Đã xác nhận dữ liệu gốc sạch cho phần chưa sao lưu (tỉ lệ VI %.1f%%).", liveRatio * 100.0));
                     } else {
                         List<String> bakDirs = ShizukuShellBackend.listSiblingBackupCandidateDirs(gf);
                         File candPool = new File(staging, "cand_pool.r");
@@ -2478,32 +2517,61 @@ public class MainActivity extends Activity {
                             if (bakDir == null || bakDir.trim().isEmpty()) continue;
                             String normBak = bakDir.trim();
                             if (normBak.endsWith("/")) normBak = normBak.substring(0, normBak.length() - 1);
-                            String[] pStat = ShizukuShellBackend.probeGameFileStat(gf, normBak + "/" + poolRelUnderRes);
-                            String[] tStat = ShizukuShellBackend.probeGameFileStat(gf, normBak + "/" + tableRelUnderRes);
-                            if (parseLongSafe(pStat[0]) != poolLiveSize || parseLongSafe(tStat[0]) != tableLiveSize) {
-                                continue;
-                            }
-                            if (candPool.exists()) candPool.delete();
-                            if (candTable.exists()) candTable.delete();
-                            ShizukuShellBackend.copyGameRelativeToLocal(gf, normBak + "/" + poolRelUnderRes, candPool);
-                            ShizukuShellBackend.copyGameRelativeToLocal(gf, normBak + "/" + tableRelUnderRes, candTable);
-                            if (candPool.isFile() && candTable.isFile()
-                                    && candPool.length() == poolLiveSize && candTable.length() == tableLiveSize) {
-                                double bakRatio = DynamicRawPatcher.measureViRatioFromPair(candPool, candTable, "jp");
-                                if (bakRatio <= 0.05) {
-                                    copyFile(candPool, cleanPool);
-                                    copyFile(candTable, cleanTable);
-                                    origPoolSha = sha256File(cleanPool);
-                                    origTableSha = sha256File(cleanTable);
-                                    resolvedClean = true;
-                                    log("Tìm thấy bản gốc sạch khớp kích thước từ thư mục sao lưu " + normBak + ".");
-                                    break;
+
+                            boolean havePoolCand = cleanPoolReady;
+                            if (!havePoolCand) {
+                                String[] pStat = ShizukuShellBackend.probeGameFileStat(gf, normBak + "/" + poolRelUnderRes);
+                                if (parseLongSafe(pStat[0]) == poolLiveSize) {
+                                    if (candPool.exists()) candPool.delete();
+                                    try {
+                                        ShizukuShellBackend.copyGameRelativeToLocal(gf, normBak + "/" + poolRelUnderRes, candPool);
+                                        if (candPool.isFile() && candPool.length() == poolLiveSize
+                                                && DynamicRawPatcher.isVStringPoolFile(candPool)) {
+                                            havePoolCand = true;
+                                        }
+                                    } catch (Throwable ignored) {
+                                    }
                                 }
+                            }
+
+                            boolean haveTableCand = cleanTableReady;
+                            if (!haveTableCand) {
+                                String[] tStat = ShizukuShellBackend.probeGameFileStat(gf, normBak + "/" + tableRelUnderRes);
+                                if (parseLongSafe(tStat[0]) == tableLiveSize) {
+                                    if (candTable.exists()) candTable.delete();
+                                    try {
+                                        ShizukuShellBackend.copyGameRelativeToLocal(gf, normBak + "/" + tableRelUnderRes, candTable);
+                                        if (candTable.isFile() && candTable.length() == tableLiveSize
+                                                && DynamicRawPatcher.isLangTableFile(candTable, "jp")) {
+                                            haveTableCand = true;
+                                        }
+                                    } catch (Throwable ignored) {
+                                    }
+                                }
+                            }
+
+                            if (!havePoolCand || !haveTableCand) continue;
+                            File evalPool = cleanPoolReady ? cleanPool : candPool;
+                            File evalTable = cleanTableReady ? cleanTable : candTable;
+                            double bakRatio = DynamicRawPatcher.measureViRatioFromPair(evalPool, evalTable, "jp");
+                            if (bakRatio <= 0.05) {
+                                if (!cleanPoolReady) {
+                                    copyFile(candPool, cleanPool);
+                                    origPoolSha = sha256File(cleanPool);
+                                    cleanPoolReady = true;
+                                }
+                                if (!cleanTableReady) {
+                                    copyFile(candTable, cleanTable);
+                                    origTableSha = sha256File(cleanTable);
+                                    cleanTableReady = true;
+                                }
+                                log("Khôi phục bản gốc sạch từ thư mục sao lưu " + normBak + ".");
+                                break;
                             }
                         }
                         if (candPool.exists()) candPool.delete();
                         if (candTable.exists()) candTable.delete();
-                        if (!resolvedClean) {
+                        if (!cleanPoolReady || !cleanTableReady) {
                             throw new RuntimeException(String.format(Locale.US,
                                     "Dữ liệu game hiện tại đã được Việt hóa (tỉ lệ VI %.1f%%) nhưng không tìm thấy bản sao lưu gốc khớp phiên bản %s.\n\nVui lòng dùng chức năng Verify / Repair trong game để tải lại file gốc rồi cài Việt hóa Động.",
                                     liveRatio * 100.0, effectiveVer));
