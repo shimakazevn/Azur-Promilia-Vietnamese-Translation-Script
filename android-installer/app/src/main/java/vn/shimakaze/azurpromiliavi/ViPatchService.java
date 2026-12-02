@@ -242,8 +242,7 @@ public class ViPatchService extends IViPatchService.Stub {
                     }
                 }
 
-                File bak = new File(backupRoot, rel);
-                if (bak.isFile() && bak.length() == size && sha256(bak).equals(srcSha)) {
+                if (findValidBackupFile(gf, targetVer, rel, size, srcSha) != null) {
                     backupCount++;
                 }
             }
@@ -453,6 +452,24 @@ public class ViPatchService extends IViPatchService.Stub {
         }
     }
 
+    private static File findValidBackupFile(File gf, String targetVer, String rel, long size, String srcSha) throws Exception {
+        File primary = new File(new File(gf, ".vi-android-backup-" + targetVer), rel);
+        if (primary.isFile() && primary.length() == size && sha256(primary).equals(srcSha)) return primary;
+        File dyn = new File(new File(gf, ".vi-android-dynamic-backup-" + targetVer), rel);
+        if (dyn.isFile() && dyn.length() == size && sha256(dyn).equals(srcSha)) return dyn;
+        File[] dirs = gf.listFiles(f -> f.isDirectory() && f.getName().startsWith(".vi-android-") && f.getName().contains("backup"));
+        if (dirs != null) {
+            java.util.Arrays.sort(dirs, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            for (File d : dirs) {
+                File cand = new File(d, rel);
+                if (cand.isFile() && cand.length() == size && sha256(cand).equals(srcSha)) {
+                    return cand;
+                }
+            }
+        }
+        return null;
+    }
+
     @Override
     public String restoreFromBackup(String gameFilesDir, String manifestJson) {
         try {
@@ -462,31 +479,32 @@ public class ViPatchService extends IViPatchService.Stub {
 
             File gf = new File(gameFilesDir);
             File resDir = new File(gf, ".res");
-            File backupRoot = new File(gf, ".vi-android-backup-" + targetVer);
 
-            // Chỉ khôi phục những file có backup hợp lệ. File bị skip ở chế độ legacy
-            // vốn đã là bản gốc nên không cần (và không có) backup — vẫn cho khôi phục 1 chạm.
+            // Chỉ khôi phục những file có backup hợp lệ (tìm cả trong thư mục backup các bản cũ).
             List<JSONObject> restorable = new ArrayList<>();
+            List<File> restorableBaks = new ArrayList<>();
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject item = arr.getJSONObject(i);
                 String rel = item.getString("relative_path");
                 long size = item.getLong("size");
                 String srcSha = item.getString("source_sha256").toLowerCase(Locale.ROOT);
-                File bak = new File(backupRoot, rel);
-                if (!bak.isFile() || bak.length() != size || !sha256(bak).equals(srcSha)) {
+                File bak = findValidBackupFile(gf, targetVer, rel, size, srcSha);
+                if (bak == null) {
                     android.util.Log.w("AzurVI", "RESTORE skip (không có backup hợp lệ): " + rel);
                     continue;
                 }
                 restorable.add(item);
+                restorableBaks.add(bak);
             }
             if (restorable.isEmpty()) {
                 return "ERR:Không có file backup hợp lệ để khôi phục.";
             }
 
-            for (JSONObject item : restorable) {
+            for (int idx = 0; idx < restorable.size(); idx++) {
+                JSONObject item = restorable.get(idx);
                 String rel = item.getString("relative_path");
                 String srcSha = item.getString("source_sha256").toLowerCase(Locale.ROOT);
-                File bak = new File(backupRoot, rel);
+                File bak = restorableBaks.get(idx);
                 File dest = new File(resDir, rel);
                 File tmp = new File(dest.getParentFile(), dest.getName() + ".vitmp");
                 copyFile(bak, tmp);
