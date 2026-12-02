@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FolderZip
@@ -84,6 +85,13 @@ fun PatchTab(
     var showFpsSheet by remember { mutableStateOf(false) }
 
     val patchReady = state.backendReady && !state.busy
+    val staticFull = state.totalFiles > 0 && state.viCount == state.totalFiles
+    val hasAnyVi = state.viCount > 0 || state.dynamicActive
+    val isPatchedCurrent = (staticFull && !state.hasNewPatch) ||
+        (state.dynamicActive && !state.hasNewPatch && state.versionState != "match")
+    val canOnlineInstall = patchReady && !isPatchedCurrent
+    val canOfflineInstall = patchReady && !isPatchedCurrent
+    val canRestore = patchReady && hasAnyVi
 
     Column(
         modifier = modifier
@@ -102,26 +110,41 @@ fun PatchTab(
         // 1. VIET HOA CENTRAL ACTION
         SectionCategoryHeader("Cài đặt Việt Hóa")
 
+        val verTag = state.installedPatchVer.ifBlank { state.remotePatchVer }.ifBlank { state.appVersionName }
         Button(
             onClick = onInstallOnline,
-            enabled = patchReady,
+            enabled = canOnlineInstall,
             shape = RoundedCornerShape(14.dp),
+            border = if (isPatchedCurrent) {
+                androidx.compose.foundation.BorderStroke(1.dp, TulColors.Success.copy(alpha = 0.35f))
+            } else null,
+            colors = if (isPatchedCurrent) {
+                ButtonDefaults.buttonColors(
+                    disabledContainerColor = TulColors.Success.copy(alpha = 0.14f),
+                    disabledContentColor = TulColors.Success
+                )
+            } else {
+                ButtonDefaults.buttonColors()
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp)
         ) {
             Icon(
-                imageVector = Icons.Rounded.Download,
+                imageVector = if (isPatchedCurrent) Icons.Filled.CheckCircle else Icons.Rounded.Download,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp)
             )
             HSpacer(8.dp)
             val mainBtnText = when {
-                state.hasNewPatch && state.remotePatchVer.isNotBlank() ->
+                isPatchedCurrent && state.dynamicActive ->
+                    "Đã cài Việt hóa Động (#${state.dynResourceVer.ifBlank { state.detectedResVersion }})"
+                isPatchedCurrent ->
+                    "Đã cài đặt Việt Hóa ($verTag)"
+                (staticFull || state.dynamicActive) && state.hasNewPatch && state.remotePatchVer.isNotBlank() ->
                     "Cập nhật Việt Hóa (${state.remotePatchVer})"
-                state.dynamicActive -> "Cài lại / Cập nhật Việt Hóa"
-                state.totalFiles > 0 && state.viCount == state.totalFiles ->
-                    "Cài lại gói Việt Hóa (${state.installedPatchVer.ifBlank { state.remotePatchVer }})"
+                state.dynamicActive && state.versionState == "match" ->
+                    "Nâng cấp lên Việt Hóa Tĩnh"
                 else -> "Tải & Cài Đặt Việt Hóa (GitHub)"
             }
             Text(mainBtnText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -134,10 +157,10 @@ fun PatchTab(
         ) {
             QuickActionCard(
                 title = "Chọn .ZIP Offline",
-                subtitle = "Cài từ bộ nhớ",
+                subtitle = if (isPatchedCurrent) "Khôi phục gốc trước" else "Cài từ bộ nhớ",
                 icon = Icons.Outlined.FolderZip,
                 iconTint = MaterialTheme.colorScheme.primary,
-                enabled = patchReady,
+                enabled = canOfflineInstall,
                 onClick = onPickOfflineZip,
                 modifier = Modifier.weight(1f)
             )
@@ -171,22 +194,24 @@ fun PatchTab(
 
             SettingItemRow(
                 icon = Icons.Outlined.Restore,
-                iconTint = TulColors.Danger,
+                iconTint = if (canRestore) TulColors.Danger else MaterialTheme.colorScheme.outline,
                 title = "Khôi phục bản gốc JP",
-                subtitle = if (state.backupCount > 0 || state.dynBackupOk)
-                    "Trả toàn bộ file về nguyên bản Nhật"
-                else "Cần có bản sao lưu gốc trước khi khôi phục",
+                subtitle = when {
+                    !hasAnyVi -> "Game đang ở nguyên bản tiếng Nhật"
+                    state.backupCount > 0 || state.dynBackupOk -> "Trả toàn bộ file về nguyên bản Nhật"
+                    else -> "Cần có bản sao lưu gốc trước khi khôi phục"
+                },
                 trailing = {
                     TextButton(
                         onClick = onRestore,
-                        enabled = patchReady,
+                        enabled = canRestore,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
                             "Khôi phục",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (patchReady) TulColors.Danger else MaterialTheme.colorScheme.outline
+                            color = if (canRestore) TulColors.Danger else MaterialTheme.colorScheme.outline
                         )
                     }
                 }
