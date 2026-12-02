@@ -350,68 +350,78 @@ public class MainActivity extends Activity {
             return WindowInsetsCompat.CONSUMED;
         });
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(Color.parseColor("#0B101B"));
-        scroll.setFillViewport(true);
-        scroll.setClipToPadding(true);
-        outer.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // Top Header
+        LinearLayout headerBox = new LinearLayout(this);
+        headerBox.setOrientation(LinearLayout.VERTICAL);
+        headerBox.setPadding(dp(16), dp(12), dp(16), dp(8));
+        headerBox.setBackgroundColor(Color.parseColor("#0F172A"));
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(16);
-        root.setPadding(pad, dp(16), pad, dp(24));
-        scroll.addView(root);
-
-        // Header
         TextView title = new TextView(this);
         title.setText("Azur Promilia — Việt Hóa Mobile");
         title.setTextColor(Color.parseColor("#F8FAFC"));
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        root.addView(title);
+        headerBox.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("App " + getAppVersionName() + " · Không cần Root · Giữ nguyên chữ ký APK gốc");
+        subtitle.setText("App " + getAppVersionName() + " · Không cần Root · Giữ nguyên chữ ký APK");
         subtitle.setTextColor(Color.parseColor("#94A3B8"));
-        subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        subtitle.setPadding(0, dp(4), 0, dp(12));
-        root.addView(subtitle);
+        subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        subtitle.setPadding(0, dp(2), 0, 0);
+        headerBox.addView(subtitle);
 
-        // Auto-update alert banner (hidden until update found)
         tvUpdateBanner = new TextView(this);
         tvUpdateBanner.setVisibility(View.GONE);
         tvUpdateBanner.setTextColor(Color.parseColor("#ECFDF5"));
-        tvUpdateBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        tvUpdateBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         tvUpdateBanner.setTypeface(Typeface.DEFAULT_BOLD);
-        tvUpdateBanner.setPadding(dp(14), dp(12), dp(14), dp(12));
-        tvUpdateBanner.setBackground(makeCardBg("#064E3B", "#10B981", 12));
+        tvUpdateBanner.setPadding(dp(12), dp(10), dp(12), dp(10));
+        tvUpdateBanner.setBackground(makeCardBg("#064E3B", "#10B981", 10));
         LinearLayout.LayoutParams bannerLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bannerLp.bottomMargin = dp(12);
-        root.addView(tvUpdateBanner, bannerLp);
+        bannerLp.topMargin = dp(8);
+        headerBox.addView(tvUpdateBanner, bannerLp);
+        outer.addView(headerBox);
 
-        // Card 1: Shizuku Status
-        LinearLayout cShizuku = makeCard(root, "1. Quyền hệ thống (Shizuku)");
+        // 4 Tab Containers inside FrameLayout
+        android.widget.FrameLayout tabHost = new android.widget.FrameLayout(this);
+        outer.addView(tabHost, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        final LinearLayout[] tabRoots = new LinearLayout[4];
+        final ScrollView[] tabScrolls = new ScrollView[4];
+        for (int t = 0; t < 4; t++) {
+            ScrollView sv = new ScrollView(this);
+            sv.setBackgroundColor(Color.parseColor("#0B101B"));
+            sv.setFillViewport(true);
+            sv.setVisibility(t == 0 ? View.VISIBLE : View.GONE);
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            int pad = dp(16);
+            col.setPadding(pad, dp(14), pad, dp(18));
+            sv.addView(col);
+            tabHost.addView(sv, new android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            tabScrolls[t] = sv;
+            tabRoots[t] = col;
+        }
+
+        // TAB 0: SETUP (Shizuku + Game Status)
+        LinearLayout cShizuku = makeCard(tabRoots[0], "1. Quyền hệ thống (Shizuku)");
         tvShizukuStatus = makeBodyText(cShizuku, "Đang kiểm tra Shizuku...");
-
         LinearLayout rowShizuku = makeRow(cShizuku);
         btnOpenShizuku = makeButton(rowShizuku, "Mở / Tải Shizuku", "#1E293B", "#E2E8F0", 1);
         btnGrantShizuku = makeButton(rowShizuku, "Cấp quyền", "#0284C7", "#FFFFFF", 1);
-        Button btnGuide = makeButton(rowShizuku, "Hướng dẫn", "#334155", "#F8FAFC", 1);
-        Button btnClearCache = makeButton(rowShizuku, "Xóa Cache", "#475569", "#F8FAFC", 1);
-
         btnOpenShizuku.setOnClickListener(v -> openOrInstallShizuku());
         btnGrantShizuku.setOnClickListener(v -> requestShizukuPermission());
-        btnGuide.setOnClickListener(v -> showGuideDialog());
-        btnClearCache.setOnClickListener(v -> clearAppCache());
 
-        // Card 2: Game & Patch Status
-        LinearLayout cGame = makeCard(root, "2. Trạng thái Game & Việt Hóa");
-        tvGameStatus = makeBodyText(cGame, "Đang quét thư mục dữ liệu game...");
-        tvRemoteStatus = makeBodyText(cGame, "GitHub: đang kiểm tra bản mới nhất...");
+        LinearLayout cGameInfo = makeCard(tabRoots[0], "2. Trạng thái Game & GitHub");
+        tvGameStatus = makeBodyText(cGameInfo, "Đang quét thư mục dữ liệu game...");
+        tvRemoteStatus = makeBodyText(cGameInfo, "GitHub: đang kiểm tra bản mới nhất...");
         tvRemoteStatus.setTextColor(Color.parseColor("#7DD3FC"));
 
+        // TAB 1: PATCH (Install / Restore / Launch / In-Game Perf / Uncensored / GameMode)
+        LinearLayout cPatch = makeCard(tabRoots[1], "Cài đặt Việt Hóa");
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progressBar.setMax(100);
         progressBar.setProgress(0);
@@ -419,22 +429,22 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(8));
         pbLp.topMargin = dp(8);
-        cGame.addView(progressBar, pbLp);
+        cPatch.addView(progressBar, pbLp);
 
         tvProgressLabel = new TextView(this);
         tvProgressLabel.setVisibility(View.GONE);
         tvProgressLabel.setTextColor(Color.parseColor("#CBD5E1"));
         tvProgressLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         tvProgressLabel.setPadding(0, dp(4), 0, 0);
-        cGame.addView(tvProgressLabel);
+        cPatch.addView(tvProgressLabel);
 
-        btnInstallOnline = makeButton(cGame, "Tải & Cài Đặt Việt Hóa (GitHub)", "#10B981", "#042F2E", 0);
+        btnInstallOnline = makeButton(cPatch, "Tải & Cài Đặt Việt Hóa (GitHub)", "#10B981", "#042F2E", 0);
         btnInstallOnline.setTypeface(Typeface.DEFAULT_BOLD);
         LinearLayout.LayoutParams mainBtnLp = (LinearLayout.LayoutParams) btnInstallOnline.getLayoutParams();
         mainBtnLp.topMargin = dp(10);
         btnInstallOnline.setOnClickListener(v -> startOnlineInstall());
 
-        LinearLayout rowSec = makeRow(cGame);
+        LinearLayout rowSec = makeRow(cPatch);
         btnInstallOffline = makeButton(rowSec, "Chọn file .ZIP offline", "#1E293B", "#E2E8F0", 1);
         btnCheckUpdate = makeButton(rowSec, "Check cập nhật", "#1E293B", "#7DD3FC", 1);
         btnInstallOffline.setOnClickListener(v -> pickOfflineZip());
@@ -444,14 +454,14 @@ public class MainActivity extends Activity {
             probeGameAsync();
         });
 
-        LinearLayout rowActions = makeRow(cGame);
+        LinearLayout rowActions = makeRow(cPatch);
         btnRestore = makeButton(rowActions, "Khôi phục gốc", "#7F1D1D", "#FECACA", 1);
         btnOpenGame = makeButton(rowActions, "Mở Azur Promilia", "#2563EB", "#FFFFFF", 1);
         btnRestore.setOnClickListener(v -> confirmRestore());
         btnOpenGame.setOnClickListener(v -> launchGame());
 
         // Card 3: Performance & Graphics Mod (Multi-Device: Low-End + Gaming)
-        LinearLayout cPerf = makeCard(root, "3. Mod Đồ Họa & Hiệu Năng (Đa thiết bị)");
+        LinearLayout cPerf = makeCard(tabRoots[1], "Mod Đồ Họa & Hiệu Năng");
         tvGameModeStatus = makeBodyText(cPerf, "⏳ Bật Shizuku để nhận diện phần cứng & tối ưu FPS (hỗ trợ cả máy yếu lẫn máy Gaming).");
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         int savedPreset = Math.max(0, Math.min(4, prefs.getInt(KEY_PERF_PRESET, 2)));
@@ -559,16 +569,71 @@ public class MainActivity extends Activity {
         btnToggleUncensored = makeButton(cPerf, "Bật Uncensored (gỡ mờ)", "#0F766E", "#FFFFFF", 0);
         btnToggleUncensored.setOnClickListener(v -> toggleUncensoredMod());
 
-        // Card 4: Activity Log
-        LinearLayout cLog = makeCard(root, "Nhật ký xử lý");
+        // TAB 2: LOG
+        LinearLayout cLog = makeCard(tabRoots[2], "Nhật ký xử lý");
         tvLog = new TextView(this);
         tvLog.setTextColor(Color.parseColor("#CBD5E1"));
         tvLog.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         tvLog.setTypeface(Typeface.MONOSPACE);
         tvLog.setMovementMethod(new ScrollingMovementMethod());
-        tvLog.setMinLines(6);
-        tvLog.setMaxLines(12);
+        tvLog.setMinLines(18);
+        tvLog.setMaxLines(40);
         cLog.addView(tvLog);
+
+        Button btnClearLog = makeButton(cLog, "Xóa Nhật Ký", "#334155", "#E2E8F0", 0);
+        btnClearLog.setOnClickListener(v -> tvLog.setText(""));
+
+        // TAB 3: SETTING
+        LinearLayout cSetting = makeCard(tabRoots[3], "Cài đặt & Bộ nhớ");
+        makeBodyText(cSetting, "Dọn dẹp file ZIP / từ điển tải tạm để giải phóng bộ nhớ (vẫn giữ nguyên bản sao lưu gốc của game).");
+        Button btnClearCache = makeButton(cSetting, "Xóa Cache ứng dụng", "#475569", "#F8FAFC", 0);
+        btnClearCache.setOnClickListener(v -> clearAppCache());
+
+        LinearLayout rowSettingExtra = makeRow(cSetting);
+        Button btnGuide = makeButton(rowSettingExtra, "Hướng dẫn", "#1E293B", "#E2E8F0", 1);
+        Button btnCheckGit = makeButton(rowSettingExtra, "Check GitHub", "#1E293B", "#7DD3FC", 1);
+        btnGuide.setOnClickListener(v -> showGuideDialog());
+        btnCheckGit.setOnClickListener(v -> {
+            autoUpdateDialogShown = false;
+            checkUpdatesAsync(true);
+            probeGameAsync();
+        });
+
+        // Bottom Navigation Bar: Setup | Patch | Log | Setting
+        LinearLayout bottomBar = new LinearLayout(this);
+        bottomBar.setOrientation(LinearLayout.HORIZONTAL);
+        bottomBar.setBackgroundColor(Color.parseColor("#0F172A"));
+        bottomBar.setPadding(dp(6), dp(6), dp(6), dp(6));
+
+        final String[] tabLabels = {"⚙️ Setup", "🧩 Patch", "📋 Log", "🛠️ Setting"};
+        final Button[] tabBtns = new Button[4];
+        for (int t = 0; t < 4; t++) {
+            final int idx = t;
+            Button b = new Button(this);
+            b.setAllCaps(false);
+            b.setText(tabLabels[t]);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            b.setPadding(dp(4), dp(8), dp(4), dp(8));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (t > 0) blp.leftMargin = dp(4);
+            bottomBar.addView(b, blp);
+            tabBtns[t] = b;
+            b.setOnClickListener(v -> {
+                for (int k = 0; k < 4; k++) {
+                    tabScrolls[k].setVisibility(k == idx ? View.VISIBLE : View.GONE);
+                    tabBtns[k].setBackground(makeCardBg(k == idx ? "#1E293B" : "#0F172A", k == idx ? "#38BDF8" : "#1E293B", 10));
+                    tabBtns[k].setTextColor(Color.parseColor(k == idx ? "#38BDF8" : "#94A3B8"));
+                }
+            });
+        }
+        int initialTab = isBackendReady() ? 1 : 0;
+        for (int k = 0; k < 4; k++) {
+            tabScrolls[k].setVisibility(k == initialTab ? View.VISIBLE : View.GONE);
+            tabBtns[k].setBackground(makeCardBg(k == initialTab ? "#1E293B" : "#0F172A", k == initialTab ? "#38BDF8" : "#1E293B", 10));
+            tabBtns[k].setTextColor(Color.parseColor(k == initialTab ? "#38BDF8" : "#94A3B8"));
+        }
+        outer.addView(bottomBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         setContentView(outer);
         log("Khởi động tool (" + getAppVersionName() + "). Đang kiểm tra GitHub...");
@@ -2123,9 +2188,11 @@ public class MainActivity extends Activity {
 
                 String srcSha = baseItem.getString("source_sha256").toLowerCase(Locale.ROOT);
                 String viSha = baseItem.getString("target_sha256").toLowerCase(Locale.ROOT);
-                String perfSha = !baseItem.optString("perf_target_sha256", "").isEmpty()
-                        ? baseItem.optString("perf_target_sha256").toLowerCase(Locale.ROOT)
-                        : (perfRem != null ? perfRem.optString("perf_target_sha256", "").toLowerCase(Locale.ROOT) : "");
+                String remotePerfSha = perfRem != null ? perfRem.optString("perf_target_sha256", "").toLowerCase(Locale.ROOT) : "";
+                String localPerfSha = baseItem.optString("perf_target_sha256", "").toLowerCase(Locale.ROOT);
+                String perfSha = (turnOn && !remotePerfSha.isEmpty())
+                        ? remotePerfSha
+                        : (!localPerfSha.isEmpty() ? localPerfSha : remotePerfSha);
                 if (perfSha.isEmpty()) {
                     throw new RuntimeException("Thiếu perf_target_sha256 — hãy bấm 'Check cập nhật' trước.");
                 }
