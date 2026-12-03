@@ -213,24 +213,36 @@ public class ViPatchService extends IViPatchService.Stub {
             int origCount = 0;
             int missingCount = 0;
             int mismatchCount = 0;
+            int mismatchNoBackupCount = 0;
             int backupCount = 0;
+            JSONArray mismatches = new JSONArray();
+            JSONArray missingBackups = new JSONArray();
 
             for (int i = 0; i < total; i++) {
                 JSONObject item = arr.getJSONObject(i);
-                String rel = item.getString("relative_path");
+                String rel = item.getString("relative_path").replace('\\', '/');
                 long size = item.getLong("size");
                 String srcSha = item.getString("source_sha256").toLowerCase(Locale.ROOT);
                 String tgtSha = item.getString("target_sha256").toLowerCase(Locale.ROOT);
                 String perfSha = item.optString("perf_target_sha256", "").toLowerCase(Locale.ROOT);
                 String perfAltSha = item.optString("perf_target_sha256_alt", "").toLowerCase(Locale.ROOT);
 
+                boolean hasBak = BaselineRecoveryHelper.findValidBackupFile(gf, targetVer, rel, size, srcSha) != null;
+                if (hasBak) {
+                    backupCount++;
+                }
+
+                boolean isOrig = false;
                 File dest = new File(resDir, rel);
                 if (!dest.isFile()) {
                     missingCount++;
                 } else if (dest.length() != size) {
                     mismatchCount++;
+                    if (!hasBak) mismatchNoBackupCount++;
+                    mismatches.put(BaselineRecoveryHelper.makeMismatchEntry(
+                            rel, size, srcSha, dest.length(), "", hasBak));
                 } else {
-                    String h = sha256(dest);
+                    String h = sha256(dest).toLowerCase(Locale.ROOT);
                     if (h.equals(tgtSha)) {
                         viCount++;
                     } else if ((!perfSha.isEmpty() && h.equals(perfSha)) || (!perfAltSha.isEmpty() && h.equals(perfAltSha))) {
@@ -238,13 +250,17 @@ public class ViPatchService extends IViPatchService.Stub {
                         perfCount++;
                     } else if (h.equals(srcSha)) {
                         origCount++;
+                        isOrig = true;
                     } else {
                         mismatchCount++;
+                        if (!hasBak) mismatchNoBackupCount++;
+                        mismatches.put(BaselineRecoveryHelper.makeMismatchEntry(
+                                rel, size, srcSha, dest.length(), h, hasBak));
                     }
                 }
-
-                if (findValidBackupFile(gf, targetVer, rel, size, srcSha) != null) {
-                    backupCount++;
+                if (!isOrig && !hasBak) {
+                    missingBackups.put(BaselineRecoveryHelper.makeMismatchEntry(
+                            rel, size, srcSha, dest.isFile() ? dest.length() : 0L, "", false));
                 }
             }
 
@@ -254,6 +270,9 @@ public class ViPatchService extends IViPatchService.Stub {
             out.put("orig_count", origCount);
             out.put("missing_count", missingCount);
             out.put("mismatch_count", mismatchCount);
+            out.put("mismatch_no_backup_count", mismatchNoBackupCount);
+            out.put("mismatches", mismatches);
+            out.put("missing_backups", missingBackups);
             out.put("backup_count", backupCount);
             out.put("payload_hash", computePayloadHash(arr));
             return out.toString();
@@ -290,6 +309,7 @@ public class ViPatchService extends IViPatchService.Stub {
             String targetVer = plan.getString("resource_version");
             JSONArray arr = plan.getJSONArray("files");
             boolean allowLegacy = plan.optBoolean("_allow_legacy", false);
+            boolean restoreOnly = plan.optBoolean("_restore_only", false);
             String demoCrcSkipRel = plan.optString("_demo_crc_skip_rel", "").replace('\\', '/');
             String supportedVer = plan.optString("supported_resource_version", targetVer);
 
@@ -309,11 +329,11 @@ public class ViPatchService extends IViPatchService.Stub {
                 return "ERR:VERSION_UNSAFE:Không đọc được manifest hoặc game đang cập nhật dở ("
                         + state + "). Hãy vào game tải xong dữ liệu rồi thử lại.";
             }
-            if ("newer".equals(state) && !allowLegacy) {
+            if ("newer".equals(state) && !allowLegacy && !restoreOnly) {
                 return "ERR:VERSION_NEWER:Game mới hơn gói dịch (máy " + vs.optString("detected_version")
                         + ", gói hỗ trợ " + supportedVer + "). Chưa cài để tránh lệch nội dung.";
             }
-            boolean legacy = "newer".equals(state) && allowLegacy;
+            boolean legacy = "newer".equals(state) && allowLegacy && !restoreOnly;
 
             if (!legacy) {
                 File reqManifest = new File(resDir, "raw_base_package/ManifestFiles/0release_raw_base_package_" + targetVer + ".bytes");
@@ -327,12 +347,31 @@ public class ViPatchService extends IViPatchService.Stub {
             // Step 1: Verify mọi file staged trước khi đụng vào dữ liệu game.
             // CRC32 phải khớp field crc32 của manifest — tuyệt đối không ép cài bundle lệch CRC.
             List<File> stagedList = new ArrayList<>(arr.length());
+            List<File> cleanStagedList = new ArrayList<>(arr.length());
             List<Boolean> crcBadList = new ArrayList<>(arr.length());
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject item = arr.getJSONObject(i);
                 String rel = item.getString("relative_path").replace('\\', '/');
                 long size = item.getLong("size");
+                String srcSha = item.getString("source_sha256").toLowerCase(Locale.ROOT);
                 String tgtSha = item.getString("target_sha256").toLowerCase(Locale.ROOT);
+
+                File cleanStaged = new File(stDir, "__clean/" + rel);
+                if (cleanStaged.isFile()) {
+                    if (!BaselineRecoveryHelper.matchesSizeAndSha(cleanStaged, size, srcSha)) {
+                        return "ERR:File gốc tải về từ CDN sai kích thước/SHA-256: " + rel;
+                    }
+                    cleanStagedList.add(cleanStaged);
+                } else {
+                    cleanStagedList.add(null);
+                }
+
+                if (restoreOnly) {
+                    stagedList.add(null);
+                    crcBadList.add(Boolean.FALSE);
+                    continue;
+                }
+
                 File staged = new File(stDir, rel);
                 if (!staged.isFile()) staged = new File(stDir, "android_game/" + rel);
                 if (!staged.isFile()) staged = new File(stDir, "android_perf/" + rel);
@@ -355,8 +394,7 @@ public class ViPatchService extends IViPatchService.Stub {
                 crcBadList.add(crcBad);
             }
 
-            // Step 2: Backup bản gốc đã verify rồi ghi atomically. Chế độ legacy bỏ qua
-            // (không ép ghi) mọi file lệch CRC / thiếu / lệch baseline.
+            // Step 2: Backup bản gốc (tìm trong mọi thư mục backup hoặc __clean) rồi ghi atomically.
             int written = 0;
             int skipped = 0;
             for (int i = 0; i < arr.length(); i++) {
@@ -368,7 +406,31 @@ public class ViPatchService extends IViPatchService.Stub {
                 String altSha = item.optString("perf_target_sha256", "").toLowerCase(Locale.ROOT);
                 String altSha2 = item.optString("perf_target_sha256_alt", "").toLowerCase(Locale.ROOT);
                 File staged = stagedList.get(i);
+                File cleanStaged = cleanStagedList.get(i);
                 boolean crcBad = Boolean.TRUE.equals(crcBadList.get(i));
+
+                File dest = new File(resDir, rel);
+                File bak = new File(backupRoot, rel);
+
+                if (restoreOnly) {
+                    File cleanSrc = cleanStaged != null
+                            ? cleanStaged
+                            : BaselineRecoveryHelper.findValidBackupFile(gf, targetVer, rel, size, srcSha);
+                    if (cleanSrc == null) {
+                        skipped++;
+                        continue;
+                    }
+                    if (!BaselineRecoveryHelper.matchesSizeAndSha(bak, size, srcSha)) {
+                        BaselineRecoveryHelper.copyFileVerified(cleanSrc, bak, size, srcSha);
+                    }
+                    if (BaselineRecoveryHelper.matchesSizeAndSha(dest, size, srcSha)) {
+                        skipped++;
+                        continue;
+                    }
+                    writeTargetAtomic(cleanSrc, dest, size, srcSha);
+                    written++;
+                    continue;
+                }
 
                 if (legacy) {
                     String why = null;
@@ -381,39 +443,63 @@ public class ViPatchService extends IViPatchService.Stub {
                     }
                 }
 
-                File dest = new File(resDir, rel);
+                String curSha;
                 if (!dest.isFile()) {
-                    if (legacy) {
-                        android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — file game thiếu");
-                        skipped++;
-                        continue;
+                    if (cleanStaged != null) {
+                        if (!BaselineRecoveryHelper.matchesSizeAndSha(bak, size, srcSha)) {
+                            BaselineRecoveryHelper.copyFileVerified(cleanStaged, bak, size, srcSha);
+                        }
+                        curSha = srcSha;
+                    } else {
+                        if (legacy) {
+                            android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — file game thiếu");
+                            skipped++;
+                            continue;
+                        }
+                        return "ERR:Game chưa tải đủ file này (hãy vào game tải full data trước): " + rel;
                     }
-                    return "ERR:Game chưa tải đủ file này (hãy vào game tải full data trước): " + rel;
-                }
-
-                String curSha = sha256(dest);
-                if (curSha.equals(srcSha)) {
-                    File bak = new File(backupRoot, rel);
-                    if (!bak.isFile() || !sha256(bak).equals(srcSha)) {
-                        copyFile(dest, bak);
-                        if (!sha256(bak).equals(srcSha)) {
+                } else {
+                    curSha = sha256(dest).toLowerCase(Locale.ROOT);
+                    if (curSha.equals(srcSha)) {
+                        if (!BaselineRecoveryHelper.matchesSizeAndSha(bak, size, srcSha)) {
+                            try {
+                                BaselineRecoveryHelper.copyFileVerified(dest, bak, size, srcSha);
+                            } catch (Throwable bakErr) {
+                                if (legacy) {
+                                    android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — backup thất bại");
+                                    skipped++;
+                                    continue;
+                                }
+                                return "ERR:Lỗi tạo backup cho " + rel;
+                            }
+                        }
+                    } else {
+                        File existingBak = BaselineRecoveryHelper.findValidBackupFile(gf, targetVer, rel, size, srcSha);
+                        File cleanSrc = existingBak != null ? existingBak : cleanStaged;
+                        if (cleanSrc != null) {
+                            if (!BaselineRecoveryHelper.matchesSizeAndSha(bak, size, srcSha)) {
+                                try {
+                                    BaselineRecoveryHelper.copyFileVerified(cleanSrc, bak, size, srcSha);
+                                } catch (Throwable bakErr) {
+                                    if (legacy) {
+                                        android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — backup thất bại");
+                                        skipped++;
+                                        continue;
+                                    }
+                                    return "ERR:Lỗi tạo backup cho " + rel;
+                                }
+                            }
+                        } else if (!curSha.equals(tgtSha)
+                                && (altSha.isEmpty() || !curSha.equals(altSha))
+                                && (altSha2.isEmpty() || !curSha.equals(altSha2))) {
                             if (legacy) {
-                                android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — backup thất bại");
+                                android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — lệch baseline");
                                 skipped++;
                                 continue;
                             }
-                            return "ERR:Lỗi tạo backup cho " + rel;
+                            return BaselineRecoveryHelper.formatBaselineMismatchToken(rel, curSha, srcSha);
                         }
                     }
-                } else if (!curSha.equals(tgtSha)
-                        && (altSha.isEmpty() || !curSha.equals(altSha))
-                        && (altSha2.isEmpty() || !curSha.equals(altSha2))) {
-                    if (legacy) {
-                        android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — lệch baseline");
-                        skipped++;
-                        continue;
-                    }
-                    return "ERR:File gốc trên máy không khớp baseline (" + rel + "), hãy Verify tài nguyên trong game trước.";
                 }
 
                 if (curSha.equals(tgtSha)) {
@@ -421,32 +507,15 @@ public class ViPatchService extends IViPatchService.Stub {
                     continue; // đã đúng SHA đích cần cài
                 }
 
-                File tmp = new File(dest.getParentFile(), dest.getName() + ".vitmp");
-                copyFile(staged, tmp);
-                if (tmp.length() != size || !sha256(tmp).equals(tgtSha)) {
-                    tmp.delete();
+                try {
+                    writeTargetAtomic(staged, dest, size, tgtSha);
+                } catch (Throwable writeErr) {
                     if (legacy) {
-                        android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — SHA tạm sai");
+                        android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — " + writeErr.getMessage());
                         skipped++;
                         continue;
                     }
-                    return "ERR:Kiểm tra SHA-256 sau khi ghi tạm thất bại: " + rel;
-                }
-                if (dest.exists() && !dest.delete()) {
-                    copyFile(staged, dest);
-                    tmp.delete();
-                } else if (!tmp.renameTo(dest)) {
-                    copyFile(tmp, dest);
-                    tmp.delete();
-                }
-                if (!dest.isFile() || !sha256(dest).equals(tgtSha)) {
-                    tmp.delete();
-                    if (legacy) {
-                        android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — SHA cuối sai");
-                        skipped++;
-                        continue;
-                    }
-                    return "ERR:Kiểm tra SHA-256 cuối thất bại: " + rel;
+                    return "ERR:" + writeErr.getMessage();
                 }
                 written++;
             }
@@ -456,22 +525,26 @@ public class ViPatchService extends IViPatchService.Stub {
         }
     }
 
-    private static File findValidBackupFile(File gf, String targetVer, String rel, long size, String srcSha) throws Exception {
-        File primary = new File(new File(gf, ".vi-android-backup-" + targetVer), rel);
-        if (primary.isFile() && primary.length() == size && sha256(primary).equals(srcSha)) return primary;
-        File dyn = new File(new File(gf, ".vi-android-dynamic-backup-" + targetVer), rel);
-        if (dyn.isFile() && dyn.length() == size && sha256(dyn).equals(srcSha)) return dyn;
-        File[] dirs = gf.listFiles(f -> f.isDirectory() && f.getName().startsWith(".vi-android-") && f.getName().contains("backup"));
-        if (dirs != null) {
-            java.util.Arrays.sort(dirs, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-            for (File d : dirs) {
-                File cand = new File(d, rel);
-                if (cand.isFile() && cand.length() == size && sha256(cand).equals(srcSha)) {
-                    return cand;
-                }
-            }
+    private static void writeTargetAtomic(File src, File dest, long size, String wantSha) throws Exception {
+        File parent = dest.getParentFile();
+        if (parent != null && !parent.exists()) parent.mkdirs();
+        File tmp = new File(parent, dest.getName() + ".vitmp");
+        copyFile(src, tmp);
+        if (tmp.length() != size || !sha256(tmp).equals(wantSha)) {
+            tmp.delete();
+            throw new IllegalStateException("Kiểm tra SHA-256 sau khi ghi tạm thất bại: " + dest.getName());
         }
-        return null;
+        if (dest.exists() && !dest.delete()) {
+            copyFile(src, dest);
+            tmp.delete();
+        } else if (!tmp.renameTo(dest)) {
+            copyFile(tmp, dest);
+            tmp.delete();
+        }
+        if (!dest.isFile() || !sha256(dest).equals(wantSha)) {
+            tmp.delete();
+            throw new IllegalStateException("Kiểm tra SHA-256 cuối thất bại: " + dest.getName());
+        }
     }
 
     @Override
@@ -492,7 +565,7 @@ public class ViPatchService extends IViPatchService.Stub {
                 String rel = item.getString("relative_path");
                 long size = item.getLong("size");
                 String srcSha = item.getString("source_sha256").toLowerCase(Locale.ROOT);
-                File bak = findValidBackupFile(gf, targetVer, rel, size, srcSha);
+                File bak = BaselineRecoveryHelper.findValidBackupFile(gf, targetVer, rel, size, srcSha);
                 if (bak == null) {
                     android.util.Log.w("AzurVI", "RESTORE skip (không có backup hợp lệ): " + rel);
                     continue;

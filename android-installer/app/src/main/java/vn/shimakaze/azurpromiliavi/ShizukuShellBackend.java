@@ -239,26 +239,30 @@ final class ShizukuShellBackend {
                     + "done\n"
                     + "echo \"DET=$det\"\n"
                     + "if [ -n \"$ver\" ] && [ -f \"$res/raw_base_package/ManifestFiles/0release_raw_base_package_${ver}.bytes\" ]; then echo \"MF=1\"; else echo \"MF=0\"; fi\n"
+                    + "fsize() { (stat -c %s \"$1\" 2>/dev/null || wc -c < \"$1\") | tr -d ' \\t\\r\\n'; }\n"
+                    + "fsha() { sha256sum \"$1\" | while read h _; do echo \"$h\"; break; done | tr 'A-Z' 'a-z'; }\n"
                     + "i=0\n"
                     + "for rel in \"$@\"; do\n"
-                    + "  p=\"$res/$rel\"; b=\"$bakroot/$rel\"\n"
-                    + "  if [ ! -f \"$b\" ]; then\n"
-                    + "    for d in \"$gf/.vi-android-dynamic-backup-$ver\" \"$gf\"/.vi-android-backup-* \"$gf\"/.vi-android-*-backup*; do\n"
-                    + "      if [ -f \"$d/$rel\" ]; then b=\"$d/$rel\"; break; fi\n"
-                    + "    done\n"
-                    + "  fi\n"
+                    + "  p=\"$res/$rel\"\n"
                     + "  if [ -f \"$p\" ]; then\n"
-                    + "    ds=$(stat -c %s \"$p\" 2>/dev/null || wc -c < \"$p\")\n"
-                    + "    dh=$(sha256sum \"$p\" | while read h _; do echo \"$h\"; break; done)\n"
+                    + "    ds=$(fsize \"$p\")\n"
+                    + "    dh=$(fsha \"$p\")\n"
                     + "    echo \"D|$i|1|$ds|$dh\"\n"
                     + "  else\n"
                     + "    echo \"D|$i|0|0|\"\n"
                     + "  fi\n"
-                    + "  if [ -f \"$b\" ]; then\n"
-                    + "    bs=$(stat -c %s \"$b\" 2>/dev/null || wc -c < \"$b\")\n"
-                    + "    bh=$(sha256sum \"$b\" | while read h _; do echo \"$h\"; break; done)\n"
-                    + "    echo \"B|$i|1|$bs|$bh\"\n"
-                    + "  else\n"
+                    + "  found_bak=0\n"
+                    + "  for d in \"$bakroot\" \"$gf/.vi-android-dynamic-backup-$ver\" \"$gf\"/.vi-android-backup-* \"$gf\"/.vi-android-*-backup*; do\n"
+                    + "    [ -d \"$d\" ] || continue\n"
+                    + "    c=\"$d/$rel\"\n"
+                    + "    if [ -f \"$c\" ]; then\n"
+                    + "      bs=$(fsize \"$c\")\n"
+                    + "      bh=$(fsha \"$c\")\n"
+                    + "      echo \"B|$i|1|$bs|$bh\"\n"
+                    + "      found_bak=1\n"
+                    + "    fi\n"
+                    + "  done\n"
+                    + "  if [ \"$found_bak\" -eq 0 ]; then\n"
                     + "    echo \"B|$i|0|0|\"\n"
                     + "  fi\n"
                     + "  i=$((i + 1))\n"
@@ -282,7 +286,7 @@ final class ShizukuShellBackend {
             boolean mfMatched = false;
             String detVer = "";
             Map<Integer, String[]> destMap = new HashMap<>();
-            Map<Integer, String[]> bakMap = new HashMap<>();
+            Map<Integer, List<String[]>> bakMap = new HashMap<>();
 
             for (String rawLine : res.stdout.split("\n")) {
                 String line = rawLine.trim();
@@ -294,8 +298,16 @@ final class ShizukuShellBackend {
                     String[] parts = line.split("\\|", -1);
                     if (parts.length >= 5) {
                         int idx = Integer.parseInt(parts[1]);
-                        if (parts[0].equals("D")) destMap.put(idx, parts);
-                        else bakMap.put(idx, parts);
+                        if (parts[0].equals("D")) {
+                            destMap.put(idx, parts);
+                        } else {
+                            List<String[]> list = bakMap.get(idx);
+                            if (list == null) {
+                                list = new ArrayList<>();
+                                bakMap.put(idx, list);
+                            }
+                            list.add(parts);
+                        }
                     }
                 }
             }
@@ -323,24 +335,52 @@ final class ShizukuShellBackend {
             int origCount = 0;
             int missingCount = 0;
             int mismatchCount = 0;
+            int mismatchNoBackupCount = 0;
             int backupCount = 0;
+            JSONArray mismatches = new JSONArray();
+            JSONArray missingBackups = new JSONArray();
 
             for (int i = 0; i < total; i++) {
                 JSONObject item = arr.getJSONObject(i);
+                String rel = item.getString("relative_path").replace('\\', '/');
                 long size = item.getLong("size");
                 String srcSha = item.getString("source_sha256").toLowerCase(Locale.ROOT);
                 String tgtSha = item.getString("target_sha256").toLowerCase(Locale.ROOT);
                 String perfSha = item.optString("perf_target_sha256", "").toLowerCase(Locale.ROOT);
                 String perfAltSha = item.optString("perf_target_sha256_alt", "").toLowerCase(Locale.ROOT);
 
+                boolean hasBak = false;
+                List<String[]> bList = bakMap.get(i);
+                if (bList != null) {
+                    for (String[] b : bList) {
+                        if ("1".equals(b[2])) {
+                            long bSize = parseLongSafe(b[3], -1);
+                            String bHash = b[4].trim().toLowerCase(Locale.ROOT);
+                            if (bSize == size && bHash.equals(srcSha)) {
+                                hasBak = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (hasBak) {
+                    backupCount++;
+                }
+
+                boolean isOrig = false;
+                long dSize = 0L;
+                String dHash = "";
                 String[] d = destMap.get(i);
                 if (d == null || !"1".equals(d[2])) {
                     missingCount++;
                 } else {
-                    long dSize = parseLongSafe(d[3], -1);
-                    String dHash = d[4].trim().toLowerCase(Locale.ROOT);
+                    dSize = parseLongSafe(d[3], -1);
+                    dHash = d[4].trim().toLowerCase(Locale.ROOT);
                     if (dSize != size) {
                         mismatchCount++;
+                        if (!hasBak) mismatchNoBackupCount++;
+                        mismatches.put(BaselineRecoveryHelper.makeMismatchEntry(
+                                rel, size, srcSha, dSize, dHash, hasBak));
                     } else if (dHash.equals(tgtSha)) {
                         viCount++;
                     } else if ((!perfSha.isEmpty() && dHash.equals(perfSha)) || (!perfAltSha.isEmpty() && dHash.equals(perfAltSha))) {
@@ -348,18 +388,17 @@ final class ShizukuShellBackend {
                         perfCount++;
                     } else if (dHash.equals(srcSha)) {
                         origCount++;
+                        isOrig = true;
                     } else {
                         mismatchCount++;
+                        if (!hasBak) mismatchNoBackupCount++;
+                        mismatches.put(BaselineRecoveryHelper.makeMismatchEntry(
+                                rel, size, srcSha, dSize, dHash, hasBak));
                     }
                 }
-
-                String[] b = bakMap.get(i);
-                if (b != null && "1".equals(b[2])) {
-                    long bSize = parseLongSafe(b[3], -1);
-                    String bHash = b[4].trim().toLowerCase(Locale.ROOT);
-                    if (bSize == size && bHash.equals(srcSha)) {
-                        backupCount++;
-                    }
+                if (!isOrig && !hasBak) {
+                    missingBackups.put(BaselineRecoveryHelper.makeMismatchEntry(
+                            rel, size, srcSha, dSize, dHash, false));
                 }
             }
 
@@ -369,6 +408,9 @@ final class ShizukuShellBackend {
             out.put("orig_count", origCount);
             out.put("missing_count", missingCount);
             out.put("mismatch_count", mismatchCount);
+            out.put("mismatch_no_backup_count", mismatchNoBackupCount);
+            out.put("mismatches", mismatches);
+            out.put("missing_backups", missingBackups);
             out.put("backup_count", backupCount);
             out.put("payload_hash", computePayloadHash(arr));
             return out.toString();
@@ -387,6 +429,7 @@ final class ShizukuShellBackend {
             String targetVer = plan.getString("resource_version");
             JSONArray arr = plan.getJSONArray("files");
             boolean allowLegacy = plan.optBoolean("_allow_legacy", false);
+            boolean restoreOnly = plan.optBoolean("_restore_only", false);
             String demoCrcSkipRel = plan.optString("_demo_crc_skip_rel", "").replace('\\', '/');
             String supportedVer = plan.optString("supported_resource_version", targetVer);
 
@@ -401,11 +444,11 @@ final class ShizukuShellBackend {
                 return "ERR:VERSION_UNSAFE:Không đọc được manifest hoặc game đang cập nhật dở ("
                         + state + "). Hãy vào game tải xong dữ liệu rồi thử lại.";
             }
-            if ("newer".equals(state) && !allowLegacy) {
+            if ("newer".equals(state) && !allowLegacy && !restoreOnly) {
                 return "ERR:VERSION_NEWER:Game mới hơn gói dịch (máy " + vs.optString("detected_version")
                         + ", gói hỗ trợ " + supportedVer + "). Chưa cài để tránh lệch nội dung.";
             }
-            boolean legacy = "newer".equals(state) && allowLegacy;
+            boolean legacy = "newer".equals(state) && allowLegacy && !restoreOnly;
 
             if (!legacy) {
                 ExecResult mfChk = exec("sh", "-c",
@@ -422,12 +465,31 @@ final class ShizukuShellBackend {
             // CRC32 phải khớp field crc32 của manifest — tuyệt đối không ép cài bundle lệch CRC.
             File stDir = new File(stagingDir);
             List<File> stagedFiles = new ArrayList<>(arr.length());
+            List<File> cleanStagedFiles = new ArrayList<>(arr.length());
             List<Boolean> crcBadList = new ArrayList<>(arr.length());
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject item = arr.getJSONObject(i);
                 String rel = item.getString("relative_path").replace('\\', '/');
                 long size = item.getLong("size");
+                String srcSha = item.getString("source_sha256").toLowerCase(Locale.ROOT);
                 String tgtSha = item.getString("target_sha256").toLowerCase(Locale.ROOT);
+
+                File cleanStaged = new File(stDir, "__clean/" + rel);
+                if (cleanStaged.isFile()) {
+                    if (!BaselineRecoveryHelper.matchesSizeAndSha(cleanStaged, size, srcSha)) {
+                        return "ERR:File gốc tải về từ CDN sai kích thước/SHA-256: " + rel;
+                    }
+                    cleanStagedFiles.add(cleanStaged);
+                } else {
+                    cleanStagedFiles.add(null);
+                }
+
+                if (restoreOnly) {
+                    stagedFiles.add(null);
+                    crcBadList.add(Boolean.FALSE);
+                    continue;
+                }
+
                 File staged = new File(stDir, rel);
                 if (!staged.isFile()) staged = new File(stDir, "android_game/" + rel);
                 if (!staged.isFile()) staged = new File(stDir, "android_perf/" + rel);
@@ -450,42 +512,83 @@ final class ShizukuShellBackend {
                 crcBadList.add(crcBad);
             }
 
-            // Step 2: Backup originals and write patched files atomically as UID 2000
+            // Step 2: Backup originals (tìm trong mọi thư mục backup hoặc __clean) & write atomically as UID 2000
             String script = "set -e\n"
-                    + "gf=\"$1\"; ver=\"$2\"; rel=\"$3\"; stg=\"$4\"; src_sha=\"$5\"; tgt_sha=\"$6\"; exp_sz=\"$7\"; alt_sha=\"$8\"; skip_mode=\"$9\"; alt_sha2=\"${10}\"\n"
+                    + "gf=\"$1\"; ver=\"$2\"; rel=\"$3\"; stg=\"$4\"; src_sha=\"$5\"; tgt_sha=\"$6\"; exp_sz=\"$7\"; alt_sha=\"$8\"; skip_mode=\"$9\"; alt_sha2=\"${10}\"; clean_stg=\"${11}\"; restore_only=\"${12}\"\n"
                     + "dest=\"$gf/.res/$rel\"\n"
                     + "bak=\"$gf/.vi-android-backup-$ver/$rel\"\n"
-                    + "if [ ! -f \"$dest\" ]; then\n"
-                    + "  [ \"$skip_mode\" = \"1\" ] && { echo \"SKIP:MISSING\"; exit 0; }\n"
-                    + "  echo \"ERR:MISSING\"; exit 1\n"
+                    + "fsize() { (stat -c %s \"$1\" 2>/dev/null || wc -c < \"$1\") | tr -d ' \\t\\r\\n'; }\n"
+                    + "fsha() { sha256sum \"$1\" | while read h _; do echo \"$h\"; break; done | tr 'A-Z' 'a-z'; }\n"
+                    + "find_clean_bak() {\n"
+                    + "  for d in \"$gf/.vi-android-backup-$ver\" \"$gf/.vi-android-dynamic-backup-$ver\" \"$gf\"/.vi-android-backup-* \"$gf\"/.vi-android-*-backup*; do\n"
+                    + "    [ -d \"$d\" ] || continue\n"
+                    + "    c=\"$d/$rel\"\n"
+                    + "    if [ -f \"$c\" ] && [ \"$(fsize \"$c\")\" = \"$exp_sz\" ] && [ \"$(fsha \"$c\")\" = \"$src_sha\" ]; then\n"
+                    + "      echo \"$c\"; return 0\n"
+                    + "    fi\n"
+                    + "  done\n"
+                    + "  return 0\n"
+                    + "}\n"
+                    + "ensure_bak_from() {\n"
+                    + "  src_c=\"$1\"\n"
+                    + "  if [ -f \"$bak\" ] && [ \"$(fsize \"$bak\")\" = \"$exp_sz\" ] && [ \"$(fsha \"$bak\")\" = \"$src_sha\" ]; then\n"
+                    + "    return 0\n"
+                    + "  fi\n"
+                    + "  mkdir -p \"${bak%/*}\"\n"
+                    + "  cp -f \"$src_c\" \"$bak\" || return 1\n"
+                    + "  [ \"$(fsize \"$bak\")\" = \"$exp_sz\" ] && [ \"$(fsha \"$bak\")\" = \"$src_sha\" ]\n"
+                    + "}\n"
+                    + "atomic_write() {\n"
+                    + "  src_w=\"$1\"; want_sha=\"$2\"\n"
+                    + "  mkdir -p \"${dest%/*}\"\n"
+                    + "  tmp=\"${dest}.vitmp\"\n"
+                    + "  cp -f \"$src_w\" \"$tmp\" || { rm -f \"$tmp\"; echo \"ERR:CPTMP\"; exit 1; }\n"
+                    + "  [ \"$(fsize \"$tmp\")\" = \"$exp_sz\" ] && [ \"$(fsha \"$tmp\")\" = \"$want_sha\" ] || { rm -f \"$tmp\"; echo \"ERR:TMPSHA\"; exit 1; }\n"
+                    + "  mv -f \"$tmp\" \"$dest\" || { rm -f \"$dest\" && mv -f \"$tmp\" \"$dest\"; } || { cp -f \"$src_w\" \"$dest\" && rm -f \"$tmp\"; }\n"
+                    + "  [ \"$(fsize \"$dest\")\" = \"$exp_sz\" ] && [ \"$(fsha \"$dest\")\" = \"$want_sha\" ] || { echo \"ERR:FINALSHA\"; exit 1; }\n"
+                    + "}\n"
+                    + "if [ \"$restore_only\" = \"1\" ]; then\n"
+                    + "  clean_src=\"\"\n"
+                    + "  if [ -n \"$clean_stg\" ] && [ -f \"$clean_stg\" ] && [ \"$(fsize \"$clean_stg\")\" = \"$exp_sz\" ] && [ \"$(fsha \"$clean_stg\")\" = \"$src_sha\" ]; then\n"
+                    + "    clean_src=\"$clean_stg\"\n"
+                    + "  else\n"
+                    + "    clean_src=$(find_clean_bak)\n"
+                    + "  fi\n"
+                    + "  [ -n \"$clean_src\" ] || { echo \"OK:SKIP\"; exit 0; }\n"
+                    + "  ensure_bak_from \"$clean_src\" || { echo \"ERR:BAKFAIL\"; exit 1; }\n"
+                    + "  if [ -f \"$dest\" ] && [ \"$(fsize \"$dest\")\" = \"$exp_sz\" ] && [ \"$(fsha \"$dest\")\" = \"$src_sha\" ]; then\n"
+                    + "    echo \"OK:SKIP\"; exit 0\n"
+                    + "  fi\n"
+                    + "  atomic_write \"$clean_src\" \"$src_sha\"\n"
+                    + "  echo \"OK:WRITTEN\"; exit 0\n"
                     + "fi\n"
-                    + "cur=$(sha256sum \"$dest\" | while read h _; do echo \"$h\"; break; done)\n"
+                    + "if [ ! -f \"$dest\" ]; then\n"
+                    + "  if [ -n \"$clean_stg\" ] && [ -f \"$clean_stg\" ] && [ \"$(fsize \"$clean_stg\")\" = \"$exp_sz\" ] && [ \"$(fsha \"$clean_stg\")\" = \"$src_sha\" ]; then\n"
+                    + "    ensure_bak_from \"$clean_stg\" || { echo \"ERR:BAKFAIL\"; exit 1; }\n"
+                    + "    cur=\"$src_sha\"\n"
+                    + "  else\n"
+                    + "    [ \"$skip_mode\" = \"1\" ] && { echo \"SKIP:MISSING\"; exit 0; }\n"
+                    + "    echo \"ERR:MISSING\"; exit 1\n"
+                    + "  fi\n"
+                    + "else\n"
+                    + "  cur=$(fsha \"$dest\")\n"
+                    + "fi\n"
                     + "if [ \"$cur\" = \"$src_sha\" ]; then\n"
-                    + "  need_bak=1\n"
-                    + "  if [ -f \"$bak\" ]; then\n"
-                    + "    bh=$(sha256sum \"$bak\" | while read h _; do echo \"$h\"; break; done)\n"
-                    + "    [ \"$bh\" = \"$src_sha\" ] && need_bak=0\n"
+                    + "  ensure_bak_from \"$dest\" || { [ \"$skip_mode\" = \"1\" ] && { echo \"SKIP:BAKFAIL\"; exit 0; }; echo \"ERR:BAKFAIL\"; exit 1; }\n"
+                    + "else\n"
+                    + "  clean_src=$(find_clean_bak)\n"
+                    + "  if [ -z \"$clean_src\" ] && [ -n \"$clean_stg\" ] && [ -f \"$clean_stg\" ] && [ \"$(fsize \"$clean_stg\")\" = \"$exp_sz\" ] && [ \"$(fsha \"$clean_stg\")\" = \"$src_sha\" ]; then\n"
+                    + "    clean_src=\"$clean_stg\"\n"
                     + "  fi\n"
-                    + "  if [ \"$need_bak\" -eq 1 ]; then\n"
-                    + "    mkdir -p \"${bak%/*}\"\n"
-                    + "    cp -f \"$dest\" \"$bak\" || { [ \"$skip_mode\" = \"1\" ] && { echo \"SKIP:BAKFAIL\"; exit 0; }; echo \"ERR:BAKFAIL\"; exit 1; }\n"
-                    + "    bh=$(sha256sum \"$bak\" | while read h _; do echo \"$h\"; break; done)\n"
-                    + "    [ \"$bh\" = \"$src_sha\" ] || { [ \"$skip_mode\" = \"1\" ] && { echo \"SKIP:BAKSHA\"; exit 0; }; echo \"ERR:BAKSHA\"; exit 1; }\n"
+                    + "  if [ -n \"$clean_src\" ]; then\n"
+                    + "    ensure_bak_from \"$clean_src\" || { [ \"$skip_mode\" = \"1\" ] && { echo \"SKIP:BAKFAIL\"; exit 0; }; echo \"ERR:BAKFAIL\"; exit 1; }\n"
+                    + "  elif [ \"$cur\" != \"$tgt_sha\" ] && { [ -z \"$alt_sha\" ] || [ \"$cur\" != \"$alt_sha\" ]; } && { [ -z \"$alt_sha2\" ] || [ \"$cur\" != \"$alt_sha2\" ]; }; then\n"
+                    + "    [ \"$skip_mode\" = \"1\" ] && { echo \"SKIP:MISMATCH\"; exit 0; }\n"
+                    + "    echo \"ERR:MISMATCH:$cur\"; exit 1\n"
                     + "  fi\n"
-                    + "elif [ \"$cur\" != \"$tgt_sha\" ] && { [ -z \"$alt_sha\" ] || [ \"$cur\" != \"$alt_sha\" ]; } && { [ -z \"$alt_sha2\" ] || [ \"$cur\" != \"$alt_sha2\" ]; }; then\n"
-                    + "  [ \"$skip_mode\" = \"1\" ] && { echo \"SKIP:MISMATCH\"; exit 0; }\n"
-                    + "  echo \"ERR:MISMATCH\"; exit 1\n"
                     + "fi\n"
                     + "if [ \"$cur\" = \"$tgt_sha\" ]; then echo \"OK:SKIP\"; exit 0; fi\n"
-                    + "tmp=\"${dest}.vitmp\"\n"
-                    + "cp -f \"$stg\" \"$tmp\" || { rm -f \"$tmp\"; echo \"ERR:CPTMP\"; exit 1; }\n"
-                    + "ts=$(stat -c %s \"$tmp\" 2>/dev/null || wc -c < \"$tmp\")\n"
-                    + "th=$(sha256sum \"$tmp\" | while read h _; do echo \"$h\"; break; done)\n"
-                    + "[ \"$ts\" = \"$exp_sz\" ] && [ \"$th\" = \"$tgt_sha\" ] || { rm -f \"$tmp\"; echo \"ERR:TMPSHA\"; exit 1; }\n"
-                    + "mv -f \"$tmp\" \"$dest\" || { rm -f \"$dest\" && mv -f \"$tmp\" \"$dest\"; } || { cp -f \"$stg\" \"$dest\" && rm -f \"$tmp\"; }\n"
-                    + "fs=$(stat -c %s \"$dest\" 2>/dev/null || wc -c < \"$dest\")\n"
-                    + "fh=$(sha256sum \"$dest\" | while read h _; do echo \"$h\"; break; done)\n"
-                    + "[ \"$fs\" = \"$exp_sz\" ] && [ \"$fh\" = \"$tgt_sha\" ] || { echo \"ERR:FINALSHA\"; exit 1; }\n"
+                    + "atomic_write \"$stg\" \"$tgt_sha\"\n"
                     + "echo \"OK:WRITTEN\"\n";
 
             int written = 0;
@@ -499,9 +602,10 @@ final class ShizukuShellBackend {
                 String altSha = item.optString("perf_target_sha256", "").toLowerCase(Locale.ROOT);
                 String altSha2 = item.optString("perf_target_sha256_alt", "").toLowerCase(Locale.ROOT);
                 File staged = stagedFiles.get(i);
+                File cleanStaged = cleanStagedFiles.get(i);
                 boolean crcBad = Boolean.TRUE.equals(crcBadList.get(i));
 
-                if (legacy) {
+                if (!restoreOnly && legacy) {
                     String why = null;
                     if (staged == null) why = "file trong gói bị lỗi/thiếu";
                     else if (crcBad) why = "CRC không khớp manifest";
@@ -513,8 +617,12 @@ final class ShizukuShellBackend {
                 }
 
                 ExecResult r = exec("sh", "-c", script, "sh",
-                        gameFilesDir, targetVer, rel, staged.getAbsolutePath(),
-                        srcSha, tgtSha, Long.toString(size), altSha, legacy ? "1" : "0", altSha2);
+                        gameFilesDir, targetVer, rel,
+                        staged != null ? staged.getAbsolutePath() : "",
+                        srcSha, tgtSha, Long.toString(size), altSha,
+                        legacy ? "1" : "0", altSha2,
+                        cleanStaged != null ? cleanStaged.getAbsolutePath() : "",
+                        restoreOnly ? "1" : "0");
                 String out = r.stdout.trim();
                 if (out.startsWith("SKIP:")) {
                     android.util.Log.w("AzurVI", "SKIP(legacy) " + rel + " — " + out.substring(5));
@@ -529,8 +637,14 @@ final class ShizukuShellBackend {
                     if (out.contains("ERR:MISSING")) {
                         return "ERR:Game chưa tải đủ file này (hãy vào game tải full data trước): " + rel;
                     }
-                    if (out.contains("ERR:MISMATCH")) {
-                        return "ERR:File gốc trên máy không khớp baseline (" + rel + "), hãy Verify tài nguyên trong game trước.";
+                    int mmIdx = out.indexOf("ERR:MISMATCH");
+                    if (mmIdx >= 0) {
+                        String curSha = "";
+                        String tail = out.substring(mmIdx + "ERR:MISMATCH".length());
+                        if (tail.startsWith(":")) {
+                            curSha = tail.substring(1).split("\\s+")[0].trim();
+                        }
+                        return BaselineRecoveryHelper.formatBaselineMismatchToken(rel, curSha, srcSha);
                     }
                     if (out.contains("ERR:BAKFAIL") || out.contains("ERR:BAKSHA")) {
                         return "ERR:Lỗi tạo backup cho " + rel;
@@ -888,6 +1002,13 @@ final class ShizukuShellBackend {
         } catch (Throwable ignored) {
         }
         return null;
+    }
+
+    static void clearDynamicState(String gameFilesDir) {
+        try {
+            exec("sh", "-c", "rm -f \"$1/.vi-android-dynamic-state.json\"", "sh", gameFilesDir);
+        } catch (Throwable ignored) {
+        }
     }
 
     static JSONObject probeDynamicSummary(String gameFilesDir) {
