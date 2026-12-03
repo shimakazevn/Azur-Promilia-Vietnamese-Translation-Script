@@ -78,4 +78,4 @@ Khi dùng bản Full ZIP offline, chạy **`双击运行.bat`** (hỗ trợ kéo
 - Cập nhật tự động 1 lệnh khi game có patch mới: `python tools/update_release_pipeline.py --fetch-cdn --version auto --publish`
 - Cập nhật TW: `python tools/update_release_pipeline.py --fetch-cdn --tw-ver <resource_version mới>` (thêm `--dry-run` để chỉ kiểm tra/diff). Không cần file của bạn TW nữa: pipeline tải thẳng từ CDN `.../project-3/cht/windows/`, verify `.hash`/CRC32, diff pack/file và chặn chuỗi mới bằng `PendingTranslationError`. Chỉ bắt traffic lại khi JIMI đổi host/CDN; auto-rebuild TW làm ở bước riêng.
 - Đóng gói release Việt hóa thủ công: `python build_release.py --payload payload-vi --version v1.0.25 --language vi`
-- Báo lỗi tại [Issues](https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/issues). Mã nguồn theo giấy phép [LICENSE](LICENSE) (Apache 2.0).
+- Thấy có lỗi? Nhắn tin trực tiếp ngay tại [Messenger](https://m.me/104012065482041) (`m.me/104012065482041`) hoặc báo lỗi tại [Issues](https://github.com/shimakazevn/Azur-Promilia-Vietnamese-Translation-Script/issues). Mã nguồn theo giấy phép [LICENSE](LICENSE) (Apache 2.0).

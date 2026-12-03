@@ -1,6 +1,8 @@
 package vn.shimakaze.azurpromiliavi;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -58,6 +60,7 @@ public final class PatchEngine {
     public static final String RELEASES_PAGE_URL = "https://github.com/" + REPO_SLUG + "/releases/latest";
     public static final String SHIZUKU_RELEASES_URL = "https://github.com/RikkaApps/Shizuku/releases/latest";
     public static final String SHIZUKU_PLAY_URL = "https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api";
+    public static final String MESSENGER_SUPPORT_URL = "https://m.me/104012065482041";
     public static final String SHIZUKU_PKG = "moe.shizuku.privileged.api";
     public static final String GAME_PKG = "com.Yostar.AzurpromiliaJP";
 
@@ -517,6 +520,19 @@ public final class PatchEngine {
         } catch (Throwable t) {
             toast("Không mở được liên kết: " + url);
         }
+    }
+
+    public void openSupportWithLog() {
+        try {
+            String fullLog = getFullLogText();
+            ClipboardManager cm = (ClipboardManager) appContext.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null && !fullLog.isEmpty()) {
+                cm.setPrimaryClip(ClipData.newPlainText("AzurVI_Log", fullLog));
+                toast("Đã chép nhật ký — đang mở Messenger (m.me/104012065482041)...");
+            }
+        } catch (Throwable ignored) {
+        }
+        openUrl(MESSENGER_SUPPORT_URL);
     }
 
     public void openOrInstallShizuku() {
@@ -1108,7 +1124,7 @@ public final class PatchEngine {
                         msg = "Không xác định được resource version đáng tin từ ManifestFiles/.hash. "
                                 + "Hãy mở game, Verify/Repair tài nguyên rồi thử lại.";
                     }
-                    showDialog(new DialogModel("info", title, msg, "Đã hiểu", null, null, null, null));
+                    showDialog(new DialogModel("info", title, msg, "Đã hiểu", "Nhắn báo lỗi", null, null, this::openSupportWithLog));
                 });
             } catch (Throwable t) {
                 log("[Cảnh báo] Không kiểm tra được version game: " + t.getMessage());
@@ -1116,7 +1132,7 @@ public final class PatchEngine {
                         "info",
                         "Chưa kiểm tra được version game",
                         "Lỗi: " + t.getMessage() + "\n\nKhông tiến hành ghi file để tránh lệch dữ liệu.",
-                        "Đã hiểu", null, null, null, null
+                        "Đã hiểu", "Nhắn báo lỗi", null, null, this::openSupportWithLog
                 ));
             }
         });
@@ -2722,7 +2738,7 @@ public final class PatchEngine {
                     "info",
                     "Thiếu bản sao lưu gốc Động",
                     "Phát hiện đang cài Việt hóa Động nhưng bộ sao lưu gốc bị thiếu hoặc hỏng.\n\nVui lòng dùng tính năng Verify / Repair trong game để tải lại file gốc.",
-                    "Đã hiểu", null, null, null, null
+                    "Đã hiểu", "Nhắn báo lỗi", null, null, this::openSupportWithLog
             ));
             return;
         }
@@ -2755,7 +2771,7 @@ public final class PatchEngine {
                     "info",
                     "Chưa có đủ bản sao lưu gốc (" + Math.max(0, bak) + "/" + total + ")",
                     "Không tìm thấy đủ bản sao lưu gốc trên máy.\n\nHãy mở game và dùng tính năng Verify / Repair tài nguyên để tải lại file gốc.",
-                    "Đã hiểu", null, null, null, null
+                    "Đã hiểu", "Nhắn báo lỗi", null, null, this::openSupportWithLog
             ));
             return;
         }

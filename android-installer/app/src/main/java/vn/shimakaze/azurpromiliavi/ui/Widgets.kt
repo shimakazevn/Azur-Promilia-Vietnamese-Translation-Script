@@ -768,7 +768,9 @@ fun CenterMessage(
 fun FloatingToast(
     message: String,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
 ) {
     AnimatedVisibility(
         visible = message.isNotBlank(),
@@ -791,6 +793,19 @@ fun FloatingToast(
                     fontSize = 13.sp,
                     modifier = Modifier.weight(1f, fill = false)
                 )
+                if (!actionLabel.isNullOrBlank() && onAction != null) {
+                    HSpacer(10.dp)
+                    Text(
+                        text = actionLabel,
+                        color = MaterialTheme.colorScheme.inversePrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onAction)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
                 HSpacer(10.dp)
                 Icon(
                     imageVector = Icons.Outlined.Close,

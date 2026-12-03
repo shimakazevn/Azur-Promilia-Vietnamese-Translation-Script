@@ -329,10 +329,18 @@ fun MainScreen(
     }
 
     var localToast by remember { mutableStateOf("") }
+    val isErrorToast = remember(localToast) {
+        localToast.startsWith("Lỗi", ignoreCase = true) ||
+            localToast.contains("không khớp", ignoreCase = true) ||
+            localToast.contains("thất bại", ignoreCase = true)
+    }
     LaunchedEffect(state.toastSeq) {
         if (state.toastSeq > 0 && state.toastMessage.isNotBlank()) {
             localToast = state.toastMessage
-            delay(3200)
+            val isErr = state.toastMessage.startsWith("Lỗi", ignoreCase = true) ||
+                state.toastMessage.contains("không khớp", ignoreCase = true) ||
+                state.toastMessage.contains("thất bại", ignoreCase = true)
+            delay(if (isErr) 6000 else 3200)
             localToast = ""
             engine.dismissToast()
         }
@@ -433,7 +441,8 @@ fun MainScreen(
                                 localToast = "Đã sao chép nhật ký"
                             }
                         },
-                        onClearLog = { engine.clearLog() }
+                        onClearLog = { engine.clearLog() },
+                        onReportBug = { engine.openSupportWithLog() }
                     )
                     3 -> SettingTab(
                         state = state,
@@ -458,6 +467,14 @@ fun MainScreen(
                     localToast = ""
                     engine.dismissToast()
                 },
+                actionLabel = if (isErrorToast) "Nhắn báo lỗi" else null,
+                onAction = if (isErrorToast) {
+                    {
+                        localToast = ""
+                        engine.dismissToast()
+                        engine.openSupportWithLog()
+                    }
+                } else null,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 16.dp, vertical = 14.dp)

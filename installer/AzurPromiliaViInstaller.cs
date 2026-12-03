@@ -37,6 +37,7 @@ namespace AzurPromiliaVIInstaller
         public const string LatestJsonUrl = "https://raw.githubusercontent.com/" + RepoSlug + "/main/latest-vi.json";
         public const string ReleasesApiUrl = "https://api.github.com/repos/" + RepoSlug + "/releases/latest";
         public const string CurrentInstallerVersion = "v1.0.25";
+        public const string MessengerSupportUrl = "https://m.me/104012065482041";
         public static readonly string AppDataDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "AzurPromiliaVI"
@@ -1671,8 +1672,14 @@ namespace AzurPromiliaVIInstaller
 
             Button btnClearCache = MakeButton("Xóa Cache", 84, 30,
                 Color.FromArgb(205, 42, 50, 68), Color.FromArgb(205, 30, 36, 52), Color.FromArgb(95, 180, 195, 220), false);
-            btnClearCache.Margin = new Thickness(0, 0, 8, 0);
+            btnClearCache.Margin = new Thickness(0, 0, 6, 0);
             btnClearCache.Click += (s, e) => ClearAppCache();
+
+            Button btnSupport = MakeButton("Báo lỗi", 72, 30,
+                Color.FromArgb(215, 20, 74, 152), Color.FromArgb(215, 14, 54, 114), Color.FromArgb(120, 96, 175, 255), false);
+            btnSupport.ToolTip = "Nhắn tin ngay nếu thấy có lỗi: m.me/104012065482041";
+            btnSupport.Margin = new Thickness(0, 0, 8, 0);
+            btnSupport.Click += (s, e) => OpenSupportWithLog();
 
             Button btnMin = MakeButton("—", 32, 30,
                 Color.FromArgb(196, 18, 24, 38), Color.FromArgb(196, 12, 16, 28), Color.FromArgb(85, 255, 255, 255), false);
@@ -1687,6 +1694,7 @@ namespace AzurPromiliaVIInstaller
             hudPills.Children.Add(_btnVideoToggle);
             hudPills.Children.Add(_btnCheckUpdate);
             hudPills.Children.Add(btnClearCache);
+            hudPills.Children.Add(btnSupport);
             hudPills.Children.Add(btnMin);
             hudPills.Children.Add(btnClose);
             Grid.SetColumn(hudPills, 1);
@@ -2750,7 +2758,7 @@ namespace AzurPromiliaVIInstaller
                     {
                         RefreshLocalStatuses();
                         SetBusy(false, "Thao tác Uncensored thất bại.");
-                        MessageBox.Show(this, "Lỗi: " + ex.Message, "Thất bại", MessageBoxButton.OK, MessageBoxImage.Error);
+                        ShowErrorWithSupport(ex.Message);
                     });
                 }
             });
@@ -3084,10 +3092,49 @@ namespace AzurPromiliaVIInstaller
                     RunOnUi(() =>
                     {
                         SetBusy(false, "Cài đặt thất bại.");
-                        MessageBox.Show(this, "Lỗi: " + ex.Message, "Thất bại", MessageBoxButton.OK, MessageBoxImage.Error);
+                        ShowErrorWithSupport(ex.Message);
                     });
                 }
             });
+        }
+
+        private void OpenSupportWithLog()
+        {
+            try
+            {
+                if (_txtLog != null && !string.IsNullOrEmpty(_txtLog.Text))
+                {
+                    System.Windows.Clipboard.SetText(_txtLog.Text);
+                    Log("Đã sao chép log & mở Messenger hỗ trợ: m.me/104012065482041");
+                }
+            }
+            catch { }
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = Config.MessengerSupportUrl,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Không mở được trình duyệt (" + ex.Message + "). Hãy truy cập: " + Config.MessengerSupportUrl,
+                    "Hỗ trợ", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+
+        private void ShowErrorWithSupport(string errorMessage)
+        {
+            MessageBoxResult r = MessageBox.Show(this,
+                "Lỗi: " + errorMessage + "\n\nNhắn tin ngay nếu thấy có lỗi (m.me/104012065482041).\nBấm [Yes] để sao chép log & mở Messenger ngay.",
+                "Thất bại",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Error);
+            if (r == MessageBoxResult.Yes)
+            {
+                OpenSupportWithLog();
+            }
         }
 
         private void StartRestore()

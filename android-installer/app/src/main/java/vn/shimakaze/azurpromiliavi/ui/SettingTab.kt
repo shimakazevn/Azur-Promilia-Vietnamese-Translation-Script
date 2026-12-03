@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -288,6 +289,19 @@ fun SettingTab(
                 title = "Discord Cộng đồng",
                 subtitle = "discord.gg/uDK97hAbYE",
                 onClick = { onOpenUrl("https://discord.gg/uDK97hAbYE") },
+                trailing = {
+                    Text("›", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            )
+
+            SettingDivider()
+
+            SettingItemRow(
+                icon = Icons.Outlined.ChatBubbleOutline,
+                iconTint = Color(0xFF0084FF),
+                title = "Báo lỗi / Nhắn tin hỗ trợ",
+                subtitle = "m.me/104012065482041 · Nhắn tin ngay nếu thấy có lỗi",
+                onClick = { onOpenUrl("https://m.me/104012065482041") },
                 trailing = {
                     Text("›", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
