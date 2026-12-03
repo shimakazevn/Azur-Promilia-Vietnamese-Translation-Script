@@ -200,9 +200,16 @@ fun SetupTab(
             gameKpiColor = MaterialTheme.colorScheme.primary
             viFraction = 0f
         }
+        state.mismatchCount > 0 && state.viCount == 0 -> {
+            gameKpiValue = "Lệch gốc (${state.mismatchCount}/${state.totalFiles})"
+            gameKpiSub = "Backup ${state.backupCount}/${state.totalFiles} · Chạm Patch để sửa/cài"
+            gameKpiColor = TulColors.Warning
+            viFraction = 0f
+        }
         else -> {
             gameKpiValue = "Một phần (${state.viCount}/${state.totalFiles})"
-            gameKpiSub = "Backup ${state.backupCount}/${state.totalFiles}"
+            val mmNote = if (state.mismatchCount > 0) " · ${state.mismatchCount} lệch gốc" else ""
+            gameKpiSub = "Backup ${state.backupCount}/${state.totalFiles}$mmNote"
             gameKpiColor = TulColors.Warning
             viFraction = if (state.totalFiles > 0) state.viCount.toFloat() / state.totalFiles.toFloat() else 0f
         }

@@ -495,7 +495,7 @@ fun MainScreen(
                     if (!dlg.neutralLabel.isNullOrBlank()) {
                         TextButton(onClick = {
                             val act = dlg.onNeutral
-                            engine.dismissDialog()
+                            engine.dismissDialog(false)
                             act?.run()
                         }) {
                             Text(dlg.neutralLabel)
@@ -507,7 +507,7 @@ fun MainScreen(
                 if (!dlg.positiveLabel.isNullOrBlank()) {
                     Button(onClick = {
                         val act = dlg.onPositive
-                        engine.dismissDialog()
+                        engine.dismissDialog(false)
                         act?.run()
                     }) {
                         Text(dlg.positiveLabel, fontWeight = FontWeight.SemiBold)

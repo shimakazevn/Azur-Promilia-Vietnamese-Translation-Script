@@ -77,11 +77,13 @@ fun PatchTab(
     val patchReady = state.backendReady && !state.busy
     val staticFull = state.totalFiles > 0 && state.viCount == state.totalFiles
     val hasAnyVi = state.viCount > 0 || state.dynamicActive
+    val hasDirtyMismatch = state.mismatchCount > 0
+    val hasBackupAvail = state.backupCount > 0 || state.dynBackupOk
     val isPatchedCurrent = (staticFull && !state.hasNewPatch) ||
         (state.dynamicActive && !state.hasNewPatch && state.versionState != "match")
     val canOnlineInstall = patchReady && !isPatchedCurrent
     val canOfflineInstall = patchReady && !isPatchedCurrent
-    val canRestore = patchReady && hasAnyVi
+    val canRestore = patchReady && (hasAnyVi || hasDirtyMismatch || (state.totalFiles > 0 && state.origCount < state.totalFiles && hasBackupAvail))
 
     Column(
         modifier = modifier
@@ -187,9 +189,13 @@ fun PatchTab(
                 iconTint = if (canRestore) TulColors.Danger else MaterialTheme.colorScheme.outline,
                 title = "Khôi phục bản gốc JP",
                 subtitle = when {
-                    !hasAnyVi -> "Game đang ở nguyên bản tiếng Nhật"
+                    !hasAnyVi && !hasDirtyMismatch -> "Game đang ở nguyên bản tiếng Nhật"
+                    hasDirtyMismatch && state.mismatchNoBackupCount > 0 && !state.dynBackupOk ->
+                        "Có ${state.mismatchCount} file lệch gốc — chạm để tải lại Yostar CDN / hướng dẫn"
+                    hasDirtyMismatch ->
+                        "Có ${state.mismatchCount} file chưa khớp — sẵn sàng khôi phục từ backup"
                     state.backupCount > 0 || state.dynBackupOk -> "Trả toàn bộ file về nguyên bản Nhật"
-                    else -> "Cần có bản sao lưu gốc trước khi khôi phục"
+                    else -> "Thiếu bản sao lưu gốc — chạm để tải lại file gốc từ Yostar CDN"
                 },
                 trailing = {
                     TextButton(

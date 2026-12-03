@@ -143,6 +143,8 @@ public final class PatchEngine {
         public final int viCount;
         public final int origCount;
         public final int backupCount;
+        public final int mismatchCount;
+        public final int mismatchNoBackupCount;
         public final int perfCount;
         public final String installedPatchVer;
 
@@ -194,7 +196,8 @@ public final class PatchEngine {
                 String versionState, String probeError,
                 boolean dynamicActive, int dynTranslatedRows, int dynTotalRows, int dynStaticCount,
                 boolean dynBackupOk, String dynResourceVer,
-                int totalFiles, int viCount, int origCount, int backupCount, int perfCount, String installedPatchVer,
+                int totalFiles, int viCount, int origCount, int backupCount,
+                int mismatchCount, int mismatchNoBackupCount, int perfCount, String installedPatchVer,
                 boolean remoteLoaded, boolean remoteFailed, String remotePatchVer, String remoteResVer,
                 long remoteZipSize, String remoteApkVer, boolean hasNewApk, boolean hasNewPatch,
                 boolean busy, boolean progressVisible, int progressPct, String progressText, long cacheSizeBytes,
@@ -229,6 +232,8 @@ public final class PatchEngine {
             this.viCount = viCount;
             this.origCount = origCount;
             this.backupCount = backupCount;
+            this.mismatchCount = mismatchCount;
+            this.mismatchNoBackupCount = mismatchNoBackupCount;
             this.perfCount = perfCount;
             this.installedPatchVer = installedPatchVer;
             this.remoteLoaded = remoteLoaded;
@@ -453,7 +458,18 @@ public final class PatchEngine {
     }
 
     public void dismissDialog() {
+        dismissDialog(true);
+    }
+
+    public void dismissDialog(boolean cancelled) {
+        DialogModel prev = activeDialog;
         activeDialog = null;
+        if (cancelled && prev != null && "repair_cdn_install".equals(prev.kind) && !busy) {
+            workerExecutor.execute(() -> {
+                deleteRecursive(new File(appContext.getExternalFilesDir(null), "staging"));
+                refreshCacheSizeAsync();
+            });
+        }
         emitState();
     }
 
@@ -611,8 +627,13 @@ public final class PatchEngine {
 
     private boolean hasAnyViInstalled() {
         boolean staticAny = lastProbe != null && lastProbe.optInt("vi_count", 0) > 0;
+        boolean mismatchAny = lastProbe != null && lastProbe.optInt("mismatch_count", 0) > 0;
+        boolean bakAny = lastProbe != null
+                && lastProbe.optInt("total", 0) > 0
+                && lastProbe.optInt("orig_count", 0) < lastProbe.optInt("total", 0)
+                && lastProbe.optInt("backup_count", 0) > 0;
         boolean dynActive = lastDynamicProbe != null && lastDynamicProbe.optBoolean("active", false);
-        return staticAny || dynActive;
+        return staticAny || mismatchAny || bakAny || dynActive;
     }
 
     private boolean isAlreadyPatchedCurrent() {
@@ -666,6 +687,8 @@ public final class PatchEngine {
         int vi = p != null ? p.optInt("vi_count", 0) : 0;
         int orig = p != null ? p.optInt("orig_count", 0) : 0;
         int bak = p != null ? p.optInt("backup_count", 0) : 0;
+        int mismatch = p != null ? p.optInt("mismatch_count", 0) : 0;
+        int mismatchNoBak = p != null ? p.optInt("mismatch_no_backup_count", 0) : 0;
         int perf = p != null ? p.optInt("perf_count", 0) : 0;
 
         SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -746,7 +769,7 @@ public final class PatchEngine {
                 st, shellUid, lastConnectError, backendReady,
                 gameInstalled, resExists, detVer, supVer, vState, probeErr,
                 dynActive, dynTr, dynTot, dynSt, dynBak, dynVer,
-                total, vi, orig, bak, perf, installedVer,
+                total, vi, orig, bak, mismatch, mismatchNoBak, perf, installedVer,
                 ri != null, remoteFailed, rPatchVer, rResVer, rSize, rApkVer, hasNewApk, hasNewPatch,
                 busy, progressVisible, progressPct, progressText, cacheSizeBytes,
                 perfSupported, perfOn, perfReady,
@@ -1694,7 +1717,7 @@ public final class PatchEngine {
                 deleteRecursive(staging);
 
                 if (result == null || !result.startsWith("OK:")) {
-                    throw new RuntimeException(result == null ? "Không nhận được phản hồi Shizuku" : result.replaceFirst("^ERR:", ""));
+                    throw new RuntimeException(BaselineRecoveryHelper.formatBackendError(result));
                 }
                 if ("OK:0".equals(result.trim())) {
                     // Verify disk actually has desiredSha; otherwise fail loudly instead of silently faking success
@@ -1825,7 +1848,7 @@ public final class PatchEngine {
                 deleteRecursive(staging);
 
                 if (result == null || !result.startsWith("OK:")) {
-                    throw new RuntimeException(result == null ? "Không nhận được phản hồi Shizuku" : result.replaceFirst("^ERR:", ""));
+                    throw new RuntimeException(BaselineRecoveryHelper.formatBackendError(result));
                 }
                 if ("OK:0".equals(result.trim())) {
                     JSONObject post = new JSONObject(backendProbeGameState(getGameFilesDir(), uncPlan.toString()));
@@ -2425,11 +2448,77 @@ public final class PatchEngine {
 
         setProgressUi(true, 85, "Đang sao lưu bản gốc & chép file Việt hóa...");
         String result = backendInstallFromStaging(staging.getAbsolutePath(), getGameFilesDir(), extractedManifest);
-        deleteRecursive(staging);
 
-        if (result == null || !result.startsWith("OK:")) {
-            throw new RuntimeException(result == null ? "Không nhận được phản hồi từ Shizuku" : result.replaceFirst("^ERR:", ""));
+        if (result != null && result.startsWith("OK:")) {
+            completeInstallFromStagingResult(staging, result, labelVer, expectedZipSha, extractedManifest);
+            return;
         }
+
+        String[] mm = BaselineRecoveryHelper.parseBaselineMismatchToken(result);
+        if (mm != null) {
+            log("[Cảnh báo] " + BaselineRecoveryHelper.formatHumanBaselineMismatch(mm[0], mm[1], mm[2]));
+            try {
+                String probeStr = backendProbeGameState(getGameFilesDir(), extractedManifest);
+                JSONObject freshProbe = new JSONObject(probeStr);
+                lastProbe = freshProbe;
+                JSONObject planObj = new JSONObject(extractedManifest);
+                String planVer = planObj.optString("resource_version", "");
+                String detVer = freshProbe.optString("detected_version", "");
+                String vState = freshProbe.optString("version_state", "");
+                List<JSONObject> missingFiles = BaselineRecoveryHelper.collectMissingBaselineEntries(
+                        freshProbe, planObj, mm[0], false);
+                if ("match".equals(vState) && !planVer.isEmpty()
+                        && (detVer.isEmpty() || detVer.equals(planVer))
+                        && !missingFiles.isEmpty()) {
+                    long totalBytes = sumManifestSizes(missingFiles);
+                    StringBuilder names = new StringBuilder();
+                    for (int i = 0; i < Math.min(3, missingFiles.size()); i++) {
+                        if (i > 0) names.append(", ");
+                        String rel = missingFiles.get(i).optString("relative_path", "");
+                        int slash = rel.lastIndexOf('/');
+                        names.append(slash >= 0 ? rel.substring(slash + 1) : rel);
+                    }
+                    if (missingFiles.size() > 3) {
+                        names.append(" (+").append(missingFiles.size() - 3).append(" file)");
+                    }
+                    setBusy(false);
+                    setProgressUi(false, 0, "");
+                    final String finalManifest = extractedManifest;
+                    showDialog(new DialogModel(
+                            "repair_cdn_install",
+                            "File game chưa khớp bản gốc (#" + planVer + ")",
+                            "Phát hiện " + missingFiles.size() + " file khác bản gốc JP và chưa có sao lưu sạch trên máy:\n"
+                                    + names + "\n(máy=" + BaselineRecoveryHelper.shortSha(mm[1])
+                                    + ", chuẩn=" + BaselineRecoveryHelper.shortSha(mm[2]) + ")\n\n"
+                                    + "Bạn có thể tải lại đúng " + missingFiles.size() + " file gốc sạch trực tiếp từ máy chủ Yostar JP (~"
+                                    + formatMb(totalBytes) + ", kiểm tra SHA-256) rồi tự động cài tiếp Việt hóa.",
+                            "Tải gốc & Cài tiếp",
+                            null,
+                            "Đóng",
+                            () -> downloadCleanBaselineAndProceed(
+                                    staging, finalManifest, missingFiles, labelVer, expectedZipSha, false),
+                            null
+                    ));
+                    return;
+                }
+            } catch (Throwable probeErr) {
+                log("[Cảnh báo] Không kiểm tra chi tiết file lệch gốc: " + probeErr.getMessage());
+            }
+            deleteRecursive(staging);
+            throw new RuntimeException(BaselineRecoveryHelper.formatHumanBaselineMismatch(mm[0], mm[1], mm[2]));
+        }
+
+        deleteRecursive(staging);
+        throw new RuntimeException(result == null ? "Không nhận được phản hồi từ Shizuku" : result.replaceFirst("^ERR:", ""));
+    }
+
+    private void completeInstallFromStagingResult(
+            File staging, String result, String labelVer, String expectedZipSha, String extractedManifest) {
+        String gf = getGameFilesDir();
+        if (ShizukuShellBackend.readDynamicState(gf) != null) {
+            ShizukuShellBackend.clearDynamicState(gf);
+        }
+        deleteRecursive(staging);
 
         final String countText = result.substring(3);
         final boolean legacyDone = countText.contains(":");
@@ -2468,6 +2557,110 @@ public final class PatchEngine {
         ));
     }
 
+    private void downloadCleanBaselineAndProceed(
+            File staging,
+            String manifestJson,
+            List<JSONObject> missingFiles,
+            String labelVer,
+            String expectedZipSha,
+            boolean restoreOnly
+    ) {
+        if (busy) return;
+        if (!isBackendReady()) {
+            toast("Shizuku chưa sẵn sàng.");
+            return;
+        }
+        setBusy(true);
+        workerExecutor.execute(() -> {
+            try {
+                staging.mkdirs();
+                for (int i = 0; i < missingFiles.size(); i++) {
+                    JSONObject item = missingFiles.get(i);
+                    String rel = item.getString("relative_path").replace('\\', '/');
+                    long expSize = item.getLong("size");
+                    String srcSha = item.getString("source_sha256").toLowerCase(Locale.ROOT);
+                    int slash = rel.lastIndexOf('/');
+                    String fileName = slash >= 0 ? rel.substring(slash + 1) : rel;
+                    File cleanFile = new File(staging, "__clean/" + rel);
+
+                    if (!BaselineRecoveryHelper.matchesSizeAndSha(cleanFile, expSize, srcSha)) {
+                        String url = BaselineRecoveryHelper.buildCdnFileUrl(rel);
+                        log("Đang tải file gốc sạch (" + (i + 1) + "/" + missingFiles.size() + "): "
+                                + fileName + " (" + formatMb(expSize) + ")...");
+                        downloadFile(url, cleanFile, expSize, "Tải gốc sạch " + fileName);
+                        setProgressUi(true, 95, "Đang kiểm tra SHA-256 file gốc " + fileName + "...");
+                        if (!BaselineRecoveryHelper.matchesSizeAndSha(cleanFile, expSize, srcSha)) {
+                            cleanFile.delete();
+                            throw new RuntimeException("File tải từ Yostar CDN không khớp SHA-256 chuẩn ("
+                                    + fileName + "). Vui lòng Verify tài nguyên trong game.");
+                        }
+                    }
+                }
+
+                log("Đang đóng game nếu còn chạy ngầm...");
+                backendForceStopGame(GAME_PKG);
+                String gf = getGameFilesDir();
+
+                if (restoreOnly) {
+                    setProgressUi(true, 97, "Đang khôi phục file gốc sạch...");
+                    JSONObject rPlan = new JSONObject(manifestJson);
+                    rPlan.put("_restore_only", true);
+                    String res = backendInstallFromStaging(staging.getAbsolutePath(), gf, rPlan.toString());
+                    if (res == null || !res.startsWith("OK:")) {
+                        throw new RuntimeException(BaselineRecoveryHelper.formatBackendError(res));
+                    }
+                    if (ShizukuShellBackend.readDynamicState(gf) != null) {
+                        ShizukuShellBackend.clearDynamicState(gf);
+                    }
+                    deleteRecursive(staging);
+                    clearInstalledPrefs();
+                    log("[OK] Đã tải & khôi phục bản gốc JP sạch từ Yostar CDN.");
+                    setBusy(false);
+                    setProgressUi(false, 0, "");
+                    probeGameAsync();
+                    refreshCacheSizeAsync();
+                    toast("Đã khôi phục về bản gốc JP");
+                    return;
+                }
+
+                setProgressUi(true, 97, "Đang lưu backup sạch & cài tiếp Việt hóa...");
+                String res = backendInstallFromStaging(staging.getAbsolutePath(), gf, manifestJson);
+                if (res == null || !res.startsWith("OK:")) {
+                    throw new RuntimeException(BaselineRecoveryHelper.formatBackendError(res));
+                }
+                completeInstallFromStagingResult(staging, res, labelVer, expectedZipSha, manifestJson);
+            } catch (Throwable t) {
+                deleteRecursive(staging);
+                log("[Lỗi] " + (restoreOnly ? "Khôi phục CDN: " : "Sửa gốc & Cài tiếp: ") + t.getMessage());
+                setBusy(false);
+                setProgressUi(false, 0, "");
+                toast("Lỗi: " + t.getMessage());
+                refreshCacheSizeAsync();
+            }
+        });
+    }
+
+    private void clearInstalledPrefs() {
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .remove(KEY_INSTALLED_VER)
+                .remove(KEY_INSTALLED_ZIP_SHA)
+                .remove(KEY_INSTALLED_PAYLOAD_HASH)
+                .putBoolean(KEY_LEGACY_INSTALLED, false)
+                .apply();
+    }
+
+    private static long sumManifestSizes(List<JSONObject> items) {
+        long sum = 0L;
+        if (items != null) {
+            for (JSONObject o : items) sum += Math.max(0L, o.optLong("size", 0L));
+        }
+        return sum;
+    }
+
+    private static String formatMb(long bytes) {
+        return String.format(Locale.ROOT, "%.1f MB", Math.max(0.1, bytes / (1024.0 * 1024.0)));
+    }
+
     public void confirmRestore() {
         if (busy || !isBackendReady()) return;
         if (!hasAnyViInstalled()) {
@@ -2476,47 +2669,106 @@ public final class PatchEngine {
         }
         boolean dynActive = lastDynamicProbe != null && lastDynamicProbe.optBoolean("active", false);
         boolean dynBakOk = lastDynamicProbe != null && lastDynamicProbe.optBoolean("backup_ok", false);
+        String vState = lastProbe != null ? lastProbe.optString("version_state", "") : "";
+        String detVer = lastProbe != null ? lastProbe.optString("detected_version", "") : "";
+
+        List<JSONObject> missingForRestore = Collections.emptyList();
+        String planVer = "";
+        try {
+            if (currentPlanJson != null && !currentPlanJson.trim().isEmpty()) {
+                JSONObject planObj = new JSONObject(currentPlanJson);
+                planVer = planObj.optString("resource_version", "");
+                missingForRestore = BaselineRecoveryHelper.collectMissingBaselineEntries(
+                        lastProbe, planObj, null, true);
+            }
+        } catch (Throwable ignored) {
+        }
+        boolean canCdnRestore = "match".equals(vState) && !planVer.isEmpty()
+                && (detVer.isEmpty() || detVer.equals(planVer))
+                && !missingForRestore.isEmpty();
+
         if (dynActive) {
-            if (!dynBakOk) {
+            if (dynBakOk) {
                 showDialog(new DialogModel(
-                        "info",
+                        "restore_confirm",
+                        "Khôi phục bản gốc JP?",
+                        "Thao tác này sẽ khôi phục các file gốc từ bản sao lưu Việt hóa Động để gỡ Việt hóa hoàn toàn.",
+                        "Khôi phục",
+                        null,
+                        "Hủy",
+                        this::runRestore,
+                        null
+                ));
+                return;
+            }
+            if (canCdnRestore) {
+                final List<JSONObject> cdnItems = missingForRestore;
+                final File restoreStaging = new File(appContext.getExternalFilesDir(null), "staging_cdn_restore");
+                showDialog(new DialogModel(
+                        "repair_cdn_restore",
                         "Thiếu bản sao lưu gốc Động",
-                        "Phát hiện đang cài Việt hóa Động nhưng bộ sao lưu gốc bị thiếu hoặc hỏng.\n\nVui lòng dùng tính năng Verify / Repair trong game để tải lại file gốc.",
-                        "Đã hiểu", null, null, null, null
+                        "Bộ sao lưu Động trên máy bị thiếu hoặc hỏng.\n\nBạn có thể tải lại " + cdnItems.size()
+                                + " file gốc sạch từ máy chủ Yostar JP (~" + formatMb(sumManifestSizes(cdnItems))
+                                + ", kiểm tra SHA-256) để khôi phục về nguyên bản JP.",
+                        "Tải gốc CDN & Khôi phục",
+                        null,
+                        "Hủy",
+                        () -> downloadCleanBaselineAndProceed(restoreStaging, currentPlanJson, cdnItems, "", "", true),
+                        null
                 ));
                 return;
             }
             showDialog(new DialogModel(
-                    "restore_confirm",
-                    "Khôi phục bản gốc JP?",
-                    "Thao tác này sẽ khôi phục các file gốc từ bản sao lưu Việt hóa Động để gỡ Việt hóa hoàn toàn.",
-                    "Khôi phục",
-                    null,
-                    "Hủy",
-                    this::runRestore,
-                    null
-            ));
-            return;
-        }
-        int total = lastProbe != null ? lastProbe.optInt("total", 7) : 7;
-        int bak = lastProbe != null ? lastProbe.optInt("backup_count", -1) : -1;
-        boolean legacyInstalled = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_LEGACY_INSTALLED, false);
-        if (bak >= 0 && bak < total && !legacyInstalled) {
-            showDialog(new DialogModel(
                     "info",
-                    "Chưa có đủ bản sao lưu gốc (" + bak + "/" + total + ")",
-                    "Không tìm thấy đủ " + total + " file gốc trong bộ nhớ sao lưu của App.\n\nHãy mở game và dùng tính năng Verify / Repair tài nguyên để tải lại file gốc.",
+                    "Thiếu bản sao lưu gốc Động",
+                    "Phát hiện đang cài Việt hóa Động nhưng bộ sao lưu gốc bị thiếu hoặc hỏng.\n\nVui lòng dùng tính năng Verify / Repair trong game để tải lại file gốc.",
                     "Đã hiểu", null, null, null, null
             ));
             return;
         }
+
+        int total = lastProbe != null ? lastProbe.optInt("total", 7) : 7;
+        int bak = lastProbe != null ? lastProbe.optInt("backup_count", -1) : -1;
+        int mismatch = lastProbe != null ? lastProbe.optInt("mismatch_count", 0) : 0;
+        boolean legacyInstalled = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_LEGACY_INSTALLED, false);
+
+        if (!missingForRestore.isEmpty() && !legacyInstalled) {
+            if (canCdnRestore) {
+                final List<JSONObject> cdnItems = missingForRestore;
+                final File restoreStaging = new File(appContext.getExternalFilesDir(null), "staging_cdn_restore");
+                showDialog(new DialogModel(
+                        "repair_cdn_restore",
+                        "Thiếu bản sao lưu gốc (" + cdnItems.size() + " file)",
+                        "Có " + cdnItems.size() + " file đã chỉnh sửa nhưng chưa có bản sao lưu gốc trên máy.\n\n"
+                                + "Bạn có thể tải lại đúng " + cdnItems.size() + " file gốc sạch từ Yostar JP CDN (~"
+                                + formatMb(sumManifestSizes(cdnItems)) + ", kiểm tra SHA-256) để khôi phục nguyên bản JP.",
+                        "Tải gốc CDN & Khôi phục",
+                        bak > 0 ? ("Khôi phục phần có backup (" + bak + ")") : null,
+                        "Đóng",
+                        () -> downloadCleanBaselineAndProceed(restoreStaging, currentPlanJson, cdnItems, "", "", true),
+                        bak > 0 ? this::runRestore : null
+                ));
+                return;
+            }
+            showDialog(new DialogModel(
+                    "info",
+                    "Chưa có đủ bản sao lưu gốc (" + Math.max(0, bak) + "/" + total + ")",
+                    "Không tìm thấy đủ bản sao lưu gốc trên máy.\n\nHãy mở game và dùng tính năng Verify / Repair tài nguyên để tải lại file gốc.",
+                    "Đã hiểu", null, null, null, null
+            ));
+            return;
+        }
+
+        String restoreDesc = legacyInstalled
+                ? ("Chế độ bản cũ: khôi phục các file có backup hợp lệ (" + Math.max(0, bak) + "/" + total + ").")
+                : (mismatch > 0
+                ? "Phát hiện " + mismatch + " file lệch chuẩn nhưng đã có sao lưu gốc sạch. Thao tác này sẽ khôi phục lại nguyên bản tiếng Nhật."
+                : "Thao tác này sẽ trả lại các file gốc ban đầu từ bản sao lưu để gỡ Việt hóa.");
         showDialog(new DialogModel(
                 "restore_confirm",
                 "Khôi phục bản gốc JP?",
-                legacyInstalled
-                        ? ("Chế độ bản cũ: khôi phục các file có backup hợp lệ (" + bak + "/" + total + ").")
-                        : "Thao tác này sẽ trả lại " + total + " file gốc ban đầu từ bản sao lưu để gỡ Việt hóa.",
+                restoreDesc,
                 "Khôi phục",
                 null,
                 "Hủy",
@@ -2552,6 +2804,7 @@ public final class PatchEngine {
                     String stRes = backendRestoreFromBackup(gf, currentPlanJson);
                     if (stRes != null && stRes.startsWith("OK:")) {
                         totalRestored += (int) parseLongSafe(stRes.substring(3));
+                        if (dynState != null) ShizukuShellBackend.clearDynamicState(gf);
                     } else if (totalRestored == 0) {
                         lastErr = stRes == null ? "Shizuku null" : stRes.replaceFirst("^ERR:", "");
                     }
@@ -2559,12 +2812,7 @@ public final class PatchEngine {
                 if (totalRestored <= 0) {
                     throw new RuntimeException(lastErr != null ? lastErr : "Không có file sao lưu hợp lệ để khôi phục.");
                 }
-                appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-                        .remove(KEY_INSTALLED_VER)
-                        .remove(KEY_INSTALLED_ZIP_SHA)
-                        .remove(KEY_INSTALLED_PAYLOAD_HASH)
-                        .putBoolean(KEY_LEGACY_INSTALLED, false)
-                        .apply();
+                clearInstalledPrefs();
                 log("[OK] Đã khôi phục bản gốc JP (" + totalRestored + " file) và xác minh SHA-256 thành công.");
                 setBusy(false);
                 setProgressUi(false, 0, "");
@@ -2751,7 +2999,9 @@ public final class PatchEngine {
     }
 
     private void downloadFile(String urlStr, File dest, long fallbackTotal, String label) throws Exception {
-        File tmp = new File(dest.getParentFile(), dest.getName() + ".dl");
+        File parent = dest.getParentFile();
+        if (parent != null && !parent.exists()) parent.mkdirs();
+        File tmp = new File(parent, dest.getName() + ".dl");
         HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
         conn.setInstanceFollowRedirects(true);
         conn.setConnectTimeout(15000);
