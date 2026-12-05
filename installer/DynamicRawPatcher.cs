@@ -25,9 +25,44 @@ namespace AzurPromiliaVIInstaller
     {
         private static readonly byte[] MMapMagic = new byte[] { 0x01, 0x00, 0x00, 0x00, 0x10, 0x10, 0x00, 0x00 };
 
-        private static readonly byte[] MMapKey = new byte[0] /* REDACTED: load MMAP_KEY from .env */;
+        // NOTE: The MMap AES key (32 bytes) + IV (16 bytes) are NOT stored in
+        // source control. They are read at runtime from a local file
+        // "mmap-key.bin" (48 bytes: 32-byte key followed by 16-byte IV).
+        // The build bundles this file with the installer; it is never committed.
+        private static readonly object KeyLock = new object();
+        private static byte[] _mmapKey;
+        private static byte[] _mmapIv;
+        private static string _keyFilePath;
 
-        private static readonly byte[] MMapIv = new byte[0] /* REDACTED: load MMAP_IV from .env */;
+        // Point the patcher at the key file. Call once at startup.
+        // If never called, the loader looks for mmap-key.bin next to the exe.
+        public static void SetKeyFile(string path)
+        {
+            lock (KeyLock) { _keyFilePath = path; _mmapKey = null; _mmapIv = null; }
+        }
+
+        private static void EnsureKeyLoaded()
+        {
+            lock (KeyLock)
+            {
+                if (_mmapKey != null && _mmapIv != null) return;
+                string path = _keyFilePath;
+                if (string.IsNullOrEmpty(path))
+                {
+                    string exeDir = AppDomain.CurrentDomain.BaseDirectory;
+                    path = Path.Combine(exeDir, "mmap-key.bin");
+                }
+                if (!File.Exists(path))
+                    throw new FileNotFoundException("Thieu file mmap-key.bin (48 byte: key AES 32 byte + IV 16 byte). File nay khong dua len git, build phai bundle no cung Setup.exe. Duong dan da thu: " + path);
+                byte[] all = File.ReadAllBytes(path);
+                if (all.Length != 48)
+                    throw new InvalidDataException("mmap-key.bin phai dung 48 byte (32 key + 16 IV), file hien tai: " + all.Length + " byte.");
+                _mmapKey = new byte[32];
+                _mmapIv = new byte[16];
+                Buffer.BlockCopy(all, 0, _mmapKey, 0, 32);
+                Buffer.BlockCopy(all, 32, _mmapIv, 0, 16);
+            }
+        }
 
         private static readonly int[] PoolCapacities = new int[]
         {
@@ -344,8 +379,9 @@ namespace AzurPromiliaVIInstaller
                 aes.KeySize = 256;
                 aes.Mode = CipherMode.CBC;
                 aes.Padding = PaddingMode.PKCS7;
-                aes.Key = MMapKey;
-                aes.IV = MMapIv;
+                EnsureKeyLoaded();
+                aes.Key = _mmapKey;
+                aes.IV = _mmapIv;
                 using (ICryptoTransform dec = aes.CreateDecryptor())
                 {
                     byte[] ks = dec.TransformFinalBlock(raw, 8, 4112);

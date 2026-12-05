@@ -58,9 +58,38 @@ final class DynamicRawPatcher {
 
     private static final byte[] MMAP_MAGIC = new byte[]{0x01, 0x00, 0x00, 0x00, 0x10, 0x10, 0x00, 0x00};
 
-    private static final byte[] MMAP_KEY = new byte[0] /* REDACTED: load MMAP_KEY from .env */;
+    // NOTE: The MMap AES key (32 bytes) + IV (16 bytes) are NOT stored in
+    // source control. They are loaded at runtime from a local file
+    // "mmap-key.bin" (48 bytes: 32-byte key followed by 16-byte IV).
+    // The build bundles this file in the app assets; it is never committed.
+    private static byte[] mmapKey;
+    private static byte[] mmapIv;
 
-    private static final byte[] MMAP_IV = new byte[0] /* REDACTED: load MMAP_IV from .env */;
+    // Load the key from raw bytes (e.g. read from assets/mmap-key.bin).
+    // Call once at startup, before any patching.
+    public static synchronized void setKey(byte[] key, byte[] iv) {
+        if (key == null || key.length != 32) throw new IllegalArgumentException("MMap key must be 32 bytes");
+        if (iv == null || iv.length != 16) throw new IllegalArgumentException("MMap IV must be 16 bytes");
+        mmapKey = key.clone();
+        mmapIv = iv.clone();
+    }
+
+    // Load the key from a 48-byte file (32-byte key + 16-byte IV).
+    public static synchronized void loadKeyFile(File f) throws IOException {
+        byte[] all = readAllBytesFromFile(f);
+        if (all.length != 48) throw new IOException("mmap-key.bin must be 48 bytes (32 key + 16 IV), got " + all.length);
+        byte[] key = new byte[32];
+        byte[] iv = new byte[16];
+        System.arraycopy(all, 0, key, 0, 32);
+        System.arraycopy(all, 32, iv, 0, 16);
+        mmapKey = key;
+        mmapIv = iv;
+    }
+
+    private static synchronized void ensureKeyLoaded() throws IOException {
+        if (mmapKey != null && mmapIv != null) return;
+        throw new IOException("Thieu key giai ma (mmap-key.bin, 48 byte). App phai goi setKey/loadKeyFile luc khoi dong; file nay khong dua len git.");
+    }
 
     private static final int[] POOL_CAPACITIES = new int[]{
             1048573, 786433, 524287, 393209, 262139, 196597, 131071, 65521
@@ -323,7 +352,8 @@ final class DynamicRawPatcher {
     private static byte[] getKeystream(byte[] raw) throws Exception {
         if (!hasMMapMagic(raw)) throw new IOException("Invalid MMap magic");
         Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
-        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(MMAP_KEY, "AES"), new IvParameterSpec(MMAP_IV));
+        ensureKeyLoaded();
+        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(mmapKey, "AES"), new IvParameterSpec(mmapIv));
         byte[] ks = cipher.doFinal(raw, 8, 4112);
         if (ks.length != 4096) throw new IOException("Unexpected keystream len: " + ks.length);
         return ks;
