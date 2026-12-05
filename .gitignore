@@ -27,4 +27,4 @@ android-installer/local.properties
 scratch/
 
 # MMap resource-decryption key (local only, never commit).
-mmap-key.bin
+.env

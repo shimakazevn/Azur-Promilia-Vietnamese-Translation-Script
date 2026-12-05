@@ -26,16 +26,17 @@ namespace AzurPromiliaVIInstaller
         private static readonly byte[] MMapMagic = new byte[] { 0x01, 0x00, 0x00, 0x00, 0x10, 0x10, 0x00, 0x00 };
 
         // NOTE: The MMap AES key (32 bytes) + IV (16 bytes) are NOT stored in
-        // source control. They are read at runtime from a local file
-        // "mmap-key.bin" (48 bytes: 32-byte key followed by 16-byte IV).
+        // source control. They are read at runtime from a local ".env" file:
+        //   MMAP_KEY=<base64 of 32-byte key>
+        //   MMAP_IV=<base64 of 16-byte IV>
         // The build bundles this file with the installer; it is never committed.
         private static readonly object KeyLock = new object();
         private static byte[] _mmapKey;
         private static byte[] _mmapIv;
         private static string _keyFilePath;
 
-        // Point the patcher at the key file. Call once at startup.
-        // If never called, the loader looks for mmap-key.bin next to the exe.
+        // Point the patcher at the .env file. Call once at startup.
+        // If never called, the loader looks for .env next to the exe.
         public static void SetKeyFile(string path)
         {
             lock (KeyLock) { _keyFilePath = path; _mmapKey = null; _mmapIv = null; }
@@ -50,17 +51,24 @@ namespace AzurPromiliaVIInstaller
                 if (string.IsNullOrEmpty(path))
                 {
                     string exeDir = AppDomain.CurrentDomain.BaseDirectory;
-                    path = Path.Combine(exeDir, "mmap-key.bin");
+                    path = Path.Combine(exeDir, ".env");
                 }
                 if (!File.Exists(path))
-                    throw new FileNotFoundException("Thieu file mmap-key.bin (48 byte: key AES 32 byte + IV 16 byte). File nay khong dua len git, build phai bundle no cung Setup.exe. Duong dan da thu: " + path);
-                byte[] all = File.ReadAllBytes(path);
-                if (all.Length != 48)
-                    throw new InvalidDataException("mmap-key.bin phai dung 48 byte (32 key + 16 IV), file hien tai: " + all.Length + " byte.");
-                _mmapKey = new byte[32];
-                _mmapIv = new byte[16];
-                Buffer.BlockCopy(all, 0, _mmapKey, 0, 32);
-                Buffer.BlockCopy(all, 32, _mmapIv, 0, 16);
+                    throw new FileNotFoundException("Thieu file .env chua MMAP_KEY va MMAP_IV (base64). File nay khong dua len git, build phai bundle no cung Setup.exe. Duong dan da thu: " + path);
+                string keyB64 = null;
+                string ivB64 = null;
+                foreach (string rawLine in File.ReadAllLines(path))
+                {
+                    string line = rawLine.Trim();
+                    if (line.StartsWith("MMAP_KEY=")) keyB64 = line.Substring("MMAP_KEY=".Length).Trim();
+                    else if (line.StartsWith("MMAP_IV=")) ivB64 = line.Substring("MMAP_IV=".Length).Trim();
+                }
+                if (string.IsNullOrEmpty(keyB64) || string.IsNullOrEmpty(ivB64))
+                    throw new InvalidDataException("File .env thieu MMAP_KEY hoac MMAP_IV. Dinh dang: MMAP_KEY=<base64 key 32 byte>, MMAP_IV=<base64 IV 16 byte>.");
+                _mmapKey = Convert.FromBase64String(keyB64);
+                _mmapIv = Convert.FromBase64String(ivB64);
+                if (_mmapKey.Length != 32 || _mmapIv.Length != 16)
+                    throw new InvalidDataException("MMAP_KEY phai giai ma ra 32 byte, MMAP_IV ra 16 byte.");
             }
         }
 

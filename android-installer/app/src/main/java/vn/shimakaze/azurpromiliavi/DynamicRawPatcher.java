@@ -59,13 +59,14 @@ final class DynamicRawPatcher {
     private static final byte[] MMAP_MAGIC = new byte[]{0x01, 0x00, 0x00, 0x00, 0x10, 0x10, 0x00, 0x00};
 
     // NOTE: The MMap AES key (32 bytes) + IV (16 bytes) are NOT stored in
-    // source control. They are loaded at runtime from a local file
-    // "mmap-key.bin" (48 bytes: 32-byte key followed by 16-byte IV).
+    // source control. They are loaded at runtime from a ".env" file:
+    //   MMAP_KEY=<base64 of 32-byte key>
+    //   MMAP_IV=<base64 of 16-byte IV>
     // The build bundles this file in the app assets; it is never committed.
     private static byte[] mmapKey;
     private static byte[] mmapIv;
 
-    // Load the key from raw bytes (e.g. read from assets/mmap-key.bin).
+    // Load the key from raw bytes (e.g. decoded from a .env file).
     // Call once at startup, before any patching.
     public static synchronized void setKey(byte[] key, byte[] iv) {
         if (key == null || key.length != 32) throw new IllegalArgumentException("MMap key must be 32 bytes");
@@ -74,21 +75,34 @@ final class DynamicRawPatcher {
         mmapIv = iv.clone();
     }
 
-    // Load the key from a 48-byte file (32-byte key + 16-byte IV).
-    public static synchronized void loadKeyFile(File f) throws IOException {
-        byte[] all = readAllBytesFromFile(f);
-        if (all.length != 48) throw new IOException("mmap-key.bin must be 48 bytes (32 key + 16 IV), got " + all.length);
-        byte[] key = new byte[32];
-        byte[] iv = new byte[16];
-        System.arraycopy(all, 0, key, 0, 32);
-        System.arraycopy(all, 32, iv, 0, 16);
+    // Parse a .env text (lines MMAP_KEY=<base64> and MMAP_IV=<base64>).
+    public static synchronized void loadEnv(String envText) throws IOException {
+        String keyB64 = null;
+        String ivB64 = null;
+        for (String rawLine : envText.split("\n")) {
+            String line = rawLine.trim();
+            if (line.startsWith("MMAP_KEY=")) keyB64 = line.substring("MMAP_KEY=".length()).trim();
+            else if (line.startsWith("MMAP_IV=")) ivB64 = line.substring("MMAP_IV=".length()).trim();
+        }
+        if (keyB64 == null || keyB64.isEmpty() || ivB64 == null || ivB64.isEmpty())
+            throw new IOException(".env thieu MMAP_KEY hoac MMAP_IV (base64).");
+        byte[] key = android.util.Base64.decode(keyB64, android.util.Base64.DEFAULT);
+        byte[] iv = android.util.Base64.decode(ivB64, android.util.Base64.DEFAULT);
+        if (key.length != 32 || iv.length != 16)
+            throw new IOException("MMAP_KEY phai giai ma ra 32 byte, MMAP_IV ra 16 byte.");
         mmapKey = key;
         mmapIv = iv;
     }
 
+    // Load the key from a .env file.
+    public static synchronized void loadEnvFile(File f) throws IOException {
+        byte[] all = readAllBytesFromFile(f);
+        loadEnv(new String(all, StandardCharsets.UTF_8));
+    }
+
     private static synchronized void ensureKeyLoaded() throws IOException {
         if (mmapKey != null && mmapIv != null) return;
-        throw new IOException("Thieu key giai ma (mmap-key.bin, 48 byte). App phai goi setKey/loadKeyFile luc khoi dong; file nay khong dua len git.");
+        throw new IOException("Thieu key giai ma (.env chua MMAP_KEY/MMAP_IV base64). App phai goi setKey/loadEnv luc khoi dong; file nay khong dua len git.");
     }
 
     private static final int[] POOL_CAPACITIES = new int[]{
