@@ -394,6 +394,11 @@ public final class PatchEngine {
         this.appContext = activity.getApplicationContext();
         this.listener = listener;
         this.currentPlanJson = loadInitialPlanJson();
+        try (InputStream envIn = appContext.getAssets().open(".env")) {
+            DynamicRawPatcher.loadEnv(new String(readAllBytes(envIn), StandardCharsets.UTF_8));
+        } catch (Throwable t) {
+            android.util.Log.w("AzurVI", "Không nạp được assets/.env: " + t.getMessage());
+        }
     }
 
     public static synchronized PatchEngine obtain(Activity activity, Listener listener) {

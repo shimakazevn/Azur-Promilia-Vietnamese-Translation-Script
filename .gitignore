@@ -28,3 +28,6 @@ scratch/
 
 # MMap resource-decryption key (local only, never commit).
 .env
+android-installer/app/src/main/assets/.env
+CRC工具/resource_decode/local_mmap_key.bin
+CRC工具/resource_decode/local_mmap_iv.bin

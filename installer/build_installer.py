@@ -9,6 +9,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 SRC = HERE / "AzurPromiliaViInstaller.cs"
 ASSETS_DIR = HERE / "assets"
+ENV_FILE = REPO / ".env"
 OUT_EXE = REPO / "AzurPromilia-VI-Setup.exe"
 DIST_EXE = REPO / "dist" / "AzurPromilia-VI-Setup.exe"
 
@@ -22,6 +23,8 @@ def main():
     csc = next((p for p in CSC_CANDIDATES if p.is_file()), None)
     if csc is None:
         raise FileNotFoundError("Could not find .NET Framework 4.x csc.exe")
+    if not ENV_FILE.is_file():
+        raise FileNotFoundError(f"Missing {ENV_FILE} (required for MMap key/IV bundling)")
     wpf_dir = csc.parent / "WPF"
     OUT_EXE.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
@@ -46,6 +49,7 @@ def main():
         f"/resource:{ASSETS_DIR / 'kv-poster.jpg'},AzurPromiliaVI.kv-poster.jpg",
         f"/resource:{ASSETS_DIR / 'kv-loop.mp4'},AzurPromiliaVI.kv-loop.mp4",
         f"/resource:{ASSETS_DIR / 'bgm.mp3'},AzurPromiliaVI.bgm.mp3",
+        f"/resource:{ENV_FILE},AzurPromiliaVI.mmap.env",
         f"/out:{OUT_EXE}",
         str(SRC),
         str(HERE / "DynamicRawPatcher.cs"),

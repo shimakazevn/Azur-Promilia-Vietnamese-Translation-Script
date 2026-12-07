@@ -2283,9 +2283,10 @@ def update_android_deployment(
         perf_path.write_text(json.dumps(perf, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
         main_java = ROOT / "android-installer/app/src/main/java/vn/shimakaze/azurpromiliavi/MainActivity.java"
-        jtxt = main_java.read_text(encoding="utf-8")
-        jtxt = re.sub(r'(an\.put\("resource_version",\s*")\d+("\))', rf"\g<1>{an_ver}\2", jtxt)
-        main_java.write_text(jtxt, encoding="utf-8", newline="\n")
+        if main_java.is_file():
+            jtxt = main_java.read_text(encoding="utf-8")
+            jtxt = re.sub(r'(an\.put\("resource_version",\s*")\d+("\))', rf"\g<1>{an_ver}\2", jtxt)
+            main_java.write_text(jtxt, encoding="utf-8", newline="\n")
 
     deblur_report = update_android_deblur(
         serial, manifests["default_package"], an_ver, old_ver, fetch_cdn, dry_run, pc_game=pc_game

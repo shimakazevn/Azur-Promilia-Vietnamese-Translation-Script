@@ -40,6 +40,10 @@ android {
         compose true
     }
 
+    androidResources {
+        ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"
     }

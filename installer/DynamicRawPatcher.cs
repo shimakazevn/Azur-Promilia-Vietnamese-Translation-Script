@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Web.Script.Serialization;
@@ -42,6 +43,27 @@ namespace AzurPromiliaVIInstaller
             lock (KeyLock) { _keyFilePath = path; _mmapKey = null; _mmapIv = null; }
         }
 
+        private static void ParseEnvLines(IEnumerable<string> lines)
+        {
+            string keyB64 = null;
+            string ivB64 = null;
+            foreach (string rawLine in lines)
+            {
+                if (rawLine == null) continue;
+                string line = rawLine.Trim();
+                if (line.StartsWith("MMAP_KEY=")) keyB64 = line.Substring("MMAP_KEY=".Length).Trim();
+                else if (line.StartsWith("MMAP_IV=")) ivB64 = line.Substring("MMAP_IV=".Length).Trim();
+            }
+            if (string.IsNullOrEmpty(keyB64) || string.IsNullOrEmpty(ivB64))
+                throw new InvalidDataException("File .env thieu MMAP_KEY hoac MMAP_IV. Dinh dang: MMAP_KEY=<base64 key 32 byte>, MMAP_IV=<base64 IV 16 byte>.");
+            byte[] key = Convert.FromBase64String(keyB64);
+            byte[] iv = Convert.FromBase64String(ivB64);
+            if (key.Length != 32 || iv.Length != 16)
+                throw new InvalidDataException("MMAP_KEY phai giai ma ra 32 byte, MMAP_IV ra 16 byte.");
+            _mmapKey = key;
+            _mmapIv = iv;
+        }
+
         private static void EnsureKeyLoaded()
         {
             lock (KeyLock)
@@ -53,22 +75,26 @@ namespace AzurPromiliaVIInstaller
                     string exeDir = AppDomain.CurrentDomain.BaseDirectory;
                     path = Path.Combine(exeDir, ".env");
                 }
-                if (!File.Exists(path))
-                    throw new FileNotFoundException("Thieu file .env chua MMAP_KEY va MMAP_IV (base64). File nay khong dua len git, build phai bundle no cung Setup.exe. Duong dan da thu: " + path);
-                string keyB64 = null;
-                string ivB64 = null;
-                foreach (string rawLine in File.ReadAllLines(path))
+                if (File.Exists(path))
                 {
-                    string line = rawLine.Trim();
-                    if (line.StartsWith("MMAP_KEY=")) keyB64 = line.Substring("MMAP_KEY=".Length).Trim();
-                    else if (line.StartsWith("MMAP_IV=")) ivB64 = line.Substring("MMAP_IV=".Length).Trim();
+                    ParseEnvLines(File.ReadAllLines(path));
+                    return;
                 }
-                if (string.IsNullOrEmpty(keyB64) || string.IsNullOrEmpty(ivB64))
-                    throw new InvalidDataException("File .env thieu MMAP_KEY hoac MMAP_IV. Dinh dang: MMAP_KEY=<base64 key 32 byte>, MMAP_IV=<base64 IV 16 byte>.");
-                _mmapKey = Convert.FromBase64String(keyB64);
-                _mmapIv = Convert.FromBase64String(ivB64);
-                if (_mmapKey.Length != 32 || _mmapIv.Length != 16)
-                    throw new InvalidDataException("MMAP_KEY phai giai ma ra 32 byte, MMAP_IV ra 16 byte.");
+                using (Stream resStream = Assembly.GetExecutingAssembly().GetManifestResourceStream("AzurPromiliaVI.mmap.env"))
+                {
+                    if (resStream != null)
+                    {
+                        var lines = new List<string>();
+                        using (var reader = new StreamReader(resStream, Encoding.UTF8))
+                        {
+                            string l;
+                            while ((l = reader.ReadLine()) != null) lines.Add(l);
+                        }
+                        ParseEnvLines(lines);
+                        return;
+                    }
+                }
+                throw new FileNotFoundException("Thieu file .env chua MMAP_KEY va MMAP_IV (base64). File nay khong dua len git, build phai bundle no cung Setup.exe. Duong dan da thu: " + path);
             }
         }
 
