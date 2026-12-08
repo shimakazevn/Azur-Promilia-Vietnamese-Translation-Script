@@ -1122,7 +1122,7 @@ public final class PatchEngine {
                                 + ".\n\nHãy cập nhật game trong CH Play/TapTap và tải xong dữ liệu rồi quay lại.";
                     } else if ("updating".equals(state)) {
                         title = "Game đang cập nhật dở";
-                        msg = "Thấy nhiều manifest resource hoặc file tạm trong thư mục game (resource: "
+                        msg = "Phát hiện file tạm đang tải dở trong thư mục game (resource: "
                                 + (det.isEmpty() ? "?" : det) + "). Hãy vào game tải xong dữ liệu rồi thử lại.";
                     } else {
                         title = "Không đọc được manifest game";

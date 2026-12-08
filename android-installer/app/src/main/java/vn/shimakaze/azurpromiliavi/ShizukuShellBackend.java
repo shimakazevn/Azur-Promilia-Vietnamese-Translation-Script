@@ -129,8 +129,8 @@ final class ShizukuShellBackend {
     }
 
     /**
-     * Đọc trạng thái version trực tiếp từ ManifestFiles qua shell. Nhiều manifest,
-     * file tạm, hoặc .hash sai đều bị chặn — không tin một manifest đơn lẻ.
+     * Đọc trạng thái version trực tiếp từ ManifestFiles qua shell. Chỉ kiểm tra
+     * .hash của manifest mới nhất và chặn khi có file tạm đang tải dở.
      */
     static JSONObject probeVersionState(String gameFilesDir, String supportedVersion) {
         JSONObject out = new JSONObject();
@@ -141,24 +141,26 @@ final class ShizukuShellBackend {
         try {
             String script = "gf=\"$1\"\n"
                     + "d=\"$gf/.res/raw_base_package/ManifestFiles\"\n"
-                    + "det=\"\"; cnt=0; hash=1; tmp=0\n"
+                    + "det=\"\"; det_f=\"\"; cnt=0; hash=1; tmp=0\n"
                     + "for f in \"$d\"/0release_raw_base_package_*.bytes; do\n"
                     + "  [ -f \"$f\" ] || continue\n"
                     + "  cnt=$((cnt + 1))\n"
                     + "  n=\"${f##*/}\"; n=\"${n#0release_raw_base_package_}\"; n=\"${n%.bytes}\"\n"
                     + "  case \"$n\" in\n"
                     + "    ''|*[!0-9]*) ;;\n"
-                    + "    *) if [ -z \"$det\" ] || [ \"$n\" -gt \"$det\" ]; then det=\"$n\"; fi ;;\n"
+                    + "    *) if [ -z \"$det\" ] || [ \"$n\" -gt \"$det\" ]; then det=\"$n\"; det_f=\"$f\"; fi ;;\n"
                     + "  esac\n"
-                    + "  h=\"${f%.bytes}.hash\"\n"
+                    + "done\n"
+                    + "if [ -n \"$det_f\" ]; then\n"
+                    + "  h=\"${det_f%.bytes}.hash\"\n"
                     + "  if [ ! -f \"$h\" ]; then\n"
                     + "    hash=0\n"
                     + "  else\n"
                     + "    want=$(cat \"$h\" | tr -d '[:space:]')\n"
-                    + "    got=$(md5sum \"$f\" | while read x _; do echo \"$x\"; break; done)\n"
+                    + "    got=$(md5sum \"$det_f\" | while read x _; do echo \"$x\"; break; done)\n"
                     + "    [ \"$want\" = \"$got\" ] || hash=0\n"
                     + "  fi\n"
-                    + "done\n"
+                    + "fi\n"
                     + "for d in \"$gf/.res/raw_base_package/ManifestFiles\" \"$gf/.res/raw_streaming_package/ManifestFiles\" \"$gf/.res/default_package/ManifestFiles\"; do\n"
                     + "  for f in \"$d\"/*; do\n"
                     + "    [ -f \"$f\" ] || continue\n"
@@ -188,7 +190,7 @@ final class ShizukuShellBackend {
         if (manifestCount == 0 || det.isEmpty() || supportedVersion == null
                 || supportedVersion.trim().isEmpty() || !hashOk) {
             state = "unreadable";
-        } else if (tempCount > 0 || manifestCount > 1) {
+        } else if (tempCount > 0) {
             state = "updating";
         } else {
             int c = compareResourceVersion(det, supportedVersion);

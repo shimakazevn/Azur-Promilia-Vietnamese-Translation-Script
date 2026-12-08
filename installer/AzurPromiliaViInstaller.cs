@@ -36,7 +36,7 @@ namespace AzurPromiliaVIInstaller
         public const string ReleaseLatestJsonUrl = "https://github.com/" + RepoSlug + "/releases/latest/download/latest-vi.json";
         public const string LatestJsonUrl = "https://raw.githubusercontent.com/" + RepoSlug + "/main/latest-vi.json";
         public const string ReleasesApiUrl = "https://api.github.com/repos/" + RepoSlug + "/releases/latest";
-        public const string CurrentInstallerVersion = "v1.0.27";
+        public const string CurrentInstallerVersion = "v1.0.28";
         public const string MessengerSupportUrl = "https://m.me/104012065482041";
         public static readonly string AppDataDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -2675,7 +2675,7 @@ namespace AzurPromiliaVIInstaller
             string scriptName = tw ? "Apply-TWDeblur.ps1" : "Apply-JPDeblur.ps1";
             string planName = tw ? "tw-deblur-deployment.json" : "jp-deblur-deployment.json";
             string srvTag = tw ? "TW" : "JP";
-            string fileCntStr = tw ? "7" : "5";
+            string fileCntStr = tw ? "7" : "6";
 
             string gameDir = _txtGamePath.Text.Trim();
             string dataRoot = Helpers.ResolveGameDataDir(gameDir, tw);

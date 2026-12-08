@@ -127,8 +127,8 @@
     },
     {
       "path": "tools/Localization-Common.ps1",
-      "size": 91793,
-      "sha256": "2b8b0f8426f1c6583b15778e448cbb6f6821569d9d398f9e9327b248cbf1df08"
+      "size": 94495,
+      "sha256": "64174f91c0ffa8f6a34fdd69e97f2b61bab04f26c6ff8654e0b48262db133035"
     },
     {
       "path": "tools/Locate-Installations.ps1",

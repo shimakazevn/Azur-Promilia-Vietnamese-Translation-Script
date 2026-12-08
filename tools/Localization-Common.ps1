@@ -1667,10 +1667,50 @@ function Invoke-GameCRCZH {
                 })
                 continue
             }
-            $hasViEnBackup = ($Config.Region -eq 'jp' -and ($backupDirName -match '^\.(?:vi|en)-') -and [IO.File]::Exists($bk) -and ((Get-FileSha256 $bk) -eq $e.source_sha256))
-            if ($h -ne $e.source_sha256 -and $h -ne $e.target_sha256 -and -not $hasViEnBackup -and
+            $hasValidBackup = ([IO.File]::Exists($bk) -and ((Get-FileSha256 $bk) -eq $e.source_sha256))
+            if ($h -ne $e.source_sha256 -and $h -ne $e.target_sha256 -and -not $hasValidBackup -and
                 -not ((Test-PreviousGameResourceHash $e $h) -and (Get-Item -LiteralPath $p).Length -eq [long]$e.size)) {
-                throw "文件版本不匹配：$($e.relative_path)"
+                if ($Action -eq 'Apply' -and $Config.Region -eq 'jp' -and
+                    $e.relative_path -match '^\.res/(?:default_package|raw_base_package|raw_streaming_package)/BundleFiles/([^/]+\.r)$') {
+                    $cdnFile = $Matches[1]
+                    $cdnUrl = "https://pjs-static.azurpromilia.jp/project-3/jp/windows/$cdnFile"
+                    $tmpDl = [IO.Path]::Combine([IO.Path]::GetTempPath(), "apvi-cdn-$cdnFile-" + [Guid]::NewGuid().ToString('N'))
+                    try {
+                        try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+                        $req = [Net.HttpWebRequest]::Create($cdnUrl)
+                        $req.Method = 'GET'
+                        $req.Timeout = 30000
+                        $req.ReadWriteTimeout = 30000
+                        $resp = $req.GetResponse()
+                        try {
+                            $rs = $resp.GetResponseStream()
+                            $fs = [IO.File]::Create($tmpDl)
+                            try { $rs.CopyTo($fs) } finally { $fs.Dispose() }
+                        } finally {
+                            $resp.Close()
+                        }
+                        if ([IO.File]::Exists($tmpDl) -and (Get-Item -LiteralPath $tmpDl).Length -eq [long]$e.size -and (Get-FileSha256 $tmpDl) -eq $e.source_sha256) {
+                            Assert-GameResource $tmpDl $e $false
+                            $bkParent = Split-Path -Path $bk -Parent
+                            if ($bkParent -and -not [IO.Directory]::Exists($bkParent)) {
+                                [IO.Directory]::CreateDirectory($bkParent) | Out-Null
+                            }
+                            [IO.File]::Copy($tmpDl, $bk, $true)
+                            $hasValidBackup = $true
+                            Write-Host "[Khôi phục gốc] $($e.relative_path) không khớp bản gốc (bị mod khác sửa hoặc hỏng) — đã tải bản gốc sạch từ CDN để sao lưu." -ForegroundColor Yellow
+                        }
+                    } catch {
+                        # Fall back to standard mismatch error below if CDN recovery fails
+                    } finally {
+                        if ([IO.File]::Exists($tmpDl)) {
+                            try { [IO.File]::Delete($tmpDl) } catch {}
+                        }
+                    }
+                }
+                if (-not $hasValidBackup) {
+                    $actualLen = (Get-Item -LiteralPath $p).Length
+                    throw "文件版本不匹配：$($e.relative_path) (actual=${actualLen}B/$($h.Substring(0,12)), expected=$($e.size)B/$($e.source_sha256.Substring(0,12)))"
+                }
             }
             $needsNewBackup = $false
             if ($Action -eq 'Apply') {

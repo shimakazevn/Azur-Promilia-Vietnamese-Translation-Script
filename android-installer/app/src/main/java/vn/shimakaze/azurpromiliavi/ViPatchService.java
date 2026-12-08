@@ -94,12 +94,13 @@ public class ViPatchService extends IViPatchService.Stub {
     }
 
     /**
-     * Đọc trạng thái version trực tiếp từ ManifestFiles. Không tin vào sự tồn tại
-     * của một manifest đơn lẻ: nhiều manifest / file tạm / .hash sai đều bị chặn.
+     * Đọc trạng thái version trực tiếp từ ManifestFiles. Chỉ dùng manifest mới nhất
+     * (kiểm tra .hash của bản mới nhất) và chặn khi có file tạm đang tải dở.
      */
     private JSONObject probeVersionState(String gameFilesDir, String supportedVersion) {
         JSONObject out = new JSONObject();
         String detected = "";
+        File latestFile = null;
         int manifestCount = 0;
         boolean hashOk = true;
         int tempCount = 0;
@@ -117,13 +118,19 @@ public class ViPatchService extends IViPatchService.Stub {
                         if (!n.startsWith("0release_raw_base_package_") || !n.endsWith(".bytes")) continue;
                         manifestCount++;
                         String cand = n.substring("0release_raw_base_package_".length(), n.length() - ".bytes".length());
-                        if (compareResourceVersion(cand, detected) > 0) detected = cand;
-                        File hf = new File(mfDir, n.substring(0, n.length() - ".bytes".length()) + ".hash");
+                        if (latestFile == null || compareResourceVersion(cand, detected) > 0) {
+                            detected = cand;
+                            latestFile = f;
+                        }
+                    }
+                    if (latestFile != null) {
+                        String ln = latestFile.getName();
+                        File hf = new File(mfDir, ln.substring(0, ln.length() - ".bytes".length()) + ".hash");
                         if (!hf.isFile()) {
                             hashOk = false;
                         } else {
                             String want = new String(Files.readAllBytes(hf.toPath()), StandardCharsets.UTF_8).trim();
-                            if (!want.equalsIgnoreCase(md5(f))) hashOk = false;
+                            if (!want.equalsIgnoreCase(md5(latestFile))) hashOk = false;
                         }
                     }
                 }
@@ -148,7 +155,7 @@ public class ViPatchService extends IViPatchService.Stub {
         if (manifestCount == 0 || detected.isEmpty() || supportedVersion == null
                 || supportedVersion.trim().isEmpty() || !hashOk) {
             state = "unreadable";
-        } else if (tempCount > 0 || manifestCount > 1) {
+        } else if (tempCount > 0) {
             state = "updating";
         } else {
             int c = compareResourceVersion(detected, supportedVersion);
