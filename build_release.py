@@ -635,7 +635,7 @@ def main():
                 'sha256': sha256(setup_exe) if setup_exe.is_file() else '',
                 'url': f'{base_dl}/AzurPromilia-VI-Setup.exe',
             },
-            'notes': f'{args.version}: Sửa triệt để lỗi "File gốc trên máy không khớp baseline" khi cài/cập nhật Việt hóa trên Android (tự phục hồi backup sạch từ thư mục Dynamic/bản cũ, mở khóa nút Khôi phục gốc JP và tự động tải file gốc chuẩn SHA-256 trực tiếp từ Yostar CDN khi thiếu backup); giữ nguyên hỗ trợ Android JP ({an_res_ver}), JP PC ({jp_res_ver}), TW PC ({tw_res_ver}).',
+            'notes': f'{args.version}: Cập nhật Việt hóa tương thích bản game mới — JP PC ({jp_res_ver}, dịch mới 572 chuỗi), Android JP ({an_res_ver}, kèm Perf & Uncensored), TW PC ({tw_res_ver}); nhúng khóa MMap (.env) an toàn vào Setup.exe/APK và bổ sung nút liên hệ hỗ trợ Messenger trực tiếp khi gặp lỗi.',
         }
         if 'dict_jp' in dict_objs:
             latest['dict_jp'] = dict_objs['dict_jp']

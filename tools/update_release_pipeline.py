@@ -420,8 +420,11 @@ def analyze_tw_update(
                 raw_pack_pairs.append((pkg, C.name_of(op), C.name_of(np), rel))
             continue
 
-        size, crc = int(entry["size"]), int(entry["crc32"])
-        old_bis = [i for i, b in enumerate(om["bundles"]) if b["size"] == size and b["crc"] == crc]
+        if "crc32" in entry:
+            size, crc = int(entry["size"]), int(entry["crc32"])
+        else:
+            size, crc = int(entry["size"]), -1
+        old_bis = [i for i, b in enumerate(om["bundles"]) if b["size"] == size and b["crc"] == crc] if crc >= 0 else []
         if not old_bis:
             # Built-in/static files are not tracked by the TW CDN manifest. Verify
             # the shipped VI payload itself instead of treating them as changed.
@@ -429,24 +432,33 @@ def analyze_tw_update(
             if not local.is_file():
                 raise PendingTranslationError(f"TW built-in payload file missing: {local}")
             data = local.read_bytes()
-            if (len(data) != size or zlib.crc32(data) & 0xFFFFFFFF != crc
+            if (len(data) != size or (crc >= 0 and (zlib.crc32(data) & 0xFFFFFFFF) != crc)
                     or sha256_bytes(data) != str(entry.get("target_sha256", ""))):
                 raise PendingTranslationError(f"TW built-in payload file changed vs deployment plan: {rel}")
             file_status.append({"relative_path": rel, "status": "BUILTIN_OK"})
             continue
         key = tw_bundle_key(om, old_bis[0])
         new_bis = [i for i, b in enumerate(nm["bundles"]) if tw_bundle_key(nm, i) == key]
+        if not new_bis and rel.startswith((".res/raw_base_package/", ".res/raw_streaming_package/")):
+            if 0 <= old_bis[0] < len(nm["bundles"]):
+                new_bis = [old_bis[0]]
         if not new_bis:
             file_status.append({"relative_path": rel, "status": "REMOVED"})
             continue
         nb = nm["bundles"][new_bis[0]]
         status = "UNCHANGED" if nb["size"] == size and nb["crc"] == crc else "CHANGED"
+        new_name = C.name_of(nm["packs"][nb["packId"]])
         file_status.append({
             "relative_path": rel,
             "status": status,
+            "old_name": base,
+            "new_name": new_name,
             "old_bundle": old_bis[0],
             "new_bundle": new_bis[0],
         })
+        if rel.startswith((".res/raw_base_package/", ".res/raw_streaming_package/")):
+            pkg = "raw_base_package" if "raw_base_package" in rel else "raw_streaming_package"
+            raw_pack_pairs.append((pkg, base, new_name, rel))
 
     pool_old = pool_new = table_old = table_new = None
     for pkg, old_name, new_name, rel in raw_pack_pairs:
@@ -613,7 +625,9 @@ def tw_promote_staging(rebuild_report: dict, tw_ver: str) -> dict:
         raise PendingTranslationError("Refusing to promote TW staging: rebuild verification not 14/14 OK")
     plan = rebuild_report["expected_plan"]
     staging = Path(rebuild_report["staging_dir"])
-    backup = tw_backup_payload(plan, tw_ver)
+    plan_path = TOOLS / "tw-deployment-vi.json"
+    old_plan = json.loads(plan_path.read_text(encoding="utf-8-sig")) if plan_path.is_file() else plan
+    backup = tw_backup_payload(old_plan, tw_ver)
 
     changed = []
     for entry in plan["files"]:
@@ -627,8 +641,15 @@ def tw_promote_staging(rebuild_report: dict, tw_ver: str) -> dict:
             dst.write_bytes(data)
             changed.append(rel)
 
+    new_rels = {e["relative_path"] for e in plan["files"]}
+    for old_e in old_plan.get("files", []):
+        old_rel = old_e["relative_path"]
+        if old_rel not in new_rels and ("/BundleFiles/" in old_rel or "/ManifestFiles/" in old_rel):
+            stale = PAYLOAD_VI / "tw_game" / old_rel
+            if stale.is_file():
+                stale.unlink()
+
     plan_txt = json.dumps(plan, ensure_ascii=False, indent=2) + "\n"
-    plan_path = TOOLS / "tw-deployment-vi.json"
     before_plan = plan_path.read_text(encoding="utf-8") if plan_path.is_file() else None
     plan_changed = before_plan != plan_txt
     if plan_changed:
@@ -885,22 +906,35 @@ def tw_compare_staging(staging: Path, plan: dict) -> list[dict]:
     return tw_compare_dir(staging, plan, missing_error="missing_in_staging")
 
 
-def tw_expected_plan(old_plan: dict, tw_ver: str, staging: Path) -> dict:
+def tw_expected_plan(
+    old_plan: dict,
+    tw_ver: str,
+    staging: Path,
+    pack_renames: dict[str, str] | None = None,
+    source_paths: dict[str, Path] | None = None,
+    ast_manifest_ranges: list[dict] | None = None,
+) -> dict:
     """Build expected deployment plan for staging verification/promotion."""
     plan = json.loads(json.dumps(old_plan, ensure_ascii=False))
     plan["resource_version"] = str(tw_ver)
     plan["status"] = "ready"
     old_ver = str(old_plan.get("resource_version", ""))
+    if old_ver and old_ver in str(plan.get("backup_dir", "")):
+        plan["backup_dir"] = str(plan["backup_dir"]).replace(old_ver, str(tw_ver))
     ver_re = re.compile(rf"(?<=_){re.escape(old_ver)}(?=\.(?:bytes|hash)$)")
+    renames = pack_renames or {}
+    srcs = source_paths or {}
+    def_mf_rel = f".res/default_package/ManifestFiles/0release_default_package_{tw_ver}.bytes"
     new_files = []
     for entry in plan.get("files", []):
-        rel = ver_re.sub(str(tw_ver), entry["relative_path"])
+        orig_rel = entry["relative_path"]
+        rel = renames.get(orig_rel, ver_re.sub(str(tw_ver), orig_rel))
         src = staging / rel
         if not src.is_file():
             # allow unchanged non-manifest files that kept old relative path
-            src_old = staging / entry["relative_path"]
+            src_old = staging / orig_rel
             if src_old.is_file():
-                rel = entry["relative_path"]
+                rel = orig_rel
                 src = src_old
             else:
                 raise FileNotFoundError(f"Staging missing expected file for plan: {rel}")
@@ -908,9 +942,13 @@ def tw_expected_plan(old_plan: dict, tw_ver: str, staging: Path) -> dict:
         entry["relative_path"] = rel
         entry["size"] = len(data)
         entry["crc32"] = zlib.crc32(data) & 0xFFFFFFFF
+        if rel in srcs and srcs[rel].is_file():
+            entry["source_sha256"] = sha256_file(srcs[rel])
         entry["target_sha256"] = sha256_bytes(data)
         if "manifest_hash_for" in entry:
             entry["manifest_hash_for"] = rel.replace(".hash", ".bytes")
+        if rel == def_mf_rel and ast_manifest_ranges is not None:
+            entry["manifest_ranges"] = ast_manifest_ranges
         new_files.append(entry)
     plan["files"] = new_files
     return plan
@@ -946,23 +984,25 @@ def rebuild_tw_payload(tw_ver: str, analysis: dict, plan: dict) -> dict:
     pool_pkg = _pkg_for_pack(pool_new_path)
     table_pkg = _pkg_for_pack(table_new_path)
 
+    old_pool_rel = next(e["relative_path"] for e in plan["files"] if e["relative_path"].startswith(".res/raw_base_package/BundleFiles/"))
+    pool_rel = f".res/{pool_pkg}/BundleFiles/{pool_new_path.name}"
     pool_bytes, vi_to_new = tw_build_pool_bytes(pool_new_path, row_vi)
-    pool_rel = next(e["relative_path"] for e in plan["files"] if e["relative_path"].startswith(".res/raw_base_package/BundleFiles/"))
     tw_write_staged_file(staging, pool_rel, pool_bytes)
     pool_mf = (tw_manifest_dir(tw_ver) / f"0release_{pool_pkg}_{tw_ver}.bytes").read_bytes()
     pool_errs = C.verify(pool_mf, staging / pool_rel)
     if pool_errs:
         raise PendingTranslationError(f"TW pool verify failed: {pool_errs}")
 
+    old_table_rel = next(e["relative_path"] for e in plan["files"] if e["relative_path"].startswith(".res/raw_streaming_package/BundleFiles/"))
+    table_rel = f".res/{table_pkg}/BundleFiles/{table_new_path.name}"
     table_bytes = tw_build_table_bytes(table_new_path, row_vi, vi_to_new)
-    table_rel = next(e["relative_path"] for e in plan["files"] if e["relative_path"].startswith(".res/raw_streaming_package/BundleFiles/"))
     tw_write_staged_file(staging, table_rel, table_bytes)
     table_mf = (tw_manifest_dir(tw_ver) / f"0release_{table_pkg}_{tw_ver}.bytes").read_bytes()
     table_errs = C.verify(table_mf, staging / table_rel)
     if table_errs:
         raise PendingTranslationError(f"TW table verify failed: {table_errs}")
 
-    # AST rebuild by content/hash key, no hardcoded bundle index/name.
+    # AST rebuild by content/hash key, handling rotated AST pack & bundle index changes.
     old_def_mf_path = tw_manifest_dir(analysis["old_ver"]) / f"0release_default_package_{analysis['old_ver']}.bytes"
     new_def_mf_path = tw_manifest_dir(tw_ver) / f"0release_default_package_{tw_ver}.bytes"
     old_def_mf_bytes = old_def_mf_path.read_bytes()
@@ -971,44 +1011,118 @@ def rebuild_tw_payload(tw_ver: str, analysis: dict, plan: dict) -> dict:
     new_def_m = new_m["default_package"]
 
     old_ast_entry = next(e for e in plan["files"] if e["relative_path"].startswith(".res/default_package/BundleFiles/"))
-    old_ast_name = Path(old_ast_entry["relative_path"]).name
-    old_vi_ast_path = PAYLOAD_VI / "tw_game" / old_ast_entry["relative_path"]
+    old_ast_rel = old_ast_entry["relative_path"]
+    old_ast_name = Path(old_ast_rel).name
+    old_vi_ast_path = PAYLOAD_VI / "tw_game" / old_ast_rel
     if not old_vi_ast_path.is_file():
         raise FileNotFoundError(f"Old TW VI AST pack missing: {old_vi_ast_path}")
+    old_vi_def_mf_path = PAYLOAD_VI / "tw_game" / f".res/default_package/ManifestFiles/0release_default_package_{analysis['old_ver']}.bytes"
+    old_vi_def_m = C.parse(old_vi_def_mf_path.read_bytes()) if old_vi_def_mf_path.is_file() else old_def_m
 
     old_ast_pack_path = tw_fetch_pack(analysis["old_ver"], old_ast_name, old_def_m)
-    target_ast_rel = old_ast_entry["relative_path"]
-    new_ast_name = Path(target_ast_rel).name
-    new_ast_pack_path = tw_fetch_pack(tw_ver, new_ast_name, new_def_m)
-
-    changed = []
     old_pi_m, _ = C.find_pack(old_def_m, old_ast_name)
-    new_pi_m, _ = C.find_pack(new_def_m, new_ast_name)
-    for bi, _, _ in C.segments(old_def_m, old_pi_m):
-        ob = old_def_m["bundles"][bi]
-        nbis = [ni for ni, _, _ in C.segments(new_def_m, new_pi_m) if tw_bundle_key(new_def_m, ni) == tw_bundle_key(old_def_m, bi)]
-        if not nbis:
-            continue
-        nb = new_def_m["bundles"][nbis[0]]
-        if (ob["size"], ob["crc"]) != (nb["size"], nb["crc"]):
-            changed.append((bi, nbis[0]))
+    try:
+        C.find_pack(new_def_m, old_ast_name)
+        new_ast_name = old_ast_name
+    except ValueError:
+        new_by_key = {tw_bundle_key(new_def_m, ni): ni for ni in range(len(new_def_m["bundles"]))}
+        pack_votes: dict[str, int] = {}
+        for bi, _, _ in C.segments(old_def_m, old_pi_m):
+            ni = new_by_key.get(tw_bundle_key(old_def_m, bi))
+            if ni is not None:
+                pname = C.name_of(new_def_m["packs"][new_def_m["bundles"][ni]["packId"]])
+                pack_votes[pname] = pack_votes.get(pname, 0) + 1
+        if not pack_votes:
+            raise PendingTranslationError(f"Could not locate rotated TW AST pack for {old_ast_name} in {tw_ver}")
+        new_ast_name = max(pack_votes, key=pack_votes.get)
 
-    if not changed:
-        # Same-version or unchanged AST: keep current VI payload files.
+    target_ast_rel = f".res/default_package/BundleFiles/{new_ast_name}"
+    new_ast_pack_path = tw_fetch_pack(tw_ver, new_ast_name, new_def_m)
+    new_pi_m, _ = C.find_pack(new_def_m, new_ast_name)
+
+    vi_diff_bis = [
+        bi for bi, _, _ in C.segments(old_def_m, old_pi_m)
+        if (old_def_m["bundles"][bi]["size"], old_def_m["bundles"][bi]["crc"])
+        != (old_vi_def_m["bundles"][bi]["size"], old_vi_def_m["bundles"][bi]["crc"])
+    ]
+    ast_unchanged = False
+    if vi_diff_bis and new_ast_name == old_ast_name:
+        old_ast_bi = vi_diff_bis[0]
+        nbis = [ni for ni, _, _ in C.segments(new_def_m, new_pi_m) if tw_bundle_key(new_def_m, ni) == tw_bundle_key(old_def_m, old_ast_bi)]
+        if nbis:
+            ob = old_def_m["bundles"][old_ast_bi]
+            nb = new_def_m["bundles"][nbis[0]]
+            if (ob["size"], ob["crc"]) == (nb["size"], nb["crc"]):
+                ast_unchanged = True
+
+    ast_manifest_ranges: list[dict] | None = None
+    if ast_unchanged:
         tw_copy_payload_to_staging(staging, target_ast_rel)
         for ext in ("bytes", "hash"):
             rel = f".res/default_package/ManifestFiles/0release_default_package_{tw_ver}.{ext}"
             tw_copy_payload_to_staging(staging, rel)
         rep = {"skipped": "ast_unchanged"}
     else:
-        if len(changed) != 1:
-            raise PendingTranslationError(
-                f"Expected exactly 1 changed AST bundle by hash key, got {len(changed)} for {old_ast_name} -> {new_ast_name}"
-            )
-        old_ast_bi, new_ast_bi = changed[0]
-        old_pi, _ = C.find_pack(C.parse(old_def_mf_bytes), old_ast_name)
-        old_seg = next(s for s in C.segments(C.parse(old_def_mf_bytes), old_pi) if s[0] == old_ast_bi)
-        vi_seg = old_vi_ast_path.read_bytes()[old_seg[1]:old_seg[1] + old_seg[2]]
+        import UnityPy
+
+        if len(vi_diff_bis) == 1:
+            old_ast_bi = vi_diff_bis[0]
+        else:
+            changed = []
+            for bi, _, _ in C.segments(old_def_m, old_pi_m):
+                ob = old_def_m["bundles"][bi]
+                nbis = [ni for ni, _, _ in C.segments(new_def_m, new_pi_m) if tw_bundle_key(new_def_m, ni) == tw_bundle_key(old_def_m, bi)]
+                if nbis and (ob["size"], ob["crc"]) != (new_def_m["bundles"][nbis[0]]["size"], new_def_m["bundles"][nbis[0]]["crc"]):
+                    changed.append((bi, nbis[0]))
+            if len(changed) != 1:
+                raise PendingTranslationError(
+                    f"Expected exactly 1 changed AST bundle, got {len(changed)} (vi_diff={len(vi_diff_bis)}) for {old_ast_name} -> {new_ast_name}"
+                )
+            old_ast_bi = changed[0][0]
+
+        nbis = [ni for ni, _, _ in C.segments(new_def_m, new_pi_m) if tw_bundle_key(new_def_m, ni) == tw_bundle_key(old_def_m, old_ast_bi)]
+        if len(nbis) == 1:
+            new_ast_bi = nbis[0]
+        else:
+            new_pack_bytes_orig = new_ast_pack_path.read_bytes()
+            ast_cands = []
+            for ni, off, sz in C.segments(new_def_m, new_pi_m):
+                try:
+                    env_n = UnityPy.load(new_pack_bytes_orig[off:off + sz])
+                except Exception:
+                    continue
+                if any(o.type.name == "MonoBehaviour" and o.read_typetree().get("m_Name") == "ast_staticTextKeyConfig" for o in env_n.objects):
+                    ast_cands.append(ni)
+            if len(ast_cands) != 1:
+                raise PendingTranslationError(f"Could not uniquely identify ast_staticTextKeyConfig in {new_ast_name}: {ast_cands}")
+            new_ast_bi = ast_cands[0]
+
+        old_orig_pi, _ = C.find_pack(old_def_m, old_ast_name)
+        old_orig_seg = next(s for s in C.segments(old_def_m, old_orig_pi) if s[0] == old_ast_bi)
+        old_orig_env = UnityPy.load(old_ast_pack_path.read_bytes()[old_orig_seg[1]:old_orig_seg[1] + old_orig_seg[2]])
+        old_orig_map = {
+            e["key"]: e["value"]
+            for e in next(o for o in old_orig_env.objects if o.type.name == "MonoBehaviour").read_typetree().get("list", [])
+        }
+        new_seg = next(s for s in C.segments(new_def_m, new_pi_m) if s[0] == new_ast_bi)
+        new_env = UnityPy.load(new_ast_pack_path.read_bytes()[new_seg[1]:new_seg[1] + new_seg[2]])
+        new_orig_map = {
+            e["key"]: e["value"]
+            for e in next(o for o in new_env.objects if o.type.name == "MonoBehaviour").read_typetree().get("list", [])
+        }
+
+        old_vi_pi, _ = C.find_pack(old_vi_def_m, old_ast_name)
+        old_vi_seg_meta = next(s for s in C.segments(old_vi_def_m, old_vi_pi) if s[0] == old_ast_bi)
+        vi_seg = old_vi_ast_path.read_bytes()[old_vi_seg_meta[1]:old_vi_seg_meta[1] + old_vi_seg_meta[2]]
+
+        added_keys = {k: v for k, v in new_orig_map.items() if k not in old_orig_map and TW_CJK_RE.search(v or "")}
+        ast_vi_map = jp_ast_vi_map()
+        extra_ast_miss = {k: v for k, v in added_keys.items() if k not in ast_vi_map}
+        if extra_ast_miss:
+            out_ast = tw_pack_dir(tw_ver) / f"pending_ast_{tw_ver}.json"
+            out_ast.parent.mkdir(parents=True, exist_ok=True)
+            out_ast.write_text(json.dumps(extra_ast_miss, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            raise PendingTranslationError(f"Found {len(extra_ast_miss)} new untranslated TW AST keys -> {out_ast}")
 
         new_pack_bytes, rebuilt_def_mf, rebuilt_def_hash, rep = C.rebuild(new_def_mf_bytes, new_ast_pack_path, {new_ast_bi: vi_seg})
         tw_write_staged_file(staging, target_ast_rel, new_pack_bytes)
@@ -1017,6 +1131,7 @@ def rebuild_tw_payload(tw_ver: str, analysis: dict, plan: dict) -> dict:
             raise PendingTranslationError(f"TW AST verify failed: {ast_errs}")
         tw_write_staged_file(staging, f".res/default_package/ManifestFiles/0release_default_package_{tw_ver}.bytes", rebuilt_def_mf)
         tw_write_staged_file(staging, f".res/default_package/ManifestFiles/0release_default_package_{tw_ver}.hash", rebuilt_def_hash)
+        ast_manifest_ranges = tw_manifest_ranges_for_ast(new_def_m, rebuilt_def_mf, new_pi_m, new_ast_bi)
 
     for pkg in ("raw_base_package", "raw_streaming_package"):
         mf_bytes = (tw_manifest_dir(tw_ver) / f"0release_{pkg}_{tw_ver}.bytes").read_bytes()
@@ -1024,16 +1139,37 @@ def rebuild_tw_payload(tw_ver: str, analysis: dict, plan: dict) -> dict:
         tw_write_staged_file(staging, f".res/{pkg}/ManifestFiles/0release_{pkg}_{tw_ver}.bytes", mf_bytes)
         tw_write_staged_file(staging, f".res/{pkg}/ManifestFiles/0release_{pkg}_{tw_ver}.hash", hash_bytes)
 
+    pack_renames = {old_pool_rel: pool_rel, old_table_rel: table_rel, old_ast_rel: target_ast_rel}
+    source_paths = {
+        pool_rel: pool_new_path,
+        table_rel: table_new_path,
+        target_ast_rel: new_ast_pack_path,
+        f".res/raw_base_package/ManifestFiles/0release_raw_base_package_{tw_ver}.bytes": tw_manifest_dir(tw_ver) / f"0release_raw_base_package_{tw_ver}.bytes",
+        f".res/raw_base_package/ManifestFiles/0release_raw_base_package_{tw_ver}.hash": tw_manifest_dir(tw_ver) / f"0release_raw_base_package_{tw_ver}.hash",
+        f".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_{tw_ver}.bytes": tw_manifest_dir(tw_ver) / f"0release_raw_streaming_package_{tw_ver}.bytes",
+        f".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_{tw_ver}.hash": tw_manifest_dir(tw_ver) / f"0release_raw_streaming_package_{tw_ver}.hash",
+        f".res/default_package/ManifestFiles/0release_default_package_{tw_ver}.bytes": new_def_mf_path,
+        f".res/default_package/ManifestFiles/0release_default_package_{tw_ver}.hash": tw_manifest_dir(tw_ver) / f"0release_default_package_{tw_ver}.hash",
+    }
+
     # Copy built-in/static payload files as-is from current payload.
     for entry in plan.get("files", []):
         rel = entry["relative_path"]
-        if (staging / rel).exists():
+        mapped = pack_renames.get(rel, rel)
+        if (staging / mapped).exists():
             continue
         if "ManifestFiles" in rel:
             continue
         tw_copy_payload_to_staging(staging, rel)
 
-    expected_plan = tw_expected_plan(plan, tw_ver, staging)
+    expected_plan = tw_expected_plan(
+        plan,
+        tw_ver,
+        staging,
+        pack_renames=pack_renames,
+        source_paths=source_paths,
+        ast_manifest_ranges=ast_manifest_ranges,
+    )
     checks = tw_compare_dir(staging, expected_plan, missing_error="missing_in_staging")
     ok_count = sum(1 for c in checks if c["ok"])
     return {
@@ -1466,17 +1602,30 @@ def jp_plan_segments(manifest: dict, rel: str, staged_data: bytes) -> list[dict]
     ]
 
 
-def jp_expected_plan(old_plan: dict, jp_ver: str, staging: Path, new_m: dict, ast_rep: dict) -> dict:
+def jp_expected_plan(
+    old_plan: dict,
+    jp_ver: str,
+    staging: Path,
+    new_m: dict,
+    ast_rep: dict,
+    pack_renames: dict[str, str] | None = None,
+    source_paths: dict[str, Path] | None = None,
+) -> dict:
     """Build expected deployment plan for JP staging verification/promotion."""
     plan = json.loads(json.dumps(old_plan, ensure_ascii=False))
     plan["resource_version"] = str(jp_ver)
     plan["status"] = "ready"
     old_ver = str(old_plan.get("resource_version", ""))
+    if old_ver and old_ver in str(plan.get("backup_dir", "")):
+        plan["backup_dir"] = str(plan["backup_dir"]).replace(old_ver, str(jp_ver))
     ver_re = re.compile(rf"(?<=_){re.escape(old_ver)}(?=\.(?:bytes|hash)$)")
-    ast_rel = next(
+    renames = pack_renames or {}
+    srcs = source_paths or {}
+    ast_rel_raw = next(
         (e["relative_path"] for e in plan.get("files", []) if e["relative_path"].startswith(".res/default_package/BundleFiles/")),
         None,
     )
+    ast_rel = renames.get(ast_rel_raw, ast_rel_raw) if ast_rel_raw else None
     # Rebuilt default manifest (AST-changed case) lives in staging; the
     # original new manifest is used for every other entry.
     ast_manifest = None
@@ -1486,12 +1635,13 @@ def jp_expected_plan(old_plan: dict, jp_ver: str, staging: Path, new_m: dict, as
             ast_manifest = C.parse(rebuilt_mf_path.read_bytes())
     new_files = []
     for entry in plan.get("files", []):
-        rel = ver_re.sub(str(jp_ver), entry["relative_path"])
+        orig_rel = entry["relative_path"]
+        rel = renames.get(orig_rel, ver_re.sub(str(jp_ver), orig_rel))
         src = staging / rel
         if not src.is_file():
-            src_old = staging / entry["relative_path"]
+            src_old = staging / orig_rel
             if src_old.is_file():
-                rel = entry["relative_path"]
+                rel = orig_rel
                 src = src_old
             else:
                 raise FileNotFoundError(f"Staging missing expected file for plan: {rel}")
@@ -1500,6 +1650,8 @@ def jp_expected_plan(old_plan: dict, jp_ver: str, staging: Path, new_m: dict, as
         entry["size"] = len(data)
         if "crc32" in entry:
             entry["crc32"] = zlib.crc32(data) & 0xFFFFFFFF
+        if rel in srcs and srcs[rel].is_file():
+            entry["source_sha256"] = sha256_file(srcs[rel])
         entry["target_sha256"] = sha256_bytes(data)
         if "manifest" in entry and old_ver in entry["manifest"]:
             entry["manifest"] = entry["manifest"].replace(old_ver, jp_ver)
@@ -1575,7 +1727,8 @@ def rebuild_jp_raw_payload(jp_ver: str, analysis: dict, plan: dict) -> dict:
         )
     except AssertionError as exc:
         raise PendingTranslationError(f"JP pool rebuild failed (layout changed?): {exc}") from exc
-    pool_rel = next(e["relative_path"] for e in plan["files"] if e["relative_path"].startswith(".res/raw_base_package/BundleFiles/"))
+    old_pool_rel = next(e["relative_path"] for e in plan["files"] if e["relative_path"].startswith(".res/raw_base_package/BundleFiles/"))
+    pool_rel = f".res/{pool_pkg}/BundleFiles/{pool_new_path.name}"
     tw_write_staged_file(staging, pool_rel, pool_bytes)
     pool_mf = (jp_manifest_dir(jp_ver) / f"0release_{pool_pkg}_{jp_ver}.bytes").read_bytes()
     pool_errs = C.verify(pool_mf, staging / pool_rel)
@@ -1586,7 +1739,8 @@ def rebuild_jp_raw_payload(jp_ver: str, analysis: dict, plan: dict) -> dict:
         table_bytes, _rank, _swapped = build_jp_table_bytes(read_source_bytes(table_new_path), kid_map)
     except AssertionError as exc:
         raise PendingTranslationError(f"JP table rebuild failed (layout changed?): {exc}") from exc
-    table_rel = next(e["relative_path"] for e in plan["files"] if e["relative_path"].startswith(".res/raw_streaming_package/BundleFiles/"))
+    old_table_rel = next(e["relative_path"] for e in plan["files"] if e["relative_path"].startswith(".res/raw_streaming_package/BundleFiles/"))
+    table_rel = f".res/{table_pkg}/BundleFiles/{table_new_path.name}"
     tw_write_staged_file(staging, table_rel, table_bytes)
     table_mf = (jp_manifest_dir(jp_ver) / f"0release_{table_pkg}_{jp_ver}.bytes").read_bytes()
     table_errs = C.verify(table_mf, staging / table_rel)
@@ -1647,18 +1801,32 @@ def rebuild_jp_raw_payload(jp_ver: str, analysis: dict, plan: dict) -> dict:
         tw_write_staged_file(staging, f".res/default_package/ManifestFiles/0release_default_package_{jp_ver}.hash", rebuilt_def_hash)
         ast_rep = {"changed": True, "old_bi": old_ast_bi, "new_bi": new_ast_bi, "rebuild": rep}
 
+    pack_renames = {old_pool_rel: pool_rel, old_table_rel: table_rel}
+    source_paths = {pool_rel: pool_new_path, table_rel: table_new_path}
+    if ast_rep.get("changed"):
+        source_paths[target_ast_rel] = new_ast_pack_path
+
     # Copy built-in/static payload files as-is from current payload.
     # (Manifests are NOT plan files for JP, so nothing is staged here
     # except the rebuilt default manifest above, used by post-verify.)
     for entry in plan.get("files", []):
         rel = entry["relative_path"]
-        if (staging / rel).exists():
+        mapped = pack_renames.get(rel, rel)
+        if (staging / mapped).exists():
             continue
         if "ManifestFiles" in rel:
             continue
         jp_copy_payload_to_staging(staging, rel)
 
-    expected_plan = jp_expected_plan(plan, jp_ver, staging, new_m, ast_rep)
+    expected_plan = jp_expected_plan(
+        plan,
+        jp_ver,
+        staging,
+        new_m,
+        ast_rep,
+        pack_renames=pack_renames,
+        source_paths=source_paths,
+    )
     if str(analysis.get("old_ver")) == str(jp_ver):
         # Same-version rebuild must reproduce the shipped payload
         # byte-for-byte. The expected-plan compare below is tautological
@@ -1692,7 +1860,9 @@ def jp_promote_staging(rebuild_report: dict, jp_ver: str) -> dict:
         raise PendingTranslationError(f"Refusing to promote JP staging: rebuild verification not {ok_count}/{total} OK")
     plan = rebuild_report["expected_plan"]
     staging = Path(rebuild_report["staging_dir"])
-    backup = jp_backup_payload(plan, jp_ver)
+    plan_path = TOOLS / "jp-deployment-vi.json"
+    old_plan = json.loads(plan_path.read_text(encoding="utf-8-sig")) if plan_path.is_file() else plan
+    backup = jp_backup_payload(old_plan, jp_ver)
 
     changed = []
     for entry in plan["files"]:
@@ -1706,8 +1876,15 @@ def jp_promote_staging(rebuild_report: dict, jp_ver: str) -> dict:
             dst.write_bytes(data)
             changed.append(rel)
 
+    new_rels = {e["relative_path"] for e in plan["files"]}
+    for old_e in old_plan.get("files", []):
+        old_rel = old_e["relative_path"]
+        if old_rel not in new_rels and "/BundleFiles/" in old_rel:
+            stale = PAYLOAD_VI / "jp_game" / old_rel
+            if stale.is_file():
+                stale.unlink()
+
     plan_txt = json.dumps(plan, ensure_ascii=False, indent=2) + "\n"
-    plan_path = TOOLS / "jp-deployment-vi.json"
     before_plan = plan_path.read_text(encoding="utf-8") if plan_path.is_file() else None
     plan_changed = before_plan != plan_txt
     if plan_changed:
@@ -2063,14 +2240,20 @@ def update_pc_deployment(pc_root: Path, new_ver: str, dry_run: bool) -> dict:
             else:
                 raise
 
-    if not dry_run and (new_ver != old_ver or vi_changes):
+    stale_ro = any(
+        rf.get("relative_path", "").startswith((".res/raw_base_package/", ".res/raw_streaming_package/", ".res/default_package/"))
+        and re.search(r"_\d+\.(?:bytes|hash)$", rf.get("relative_path", ""))
+        and not rf["relative_path"].endswith((f"_{new_ver}.bytes", f"_{new_ver}.hash"))
+        for rf in plan.get("readonly_files", [])
+    )
+    if not dry_run and (new_ver != old_ver or vi_changes or deblur_res.get("changed") or stale_ro):
         plan["resource_version"] = new_ver
         plan["created_at"] = datetime.now(timezone(timedelta(hours=7))).isoformat()
         plan["files"] = new_files
         plan["target_note"] = f"All {len(new_files)} JP {new_ver} Vietnamese payload files are built and verified (exact size + CRC32 + segment CRC32)."
         for rf in plan["readonly_files"]:
-            if old_ver in rf["relative_path"]:
-                rf["relative_path"] = rf["relative_path"].replace(old_ver, new_ver)
+            if rf.get("relative_path", "").startswith((".res/raw_base_package/", ".res/raw_streaming_package/", ".res/default_package/")):
+                rf["relative_path"] = re.sub(r"(?<=_)\d+(?=\.(?:bytes|hash)$)", new_ver, rf["relative_path"])
             p = pc_data / rf["relative_path"]
             if not p.is_file():
                 raise FileNotFoundError(f"Missing PC readonly baseline: {p}")

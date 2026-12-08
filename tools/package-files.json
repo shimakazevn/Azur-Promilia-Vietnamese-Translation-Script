@@ -195,8 +195,8 @@
     },
     {
       "path": "tools/jp-deblur-deployment.json",
-      "size": 2314,
-      "sha256": "fbf54bea025658dd6be6f658c05db9fd447dfae5430501edbb2bc05449fec04d"
+      "size": 2313,
+      "sha256": "3974fb56072d998a94db0bc7aa2c6c08dcdc4a45e2a107bf6c04148212fac60e"
     },
     {
       "path": "tools/jp-deployment.json",
