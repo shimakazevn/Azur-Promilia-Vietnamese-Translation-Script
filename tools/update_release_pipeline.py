@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 from array import array
+import base64
 from datetime import datetime, timedelta, timezone
 import gzip
 import hashlib
@@ -30,7 +31,24 @@ PAYLOAD_VI = ROOT / "payload-vi"
 SCRATCH = TOOLS / "logs" / "pipeline_cache"
 DEFAULT_PC_GAME = Path(r"E:\YostarGames\AZUPRO_JP")
 ANDROID_PKG = "com.Yostar.AzurpromiliaJP"
-DEBLUR_KEY_HEX = b"REDACTED_DEBLUR_KEY_FROM_ENV".hex()
+
+
+def _load_deblur_key_hex() -> str:
+    """Load base64-encoded DEBLUR_KEY from environment or repo-root .env as hex."""
+    val = os.environ.get("DEBLUR_KEY", "").strip()
+    if not val and (ROOT / ".env").is_file():
+        for raw_line in (ROOT / ".env").read_text(encoding="utf-8-sig").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            if k.strip() == "DEBLUR_KEY":
+                val = v.strip().strip('"').strip("'")
+                break
+    return base64.b64decode(val).hex() if val else ""
+
+
+DEBLUR_KEY_HEX = _load_deblur_key_hex()
 CDN_BASE = "https://pjs-static.azurpromilia.jp/project-3/jp"
 # TW CDN trả file flat (không có thư mục con theo platform) và KHÔNG cần JIMI launcher API.
 TW_CDN_BASE = "https://l1-prod-patch-all-p3-cht.jimi-global.com/project-3/cht/windows"
@@ -2023,6 +2041,8 @@ def update_pc_deblur(
     if dry_run:
         return {"changed": True, "kept": len(kept), "missing": [x["relative_path"] for x in missing], "scan_count": len(cands)}
 
+    if not DEBLUR_KEY_HEX:
+        raise RuntimeError("Missing DEBLUR_KEY; configure base64 DEBLUR_KEY in repo-root .env")
     nofog.setup(DEBLUR_KEY_HEX)
     work_out = SCRATCH / "pc" / new_ver / "deblur_out"
     if work_out.exists():
@@ -2358,6 +2378,8 @@ def update_android_deblur(
     if dry_run:
         return {"changed": True, "kept": len(kept), "missing": [x["relative_path"] for x in missing], "scan_count": len(cand_pids)}
 
+    if not DEBLUR_KEY_HEX:
+        raise RuntimeError("Missing DEBLUR_KEY; configure base64 DEBLUR_KEY in repo-root .env")
     nofog.setup(DEBLUR_KEY_HEX)
     work_in = SCRATCH / "android" / new_ver / "deblur_in"
     work_out = SCRATCH / "android" / new_ver / "deblur_out"

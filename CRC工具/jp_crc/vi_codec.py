@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """Self-contained JP UnityFS / MMap / Font / CRC32 codec for Azur Promilia VI localization."""
 from pathlib import Path
+import base64
 import io
+import os
 import struct
 import sys
 import zlib
@@ -21,13 +23,45 @@ import crcchain as C  # noqa: E402
 
 asm.UNITY3D_SIGNATURE = b"#$manjuuunity*!@"
 UnityPy.config.FALLBACK_UNITY_VERSION = "2022.3.62f3"
-UnityPy.set_assetbundle_decrypt_key(b"REDACTED_DEBLUR_KEY_FROM_ENV")
 
-MMAP_KEY = bytes.fromhex("REDACTED_MMAP_KEY_FROM_ENV")
-MMAP_IV = bytes.fromhex("REDACTED_MMAP_IV_FROM_ENV")
+
+def _load_local_env() -> tuple[bytes, bytes, bytes]:
+    """Load MMap and AssetBundle keys from environment, local .env, or binary key files."""
+    env_vals: dict[str, str] = {}
+    for candidate in (HERE.parent.parent / ".env", Path.cwd() / ".env"):
+        if candidate.is_file():
+            for raw_line in candidate.read_text(encoding="utf-8-sig").splitlines():
+                line = raw_line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                env_vals.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+    def _get_b64(name: str) -> bytes:
+        val = os.environ.get(name) or env_vals.get(name, "")
+        return base64.b64decode(val) if val else b""
+
+    mmap_key = _get_b64("MMAP_KEY")
+    mmap_iv = _get_b64("MMAP_IV")
+    deblur_key = _get_b64("DEBLUR_KEY")
+
+    res_dec = HERE.parent / "resource_decode"
+    if not mmap_key and (res_dec / "local_mmap_key.bin").is_file():
+        mmap_key = (res_dec / "local_mmap_key.bin").read_bytes()
+    if not mmap_iv and (res_dec / "local_mmap_iv.bin").is_file():
+        mmap_iv = (res_dec / "local_mmap_iv.bin").read_bytes()
+    return mmap_key, mmap_iv, deblur_key
+
+
+MMAP_KEY, MMAP_IV, DEBLUR_KEY = _load_local_env()
+if DEBLUR_KEY:
+    UnityPy.set_assetbundle_decrypt_key(DEBLUR_KEY)
 
 
 def _mmap_keystream(header_4120: bytes) -> bytes:
+    assert len(MMAP_KEY) == 32 and len(MMAP_IV) == 16, (
+        "Missing MMAP_KEY/MMAP_IV; configure repo-root .env or CRC工具/resource_decode/local_mmap_{key,iv}.bin"
+    )
     assert len(header_4120) == 4120
     pt = AES.new(MMAP_KEY, AES.MODE_CBC, MMAP_IV).decrypt(header_4120[8:4120])
     pad = pt[-1]
