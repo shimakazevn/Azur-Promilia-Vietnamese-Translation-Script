@@ -32,7 +32,8 @@ class TestTWViAndDeblurMerge(unittest.TestCase):
         tw_vi_plan = json.loads((ROOT / 'tools' / 'tw-deployment-vi.json').read_text('utf-8-sig'))
         tw_deb_plan = json.loads((ROOT / 'tools' / 'tw-deblur-deployment.json').read_text('utf-8-sig'))
         self.assertEqual(tw_vi_plan['status'], 'ready')
-        self.assertEqual(tw_vi_plan['resource_version'], '3293973')
+        tw_ver = str(tw_vi_plan['resource_version'])
+        self.assertTrue(tw_ver.isdigit())
         self.assertEqual(len(tw_vi_plan['files']), 14)
 
         pay_tw = ROOT / 'payload-vi' / 'tw_game'
@@ -47,15 +48,12 @@ class TestTWViAndDeblurMerge(unittest.TestCase):
 
         # Check YooAsset manifests against raw pool, raw table, and rebuilt AST pack
         pairs = [
-            ('.res/raw_base_package/ManifestFiles/0release_raw_base_package_3293973.bytes',
-             '.res/raw_base_package/ManifestFiles/0release_raw_base_package_3293973.hash',
-             '.res/raw_base_package/BundleFiles/g0emhr4hsvqlpqiifbejg.r'),
-            ('.res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3293973.bytes',
-             '.res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3293973.hash',
-             '.res/raw_streaming_package/BundleFiles/zadse9onbm9pakgzu5syja.r'),
-            ('.res/default_package/ManifestFiles/0release_default_package_3293973.bytes',
-             '.res/default_package/ManifestFiles/0release_default_package_3293973.hash',
-             '.res/default_package/BundleFiles/oqmfvdyga3ianixqb2gbdg.r'),
+            (
+                f'.res/{pkg}/ManifestFiles/0release_{pkg}_{tw_ver}.bytes',
+                f'.res/{pkg}/ManifestFiles/0release_{pkg}_{tw_ver}.hash',
+                next(e['relative_path'] for e in tw_vi_plan['files'] if e['relative_path'].startswith(f'.res/{pkg}/BundleFiles/')),
+            )
+            for pkg in ('raw_base_package', 'raw_streaming_package', 'default_package')
         ]
         for mf_rel, hash_rel, pack_rel in pairs:
             mf_bytes = (pay_tw / mf_rel).read_bytes()

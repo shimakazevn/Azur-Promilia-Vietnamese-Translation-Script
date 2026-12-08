@@ -498,6 +498,11 @@ def analyze_tw_update(
     if include_translation_map:
         extra_path = tw_extra_path or TOOLS / "tw_extra_vi.json"
         translation_map, translation_report, unresolved = tw_build_translation_map(pool_new, table_new, extra_path)
+        pending = [
+            p for p in pending
+            if (p["table"], p["row_id"]) not in translation_map
+            or TW_CJK_RE.search(translation_map[(p["table"], p["row_id"])])
+        ]
         seen_pending = {(p["table"], p["row_id"], p["new_source"]) for p in pending}
         for item in unresolved:
             key = (item["table"], item["row_id"])
