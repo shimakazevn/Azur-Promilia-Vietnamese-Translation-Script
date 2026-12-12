@@ -36,7 +36,7 @@ namespace AzurPromiliaVIInstaller
         public const string ReleaseLatestJsonUrl = "https://github.com/" + RepoSlug + "/releases/latest/download/latest-vi.json";
         public const string LatestJsonUrl = "https://raw.githubusercontent.com/" + RepoSlug + "/main/latest-vi.json";
         public const string ReleasesApiUrl = "https://api.github.com/repos/" + RepoSlug + "/releases/latest";
-        public const string CurrentInstallerVersion = "v1.0.28";
+        public const string CurrentInstallerVersion = "v1.0.29";
         public const string MessengerSupportUrl = "https://m.me/104012065482041";
         public static readonly string AppDataDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -1247,8 +1247,8 @@ namespace AzurPromiliaVIInstaller
             new[] { "检测到同名进程 ", "Phát hiện tiến trình trùng tên " },
             new[] { " 但无法读取其路径，将继续执行；若文件被占用将自动回滚。", " nhưng không đọc được đường dẫn; sẽ thử chạy tiếp và tự khôi phục nếu file bị khóa." },
             new[] { "游戏资源版本低于补丁基线：", "Phiên bản tài nguyên game cũ hơn bản nền của patch: " },
-            new[] { "文件缺失：", "Thiếu file: " },
             new[] { "游戏文件缺失：", "Thiếu file game: " },
+            new[] { "文件缺失：", "Thiếu file: " },
             new[] { "缺少原版备份：", "Thiếu file sao lưu bản gốc: " },
             new[] { "原版备份不匹配：", "File sao lưu bản gốc không khớp: " },
             new[] { "原版只读基线不匹配：", "Game đã cập nhật hoặc file baseline chỉ-đọc không khớp: " },

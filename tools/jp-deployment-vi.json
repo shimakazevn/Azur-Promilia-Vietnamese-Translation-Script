@@ -1,41 +1,41 @@
 {
   "format": 1,
   "region": "jp",
-  "resource_version": "3386147",
+  "resource_version": "3421686",
   "builtin_version": "3075915",
-  "created_at": "2026-12-08T10:10:12.677573+07:00",
+  "created_at": "2026-12-12T14:46:04.538776+07:00",
   "files": [
     {
-      "relative_path": ".res/raw_base_package/BundleFiles/2ehfsggkj5zn2ax4j3za.r",
+      "relative_path": ".res/raw_base_package/BundleFiles/sz51p396fgnnjrwmhx9tyq.r",
       "kind": "raw_pack",
-      "size": 134205370,
-      "source_sha256": "d8969fa79445591b2a03b2ae8cc4ed02b5dd78922e021a65516a5b875874be57",
-      "target_sha256": "262eb887fc63f1202bb6c6452d8e15296ee322ad3ab7dddf7b23377b64a492b2",
-      "crc32": 4037339272,
-      "manifest": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3386147.bytes",
+      "size": 134208423,
+      "source_sha256": "48611c9ddeefe751aa7506e6dd27e059f3e2ff7593dd42deb837a2fcf65072b7",
+      "target_sha256": "d259793e1684c623531149693ddd59db00cd1937cf956d01a7e2491856da19c0",
+      "crc32": 3960235977,
+      "manifest": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3421686.bytes",
       "segments": [
         {
           "bundle_index": 12,
           "offset": 0,
-          "size": 134205370,
-          "crc32": 4037339272
+          "size": 134208423,
+          "crc32": 3960235977
         }
       ]
     },
     {
-      "relative_path": ".res/raw_streaming_package/BundleFiles/tukxgzk8nhsfnx9ffnwroq.r",
+      "relative_path": ".res/raw_streaming_package/BundleFiles/km2ynsyxpvjoqk5dmja.r",
       "kind": "raw_pack",
-      "size": 28838830,
-      "source_sha256": "d3f3e94fc0ca04c27fa76daf9679e295315568961485f0203eef0a16f69094d5",
-      "target_sha256": "96e2a75ff958a5bc3c4ac1cb266674fbba5263fcdbec7c0191d4ad054ed98ac3",
-      "crc32": 3015917112,
-      "manifest": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3386147.bytes",
+      "size": 28839302,
+      "source_sha256": "4ee44546339e8004dc34085aaac7ef59e0a02d25f58144649001041fb2b6fc9a",
+      "target_sha256": "404ef8ad3bad68491e4a68951f8cf2911ce926d2f1fb9786836de15674a61453",
+      "crc32": 477012339,
+      "manifest": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3421686.bytes",
       "segments": [
         {
           "bundle_index": 0,
           "offset": 0,
-          "size": 28838830,
-          "crc32": 3015917112
+          "size": 28839302,
+          "crc32": 477012339
         }
       ]
     },
@@ -53,7 +53,7 @@
       "crc32": 2901399193,
       "segments": [
         {
-          "bundle_index": 369085,
+          "bundle_index": 369094,
           "offset": 0,
           "size": 4517899,
           "crc32": 2901399193
@@ -68,7 +68,7 @@
       "crc32": 1861723330,
       "segments": [
         {
-          "bundle_index": 369086,
+          "bundle_index": 369095,
           "offset": 0,
           "size": 4517927,
           "crc32": 1861723330
@@ -83,7 +83,7 @@
       "crc32": 262376656,
       "segments": [
         {
-          "bundle_index": 369087,
+          "bundle_index": 369096,
           "offset": 0,
           "size": 4550495,
           "crc32": 262376656
@@ -98,61 +98,61 @@
       "crc32": 829465887,
       "segments": [
         {
-          "bundle_index": 369088,
+          "bundle_index": 369097,
           "offset": 0,
           "size": 4550535,
           "crc32": 3578054267
         },
         {
-          "bundle_index": 369090,
+          "bundle_index": 369099,
           "offset": 4550535,
           "size": 2910,
           "crc32": 35630766
         },
         {
-          "bundle_index": 369091,
+          "bundle_index": 369100,
           "offset": 4553445,
           "size": 234204,
           "crc32": 2630849826
         },
         {
-          "bundle_index": 369092,
+          "bundle_index": 369101,
           "offset": 4787649,
           "size": 7172,
           "crc32": 1387478205
         },
         {
-          "bundle_index": 369093,
+          "bundle_index": 369102,
           "offset": 4794821,
           "size": 7184,
           "crc32": 695148100
         },
         {
-          "bundle_index": 369094,
+          "bundle_index": 369103,
           "offset": 4802005,
           "size": 6824,
           "crc32": 782062716
         },
         {
-          "bundle_index": 369095,
+          "bundle_index": 369104,
           "offset": 4808829,
           "size": 94388,
           "crc32": 3744148728
         },
         {
-          "bundle_index": 369097,
+          "bundle_index": 369106,
           "offset": 4903217,
           "size": 87117,
           "crc32": 3306215694
         },
         {
-          "bundle_index": 369099,
+          "bundle_index": 369108,
           "offset": 4990334,
           "size": 91982,
           "crc32": 4117504242
         },
         {
-          "bundle_index": 369101,
+          "bundle_index": 369110,
           "offset": 5082316,
           "size": 27069,
           "crc32": 3257508936
@@ -167,7 +167,7 @@
       "crc32": 2706430645,
       "segments": [
         {
-          "bundle_index": 369089,
+          "bundle_index": 369098,
           "offset": 0,
           "size": 11695789,
           "crc32": 2706430645
@@ -181,958 +181,958 @@
       "source_sha256": "f4f0fc7598c91ee19dcb78db6553374afb9776969182bf3a4369c529e69a8061",
       "target_sha256": "1cd669c34f07721e2684db996ed208acb4ed352d5b8b5f49af17fa270ea6ec1e",
       "crc32": 1223955090,
-      "manifest": ".res/default_package/ManifestFiles/0release_default_package_3386147.bytes",
+      "manifest": ".res/default_package/ManifestFiles/0release_default_package_3421686.bytes",
       "segments": [
         {
-          "bundle_index": 369102,
+          "bundle_index": 369111,
           "offset": 0,
           "size": 274211,
           "crc32": 3704084437
         },
         {
-          "bundle_index": 369103,
+          "bundle_index": 369112,
           "offset": 274211,
           "size": 6979,
           "crc32": 990707372
         },
         {
-          "bundle_index": 369104,
+          "bundle_index": 369113,
           "offset": 281190,
           "size": 1709,
           "crc32": 1835761222
         },
         {
-          "bundle_index": 369105,
+          "bundle_index": 369114,
           "offset": 282899,
           "size": 1715,
           "crc32": 2157438930
         },
         {
-          "bundle_index": 369106,
+          "bundle_index": 369115,
           "offset": 284614,
           "size": 1714,
           "crc32": 1835916343
         },
         {
-          "bundle_index": 369107,
+          "bundle_index": 369116,
           "offset": 286328,
           "size": 1707,
           "crc32": 3491273602
         },
         {
-          "bundle_index": 369108,
+          "bundle_index": 369117,
           "offset": 288035,
           "size": 1700,
           "crc32": 442704579
         },
         {
-          "bundle_index": 369109,
+          "bundle_index": 369118,
           "offset": 289735,
           "size": 1723,
           "crc32": 15743068
         },
         {
-          "bundle_index": 369110,
+          "bundle_index": 369119,
           "offset": 291458,
           "size": 1723,
           "crc32": 3093736393
         },
         {
-          "bundle_index": 369111,
+          "bundle_index": 369120,
           "offset": 293181,
           "size": 1723,
           "crc32": 640343782
         },
         {
-          "bundle_index": 369112,
+          "bundle_index": 369121,
           "offset": 294904,
           "size": 1710,
           "crc32": 3023178464
         },
         {
-          "bundle_index": 369113,
+          "bundle_index": 369122,
           "offset": 296614,
           "size": 1713,
           "crc32": 966680411
         },
         {
-          "bundle_index": 369114,
+          "bundle_index": 369123,
           "offset": 298327,
           "size": 1724,
           "crc32": 1488722564
         },
         {
-          "bundle_index": 369115,
+          "bundle_index": 369124,
           "offset": 300051,
           "size": 1711,
           "crc32": 2658661088
         },
         {
-          "bundle_index": 369116,
+          "bundle_index": 369125,
           "offset": 301762,
           "size": 1723,
           "crc32": 922182105
         },
         {
-          "bundle_index": 369117,
+          "bundle_index": 369126,
           "offset": 303485,
           "size": 1701,
           "crc32": 3296949185
         },
         {
-          "bundle_index": 369118,
+          "bundle_index": 369127,
           "offset": 305186,
           "size": 1711,
           "crc32": 16689212
         },
         {
-          "bundle_index": 369119,
+          "bundle_index": 369128,
           "offset": 306897,
           "size": 1699,
           "crc32": 3369499794
         },
         {
-          "bundle_index": 369120,
+          "bundle_index": 369129,
           "offset": 308596,
           "size": 1699,
           "crc32": 1075198194
         },
         {
-          "bundle_index": 369121,
+          "bundle_index": 369130,
           "offset": 310295,
           "size": 1713,
           "crc32": 894746499
         },
         {
-          "bundle_index": 369122,
+          "bundle_index": 369131,
           "offset": 312008,
           "size": 1712,
           "crc32": 4026133933
         },
         {
-          "bundle_index": 369123,
+          "bundle_index": 369132,
           "offset": 313720,
           "size": 1698,
           "crc32": 1859316116
         },
         {
-          "bundle_index": 369124,
+          "bundle_index": 369133,
           "offset": 315418,
           "size": 1710,
           "crc32": 908431650
         },
         {
-          "bundle_index": 369125,
+          "bundle_index": 369134,
           "offset": 317128,
           "size": 1710,
           "crc32": 3852807196
         },
         {
-          "bundle_index": 369126,
+          "bundle_index": 369135,
           "offset": 318838,
           "size": 1726,
           "crc32": 1456897369
         },
         {
-          "bundle_index": 369127,
+          "bundle_index": 369136,
           "offset": 320564,
           "size": 1720,
           "crc32": 1014865496
         },
         {
-          "bundle_index": 369128,
+          "bundle_index": 369137,
           "offset": 322284,
           "size": 1720,
           "crc32": 1206169481
         },
         {
-          "bundle_index": 369129,
+          "bundle_index": 369138,
           "offset": 324004,
           "size": 1720,
           "crc32": 1225177503
         },
         {
-          "bundle_index": 369130,
+          "bundle_index": 369139,
           "offset": 325724,
           "size": 1720,
           "crc32": 1989689280
         },
         {
-          "bundle_index": 369131,
+          "bundle_index": 369140,
           "offset": 327444,
           "size": 1726,
           "crc32": 537965843
         },
         {
-          "bundle_index": 369132,
+          "bundle_index": 369141,
           "offset": 329170,
           "size": 1794,
           "crc32": 3037054180
         },
         {
-          "bundle_index": 369133,
+          "bundle_index": 369142,
           "offset": 330964,
           "size": 1713,
           "crc32": 947992832
         },
         {
-          "bundle_index": 369134,
+          "bundle_index": 369143,
           "offset": 332677,
           "size": 1720,
           "crc32": 817144240
         },
         {
-          "bundle_index": 369135,
+          "bundle_index": 369144,
           "offset": 334397,
           "size": 1723,
           "crc32": 524156284
         },
         {
-          "bundle_index": 369136,
+          "bundle_index": 369145,
           "offset": 336120,
           "size": 1715,
           "crc32": 1444544494
         },
         {
-          "bundle_index": 369137,
+          "bundle_index": 369146,
           "offset": 337835,
           "size": 1713,
           "crc32": 3701643190
         },
         {
-          "bundle_index": 369138,
+          "bundle_index": 369147,
           "offset": 339548,
           "size": 1721,
           "crc32": 875653780
         },
         {
-          "bundle_index": 369139,
+          "bundle_index": 369148,
           "offset": 341269,
           "size": 1710,
           "crc32": 1956698817
         },
         {
-          "bundle_index": 369140,
+          "bundle_index": 369149,
           "offset": 342979,
           "size": 1710,
           "crc32": 690423359
         },
         {
-          "bundle_index": 369141,
+          "bundle_index": 369150,
           "offset": 344689,
           "size": 1711,
           "crc32": 475437292
         },
         {
-          "bundle_index": 369142,
+          "bundle_index": 369151,
           "offset": 346400,
           "size": 1714,
           "crc32": 1459871379
         },
         {
-          "bundle_index": 369143,
+          "bundle_index": 369152,
           "offset": 348114,
           "size": 1714,
           "crc32": 523512308
         },
         {
-          "bundle_index": 369144,
+          "bundle_index": 369153,
           "offset": 349828,
           "size": 1723,
           "crc32": 4166170446
         },
         {
-          "bundle_index": 369145,
+          "bundle_index": 369154,
           "offset": 351551,
           "size": 1721,
           "crc32": 2316779689
         },
         {
-          "bundle_index": 369146,
+          "bundle_index": 369155,
           "offset": 353272,
           "size": 1723,
           "crc32": 265881904
         },
         {
-          "bundle_index": 369147,
+          "bundle_index": 369156,
           "offset": 354995,
           "size": 1723,
           "crc32": 3602137355
         },
         {
-          "bundle_index": 369148,
+          "bundle_index": 369157,
           "offset": 356718,
           "size": 1714,
           "crc32": 3908588827
         },
         {
-          "bundle_index": 369149,
+          "bundle_index": 369158,
           "offset": 358432,
           "size": 1714,
           "crc32": 1142797039
         },
         {
-          "bundle_index": 369150,
+          "bundle_index": 369159,
           "offset": 360146,
           "size": 1714,
           "crc32": 3331567800
         },
         {
-          "bundle_index": 369151,
+          "bundle_index": 369160,
           "offset": 361860,
           "size": 1702,
           "crc32": 3169717518
         },
         {
-          "bundle_index": 369152,
+          "bundle_index": 369161,
           "offset": 363562,
           "size": 1726,
           "crc32": 2822168838
         },
         {
-          "bundle_index": 369153,
+          "bundle_index": 369162,
           "offset": 365288,
           "size": 1700,
           "crc32": 598961290
         },
         {
-          "bundle_index": 369154,
+          "bundle_index": 369163,
           "offset": 366988,
           "size": 1711,
           "crc32": 4178586433
         },
         {
-          "bundle_index": 369155,
+          "bundle_index": 369164,
           "offset": 368699,
           "size": 1713,
           "crc32": 11419658
         },
         {
-          "bundle_index": 369156,
+          "bundle_index": 369165,
           "offset": 370412,
           "size": 1700,
           "crc32": 2991760162
         },
         {
-          "bundle_index": 369157,
+          "bundle_index": 369166,
           "offset": 372112,
           "size": 1700,
           "crc32": 2554437599
         },
         {
-          "bundle_index": 369158,
+          "bundle_index": 369167,
           "offset": 373812,
           "size": 1711,
           "crc32": 4007296159
         },
         {
-          "bundle_index": 369159,
+          "bundle_index": 369168,
           "offset": 375523,
           "size": 1713,
           "crc32": 875330616
         },
         {
-          "bundle_index": 369160,
+          "bundle_index": 369169,
           "offset": 377236,
           "size": 1701,
           "crc32": 1276530300
         },
         {
-          "bundle_index": 369161,
+          "bundle_index": 369170,
           "offset": 378937,
           "size": 1714,
           "crc32": 2707151831
         },
         {
-          "bundle_index": 369162,
+          "bundle_index": 369171,
           "offset": 380651,
           "size": 1714,
           "crc32": 3518664798
         },
         {
-          "bundle_index": 369163,
+          "bundle_index": 369172,
           "offset": 382365,
           "size": 1725,
           "crc32": 2719416233
         },
         {
-          "bundle_index": 369164,
+          "bundle_index": 369173,
           "offset": 384090,
           "size": 1722,
           "crc32": 2285543452
         },
         {
-          "bundle_index": 369165,
+          "bundle_index": 369174,
           "offset": 385812,
           "size": 1713,
           "crc32": 2380196991
         },
         {
-          "bundle_index": 369166,
+          "bundle_index": 369175,
           "offset": 387525,
           "size": 1721,
           "crc32": 2576177124
         },
         {
-          "bundle_index": 369167,
+          "bundle_index": 369176,
           "offset": 389246,
           "size": 1714,
           "crc32": 1418012738
         },
         {
-          "bundle_index": 369168,
+          "bundle_index": 369177,
           "offset": 390960,
           "size": 1702,
           "crc32": 1346271331
         },
         {
-          "bundle_index": 369169,
+          "bundle_index": 369178,
           "offset": 392662,
           "size": 1711,
           "crc32": 759765874
         },
         {
-          "bundle_index": 369170,
+          "bundle_index": 369179,
           "offset": 394373,
           "size": 1702,
           "crc32": 63474620
         },
         {
-          "bundle_index": 369171,
+          "bundle_index": 369180,
           "offset": 396075,
           "size": 1700,
           "crc32": 2465058151
         },
         {
-          "bundle_index": 369172,
+          "bundle_index": 369181,
           "offset": 397775,
           "size": 1700,
           "crc32": 3638640425
         },
         {
-          "bundle_index": 369173,
+          "bundle_index": 369182,
           "offset": 399475,
           "size": 1711,
           "crc32": 1693592238
         },
         {
-          "bundle_index": 369174,
+          "bundle_index": 369183,
           "offset": 401186,
           "size": 1700,
           "crc32": 1797075717
         },
         {
-          "bundle_index": 369175,
+          "bundle_index": 369184,
           "offset": 402886,
           "size": 1700,
           "crc32": 1060864430
         },
         {
-          "bundle_index": 369176,
+          "bundle_index": 369185,
           "offset": 404586,
           "size": 1713,
           "crc32": 704476855
         },
         {
-          "bundle_index": 369177,
+          "bundle_index": 369186,
           "offset": 406299,
           "size": 1727,
           "crc32": 1469119756
         },
         {
-          "bundle_index": 369178,
+          "bundle_index": 369187,
           "offset": 408026,
           "size": 1723,
           "crc32": 3417772394
         },
         {
-          "bundle_index": 369179,
+          "bundle_index": 369188,
           "offset": 409749,
           "size": 1722,
           "crc32": 3373385109
         },
         {
-          "bundle_index": 369180,
+          "bundle_index": 369189,
           "offset": 411471,
           "size": 1722,
           "crc32": 1890939697
         },
         {
-          "bundle_index": 369181,
+          "bundle_index": 369190,
           "offset": 413193,
           "size": 1707,
           "crc32": 3827696275
         },
         {
-          "bundle_index": 369182,
+          "bundle_index": 369191,
           "offset": 414900,
           "size": 1721,
           "crc32": 2731748167
         },
         {
-          "bundle_index": 369183,
+          "bundle_index": 369192,
           "offset": 416621,
           "size": 1720,
           "crc32": 1057818894
         },
         {
-          "bundle_index": 369184,
+          "bundle_index": 369193,
           "offset": 418341,
           "size": 1721,
           "crc32": 962472283
         },
         {
-          "bundle_index": 369185,
+          "bundle_index": 369194,
           "offset": 420062,
           "size": 83011,
           "crc32": 3827471826
         },
         {
-          "bundle_index": 369186,
+          "bundle_index": 369195,
           "offset": 503073,
           "size": 8712,
           "crc32": 1969605060
         },
         {
-          "bundle_index": 369187,
+          "bundle_index": 369196,
           "offset": 511785,
           "size": 108507,
           "crc32": 4260207732
         },
         {
-          "bundle_index": 369188,
+          "bundle_index": 369197,
           "offset": 620292,
           "size": 15680,
           "crc32": 4066208038
         },
         {
-          "bundle_index": 369189,
+          "bundle_index": 369198,
           "offset": 635972,
           "size": 15659,
           "crc32": 2134860770
         },
         {
-          "bundle_index": 369190,
+          "bundle_index": 369199,
           "offset": 651631,
           "size": 15673,
           "crc32": 4031893818
         },
         {
-          "bundle_index": 369191,
+          "bundle_index": 369200,
           "offset": 667304,
           "size": 15744,
           "crc32": 146147212
         },
         {
-          "bundle_index": 369192,
+          "bundle_index": 369201,
           "offset": 683048,
           "size": 15839,
           "crc32": 1350226384
         },
         {
-          "bundle_index": 369193,
+          "bundle_index": 369202,
           "offset": 698887,
           "size": 91975,
           "crc32": 3957353926
         },
         {
-          "bundle_index": 369194,
+          "bundle_index": 369203,
           "offset": 790862,
           "size": 41592,
           "crc32": 301109011
         },
         {
-          "bundle_index": 369195,
+          "bundle_index": 369204,
           "offset": 832454,
           "size": 45368,
           "crc32": 178968767
         },
         {
-          "bundle_index": 369196,
+          "bundle_index": 369205,
           "offset": 877822,
           "size": 41474,
           "crc32": 622776141
         },
         {
-          "bundle_index": 369197,
+          "bundle_index": 369206,
           "offset": 919296,
           "size": 71593,
           "crc32": 3100792425
         },
         {
-          "bundle_index": 369198,
+          "bundle_index": 369207,
           "offset": 990889,
           "size": 50833,
           "crc32": 1237581080
         },
         {
-          "bundle_index": 369199,
+          "bundle_index": 369208,
           "offset": 1041722,
           "size": 35091,
           "crc32": 1270611689
         },
         {
-          "bundle_index": 369200,
+          "bundle_index": 369209,
           "offset": 1076813,
           "size": 41217,
           "crc32": 2428011442
         },
         {
-          "bundle_index": 369201,
+          "bundle_index": 369210,
           "offset": 1118030,
           "size": 64310,
           "crc32": 1962923289
         },
         {
-          "bundle_index": 369202,
+          "bundle_index": 369211,
           "offset": 1182340,
           "size": 175434,
           "crc32": 1837520894
         },
         {
-          "bundle_index": 369203,
+          "bundle_index": 369212,
           "offset": 1357774,
           "size": 49454,
           "crc32": 4096365192
         },
         {
-          "bundle_index": 369204,
+          "bundle_index": 369213,
           "offset": 1407228,
           "size": 17297,
           "crc32": 3429866080
         },
         {
-          "bundle_index": 369205,
+          "bundle_index": 369214,
           "offset": 1424525,
           "size": 26809,
           "crc32": 3195318445
         },
         {
-          "bundle_index": 369206,
+          "bundle_index": 369215,
           "offset": 1451334,
           "size": 96407,
           "crc32": 3594951861
         },
         {
-          "bundle_index": 369207,
+          "bundle_index": 369216,
           "offset": 1547741,
           "size": 110539,
           "crc32": 2910860420
         },
         {
-          "bundle_index": 369208,
+          "bundle_index": 369217,
           "offset": 1658280,
           "size": 12664,
           "crc32": 3051167492
         },
         {
-          "bundle_index": 369209,
+          "bundle_index": 369218,
           "offset": 1670944,
           "size": 10747,
           "crc32": 565508181
         },
         {
-          "bundle_index": 369210,
+          "bundle_index": 369219,
           "offset": 1681691,
           "size": 12661,
           "crc32": 2664150978
         },
         {
-          "bundle_index": 369211,
+          "bundle_index": 369220,
           "offset": 1694352,
           "size": 11427,
           "crc32": 3903530797
         },
         {
-          "bundle_index": 369212,
+          "bundle_index": 369221,
           "offset": 1705779,
           "size": 11364,
           "crc32": 3409684449
         },
         {
-          "bundle_index": 369213,
+          "bundle_index": 369222,
           "offset": 1717143,
           "size": 247272,
           "crc32": 439875963
         },
         {
-          "bundle_index": 369214,
+          "bundle_index": 369223,
           "offset": 1964415,
           "size": 42662,
           "crc32": 916801509
         },
         {
-          "bundle_index": 369215,
+          "bundle_index": 369224,
           "offset": 2007077,
           "size": 63484,
           "crc32": 2988191373
         },
         {
-          "bundle_index": 369216,
+          "bundle_index": 369225,
           "offset": 2070561,
           "size": 77711,
           "crc32": 786228415
         },
         {
-          "bundle_index": 369217,
+          "bundle_index": 369226,
           "offset": 2148272,
           "size": 119649,
           "crc32": 4293247511
         },
         {
-          "bundle_index": 369218,
+          "bundle_index": 369227,
           "offset": 2267921,
           "size": 32230,
           "crc32": 2901659345
         },
         {
-          "bundle_index": 369219,
+          "bundle_index": 369228,
           "offset": 2300151,
           "size": 29134,
           "crc32": 4180812770
         },
         {
-          "bundle_index": 369220,
+          "bundle_index": 369229,
           "offset": 2329285,
           "size": 25419,
           "crc32": 370922408
         },
         {
-          "bundle_index": 369221,
+          "bundle_index": 369230,
           "offset": 2354704,
           "size": 24249,
           "crc32": 2536439245
         },
         {
-          "bundle_index": 369222,
+          "bundle_index": 369231,
           "offset": 2378953,
           "size": 23505,
           "crc32": 2193891001
         },
         {
-          "bundle_index": 369223,
+          "bundle_index": 369232,
           "offset": 2402458,
           "size": 25027,
           "crc32": 236208395
         },
         {
-          "bundle_index": 369224,
+          "bundle_index": 369233,
           "offset": 2427485,
           "size": 111134,
           "crc32": 4157755555
         },
         {
-          "bundle_index": 369225,
+          "bundle_index": 369235,
           "offset": 2538619,
           "size": 44592,
           "crc32": 4275710249
         },
         {
-          "bundle_index": 369226,
+          "bundle_index": 369236,
           "offset": 2583211,
           "size": 93954,
           "crc32": 3637366967
         },
         {
-          "bundle_index": 369227,
+          "bundle_index": 369237,
           "offset": 2677165,
           "size": 62497,
           "crc32": 1000326882
         },
         {
-          "bundle_index": 369228,
+          "bundle_index": 369238,
           "offset": 2739662,
           "size": 114202,
           "crc32": 1051067500
         },
         {
-          "bundle_index": 369229,
+          "bundle_index": 369239,
           "offset": 2853864,
           "size": 92988,
           "crc32": 2318285091
         },
         {
-          "bundle_index": 369230,
+          "bundle_index": 369240,
           "offset": 2946852,
           "size": 115901,
           "crc32": 32969295
         },
         {
-          "bundle_index": 369231,
+          "bundle_index": 369241,
           "offset": 3062753,
           "size": 106755,
           "crc32": 607834330
         },
         {
-          "bundle_index": 369232,
+          "bundle_index": 369242,
           "offset": 3169508,
           "size": 50781,
           "crc32": 3695791574
         },
         {
-          "bundle_index": 369233,
+          "bundle_index": 369243,
           "offset": 3220289,
           "size": 113602,
           "crc32": 3253108667
         },
         {
-          "bundle_index": 369234,
+          "bundle_index": 369244,
           "offset": 3333891,
           "size": 52626,
           "crc32": 4124248908
         },
         {
-          "bundle_index": 369235,
+          "bundle_index": 369245,
           "offset": 3386517,
           "size": 51497,
           "crc32": 2959942672
         },
         {
-          "bundle_index": 369236,
+          "bundle_index": 369246,
           "offset": 3438014,
           "size": 53233,
           "crc32": 2977801064
         },
         {
-          "bundle_index": 369237,
+          "bundle_index": 369247,
           "offset": 3491247,
           "size": 114853,
           "crc32": 1979559943
         },
         {
-          "bundle_index": 369238,
+          "bundle_index": 369248,
           "offset": 3606100,
           "size": 129424,
           "crc32": 2076853103
         },
         {
-          "bundle_index": 369239,
+          "bundle_index": 369249,
           "offset": 3735524,
           "size": 111435,
           "crc32": 1548141964
         },
         {
-          "bundle_index": 369240,
+          "bundle_index": 369250,
           "offset": 3846959,
           "size": 125816,
           "crc32": 2447022184
         },
         {
-          "bundle_index": 369241,
+          "bundle_index": 369251,
           "offset": 3972775,
           "size": 115919,
           "crc32": 4030494637
         },
         {
-          "bundle_index": 369242,
+          "bundle_index": 369252,
           "offset": 4088694,
           "size": 103213,
           "crc32": 2609615544
         },
         {
-          "bundle_index": 369243,
+          "bundle_index": 369253,
           "offset": 4191907,
           "size": 17801,
           "crc32": 981370222
         },
         {
-          "bundle_index": 369244,
+          "bundle_index": 369254,
           "offset": 4209708,
           "size": 157500,
           "crc32": 2474078849
         },
         {
-          "bundle_index": 369245,
+          "bundle_index": 369255,
           "offset": 4367208,
           "size": 17520,
           "crc32": 1950558286
         },
         {
-          "bundle_index": 369246,
+          "bundle_index": 369256,
           "offset": 4384728,
           "size": 54866,
           "crc32": 2077113900
         },
         {
-          "bundle_index": 369247,
+          "bundle_index": 369257,
           "offset": 4439594,
           "size": 14771,
           "crc32": 2824364232
         },
         {
-          "bundle_index": 369248,
+          "bundle_index": 369258,
           "offset": 4454365,
           "size": 31964,
           "crc32": 63442342
         },
         {
-          "bundle_index": 369249,
+          "bundle_index": 369259,
           "offset": 4486329,
           "size": 21250,
           "crc32": 423293349
         },
         {
-          "bundle_index": 369250,
+          "bundle_index": 369260,
           "offset": 4507579,
           "size": 23738,
           "crc32": 621174345
         },
         {
-          "bundle_index": 369251,
+          "bundle_index": 369261,
           "offset": 4531317,
           "size": 28099,
           "crc32": 273825093
         },
         {
-          "bundle_index": 369252,
+          "bundle_index": 369262,
           "offset": 4559416,
           "size": 30527,
           "crc32": 1475620053
         },
         {
-          "bundle_index": 369253,
+          "bundle_index": 369263,
           "offset": 4589943,
           "size": 26156,
           "crc32": 2304479242
         },
         {
-          "bundle_index": 369254,
+          "bundle_index": 369264,
           "offset": 4616099,
           "size": 104497,
           "crc32": 621533716
         },
         {
-          "bundle_index": 369255,
+          "bundle_index": 369265,
           "offset": 4720596,
           "size": 11876,
           "crc32": 3194472461
         },
         {
-          "bundle_index": 369256,
+          "bundle_index": 369266,
           "offset": 4732472,
           "size": 9691,
           "crc32": 796236737
         },
         {
-          "bundle_index": 369257,
+          "bundle_index": 369267,
           "offset": 4742163,
           "size": 38381,
           "crc32": 1558515947
         },
         {
-          "bundle_index": 369258,
+          "bundle_index": 369268,
           "offset": 4780544,
           "size": 83121,
           "crc32": 2512621331
         },
         {
-          "bundle_index": 369259,
+          "bundle_index": 369269,
           "offset": 4863665,
           "size": 83774,
           "crc32": 2853336574
         },
         {
-          "bundle_index": 369260,
+          "bundle_index": 369270,
           "offset": 4947439,
           "size": 112509,
           "crc32": 4167398875
@@ -1141,9 +1141,9 @@
       "patched_segments": [
         {
           "bundle_index": 369185,
-          "offset": 420062,
-          "size": 83011,
-          "crc32": 3827471826
+          "offset": 404586,
+          "size": 1713,
+          "crc32": 704476855
         }
       ]
     },
@@ -2130,12 +2130,12 @@
   ],
   "readonly_files": [
     {
-      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3386147.bytes",
-      "sha256": "159ffb862cbb53f772b3c8c246565b47dbe4247b79e09db0b0bbfc8dda63e0c1"
+      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3421686.bytes",
+      "sha256": "5416d700d3ba140ab6c5c3d188e6fda600b40c3c8ae0e159b68f9b914d9bb5ac"
     },
     {
-      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3386147.hash",
-      "sha256": "d749c104823adfc147eb1a013f13b798e73a6f6447e66b9bd89092ce9f89abbb"
+      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3421686.hash",
+      "sha256": "d870eac8f0fbfd64238e557a7e1b25d56f84e45c6f9dd607150d0d01d6177058"
     },
     {
       "relative_path": ".res/raw_base_package/ManifestFiles/ApplicationFootPrint.bytes",
@@ -2146,12 +2146,12 @@
       "sha256": "9690e7beb474b475fd0fc78e96943ac3498b351ce0617be31d59fddc03163553"
     },
     {
-      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3386147.bytes",
-      "sha256": "e9736af100e399ad7f7517a3db41ad2019c4944d9435c2335e7749449659307f"
+      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3421686.bytes",
+      "sha256": "ba4e2252ffa118060603a4461c3338bce7f9d89b038df0bccaca64af0901afa7"
     },
     {
-      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3386147.hash",
-      "sha256": "6b1470d664c9c264bbd091c020051a281b44ec366a09603ba36bb18f74e6f943"
+      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3421686.hash",
+      "sha256": "18c899dbd22deaef52accb4338c69a2d6ad5f7431d910d2589fbb5358d7cd5bb"
     },
     {
       "relative_path": ".res/raw_streaming_package/ManifestFiles/ApplicationFootPrint.bytes",
@@ -2162,12 +2162,12 @@
       "sha256": "9690e7beb474b475fd0fc78e96943ac3498b351ce0617be31d59fddc03163553"
     },
     {
-      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_3386147.bytes",
-      "sha256": "023aba5ee34e91aad55d0378580e90851c75d9ef30b05f834ad2b7fb3c029d27"
+      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_3421686.bytes",
+      "sha256": "30107352be35c23f3b229328fcb59e35f17b3ea71da8ffc4bcb2a71c6b3c1223"
     },
     {
-      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_3386147.hash",
-      "sha256": "90f20ff46b0ca315379a8c4928806f1be5e1c90fc2bbbad5dc04ba4752f03bad"
+      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_3421686.hash",
+      "sha256": "70cb6ef8c00393c459c2e03b91cd26cc4701233b296b7b06be16a4afd363beb6"
     },
     {
       "relative_path": ".res/default_package/ManifestFiles/ApplicationFootPrint.bytes",
@@ -2198,5 +2198,5 @@
   "language": "vi",
   "status": "ready",
   "payload_root": "payload-vi",
-  "target_note": "All 11 JP 3386147 Vietnamese payload files are built and verified (exact size + CRC32 + segment CRC32)."
+  "target_note": "All 11 JP 3421686 Vietnamese payload files are built and verified (exact size + CRC32 + segment CRC32)."
 }

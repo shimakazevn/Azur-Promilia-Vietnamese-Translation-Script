@@ -21,9 +21,9 @@
       "sha256": "1790b5babd94e285d696f5218ab758df5bd563e8380022e4897dba34ae8b01db"
     },
     {
-      "path": "payload-vi/jp_deblur/.res/default_package/BundleFiles/sldyavcadg2ezw2pmoraow.r",
-      "size": 5195975,
-      "sha256": "dd3e62e873be71d0f651fab411a4f386b3bbfa4ad6a2a2c6296692ce3442db35"
+      "path": "payload-vi/jp_deblur/.res/default_package/BundleFiles/kjkcy7qhxv0vbyvy8yhcja.r",
+      "size": 5196079,
+      "sha256": "f83ce1917fd0523223cde5e424b33ac825719f5227c1cfcaa97b0425fe6955f4"
     },
     {
       "path": "payload-vi/jp_deblur/StreamingAssets/.res/default_package/6ffhq8vxxcxhajv2smenba.r",
@@ -46,14 +46,14 @@
       "sha256": "1cd669c34f07721e2684db996ed208acb4ed352d5b8b5f49af17fa270ea6ec1e"
     },
     {
-      "path": "payload-vi/jp_game/.res/raw_base_package/BundleFiles/2ehfsggkj5zn2ax4j3za.r",
-      "size": 134205370,
-      "sha256": "262eb887fc63f1202bb6c6452d8e15296ee322ad3ab7dddf7b23377b64a492b2"
+      "path": "payload-vi/jp_game/.res/raw_base_package/BundleFiles/sz51p396fgnnjrwmhx9tyq.r",
+      "size": 134208423,
+      "sha256": "d259793e1684c623531149693ddd59db00cd1937cf956d01a7e2491856da19c0"
     },
     {
-      "path": "payload-vi/jp_game/.res/raw_streaming_package/BundleFiles/tukxgzk8nhsfnx9ffnwroq.r",
-      "size": 28838830,
-      "sha256": "96e2a75ff958a5bc3c4ac1cb266674fbba5263fcdbec7c0191d4ad054ed98ac3"
+      "path": "payload-vi/jp_game/.res/raw_streaming_package/BundleFiles/km2ynsyxpvjoqk5dmja.r",
+      "size": 28839302,
+      "sha256": "404ef8ad3bad68491e4a68951f8cf2911ce926d2f1fb9786836de15674a61453"
     },
     {
       "path": "payload-vi/jp_game/StreamingAssets/.res/default_package/awcxxitzquckttvmx0c5q.r",
@@ -143,12 +143,12 @@
     {
       "path": "tools/jp-deblur-deployment.json",
       "size": 2313,
-      "sha256": "3974fb56072d998a94db0bc7aa2c6c08dcdc4a45e2a107bf6c04148212fac60e"
+      "sha256": "8c8be45b32cc151e731e42886b33cf1d1f8fc5353a4a2f3ef7b83b605c61ccac"
     },
     {
       "path": "tools/jp-deployment-vi.json",
-      "size": 54137,
-      "sha256": "0e3c909ee6de95be7640da3ad365080e0e437f6ce6c2256e2abb243676725942"
+      "size": 54132,
+      "sha256": "d3e279a22a2b18cb81e5640885b855486f551f9e00627f9c40236a30bdab6c2c"
     },
     {
       "path": "tools/language.json",
