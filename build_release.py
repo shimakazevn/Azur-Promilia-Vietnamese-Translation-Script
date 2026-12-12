@@ -635,7 +635,11 @@ def main():
                 'sha256': sha256(setup_exe) if setup_exe.is_file() else '',
                 'url': f'{base_dl}/AzurPromilia-VI-Setup.exe',
             },
-            'notes': f'{args.version}: Cập nhật Việt hóa tương thích bản game mới — JP PC ({jp_res_ver}, dịch mới 572 chuỗi), Android JP ({an_res_ver}, kèm Perf & Uncensored), TW PC ({tw_res_ver}); nhúng khóa MMap (.env) an toàn vào Setup.exe/APK và bổ sung nút liên hệ hỗ trợ Messenger trực tiếp khi gặp lỗi.',
+            'notes': (
+                f"{args.version}: Cap nhat Viet hoa tuong thich ban game moi. "
+                f"JP PC ({jp_res_ver}, kem Uncensored dong), Android JP ({an_res_ver}, kem Perf & Uncensored dong), "
+                f"TW PC ({tw_res_ver}, kem Launcher & Uncensored)."
+            ),
         }
         if 'dict_jp' in dict_objs:
             latest['dict_jp'] = dict_objs['dict_jp']

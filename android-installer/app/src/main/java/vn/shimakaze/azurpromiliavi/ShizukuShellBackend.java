@@ -938,6 +938,47 @@ final class ShizukuShellBackend {
         }
     }
 
+    static void installDynamicDeblurFile(
+            String gameFilesDir, String ver, String relUnderRes,
+            File cleanBackupLocal, File stagedPatchedLocal,
+            String origSha, long expSize, String patchedSha) throws Exception {
+        String script = "set -e\n"
+                + "gf=\"$1\"; ver=\"$2\"; rel=\"$3\"; cln=\"$4\"; stg=\"$5\"; src_sha=\"$6\"; tgt_sha=\"$7\"; exp_sz=\"$8\"\n"
+                + "bak=\"$gf/.vi-android-dynamic-deblur-backup-$ver/$rel\"\n"
+                + "dest=\"$gf/.res/$rel\"\n"
+                + "need_bak=1\n"
+                + "if [ -f \"$bak\" ]; then\n"
+                + "  bh=$(sha256sum \"$bak\" | while read h _; do echo \"$h\"; break; done)\n"
+                + "  [ \"$bh\" = \"$src_sha\" ] && need_bak=0\n"
+                + "fi\n"
+                + "if [ \"$need_bak\" -eq 1 ]; then\n"
+                + "  mkdir -p \"${bak%/*}\"\n"
+                + "  cp -f \"$cln\" \"$bak\" || { echo 'ERR:BAKCP'; exit 1; }\n"
+                + "  bh=$(sha256sum \"$bak\" | while read h _; do echo \"$h\"; break; done)\n"
+                + "  [ \"$bh\" = \"$src_sha\" ] || { rm -f \"$bak\"; echo 'ERR:BAKSHA'; exit 1; }\n"
+                + "fi\n"
+                + "mkdir -p \"${dest%/*}\"\n"
+                + "tmp=\"${dest}.vitmp\"\n"
+                + "cp -f \"$stg\" \"$tmp\" || { rm -f \"$tmp\"; echo 'ERR:CPTMP'; exit 1; }\n"
+                + "ts=$(stat -c %s \"$tmp\" 2>/dev/null || wc -c < \"$tmp\")\n"
+                + "th=$(sha256sum \"$tmp\" | while read h _; do echo \"$h\"; break; done)\n"
+                + "[ \"$ts\" = \"$exp_sz\" ] && [ \"$th\" = \"$tgt_sha\" ] || { rm -f \"$tmp\"; echo 'ERR:TMPSHA'; exit 1; }\n"
+                + "mv -f \"$tmp\" \"$dest\" || { rm -f \"$dest\" && mv -f \"$tmp\" \"$dest\"; } || { cp -f \"$stg\" \"$dest\" && rm -f \"$tmp\"; }\n"
+                + "chmod 666 \"$dest\" 2>/dev/null || true\n"
+                + "fs=$(stat -c %s \"$dest\" 2>/dev/null || wc -c < \"$dest\")\n"
+                + "fh=$(sha256sum \"$dest\" | while read h _; do echo \"$h\"; break; done)\n"
+                + "[ \"$fs\" = \"$exp_sz\" ] && [ \"$fh\" = \"$tgt_sha\" ] || { echo 'ERR:FINALSHA'; exit 1; }\n"
+                + "echo 'OK'\n";
+        ExecResult r = exec("sh", "-c", script, "sh",
+                gameFilesDir, ver, relUnderRes,
+                cleanBackupLocal.getAbsolutePath(), stagedPatchedLocal.getAbsolutePath(),
+                origSha.toLowerCase(Locale.ROOT), patchedSha.toLowerCase(Locale.ROOT), Long.toString(expSize));
+        String out = r.stdout.trim();
+        if (r.exitCode != 0 || !out.endsWith("OK")) {
+            throw new IOException("Ghi file Uncensored ??ng th?t b?i (" + relUnderRes + "): " + (!out.isEmpty() ? out : r.stderr.trim()));
+        }
+    }
+
     static void installDynamicFile(
             String gameFilesDir, String liveVer, String relUnderRes,
             File cleanBackupLocal, File stagedPatchedLocal,
@@ -1050,7 +1091,7 @@ final class ShizukuShellBackend {
     static String restoreDynamicBackup(String gameFilesDir) {
         try {
             JSONObject st = readDynamicState(gameFilesDir);
-            if (st == null) return "ERR:Không tìm thấy trạng thái Việt hóa Động để khôi phục.";
+            if (st == null) return "ERR:Kh?ng t?m th?y tr?ng th?i Vi?t h?a ??ng ?? kh?i ph?c.";
             String ver = st.optString("resource_version", "");
             List<String[]> pairs = new ArrayList<>();
             pairs.add(new String[]{st.optString("pool_rel", ""), st.optString("pool_source_sha256", "")});
@@ -1072,7 +1113,7 @@ final class ShizukuShellBackend {
                 if (pair[0].isEmpty() || pair[1].isEmpty()) continue;
                 ExecResult vr = exec("sh", "-c", verifyScript, "sh", gameFilesDir, ver, pair[0], pair[1].toLowerCase(Locale.ROOT));
                 if (vr.exitCode != 0 || !vr.stdout.trim().equals("OK")) {
-                    return "ERR:Thiếu hoặc hỏng file sao lưu Động: " + pair[0];
+                    return "ERR:Thi?u ho?c h?ng file sao l?u ??ng: " + pair[0];
                 }
             }
 
@@ -1092,11 +1133,134 @@ final class ShizukuShellBackend {
                 if (pair[0].isEmpty() || pair[1].isEmpty()) continue;
                 ExecResult rr = exec("sh", "-c", restoreScript, "sh", gameFilesDir, ver, pair[0], pair[1].toLowerCase(Locale.ROOT));
                 if (rr.exitCode != 0 || !rr.stdout.trim().equals("OK")) {
-                    return "ERR:Khôi phục thất bại: " + pair[0];
+                    return "ERR:Kh?i ph?c th?t b?i: " + pair[0];
                 }
                 restored++;
             }
             exec("sh", "-c", "rm -f \"$1/.vi-android-dynamic-state.json\"", "sh", gameFilesDir);
+            return "OK:" + restored;
+        } catch (Throwable t) {
+            return "ERR:" + t.getMessage();
+        }
+    }
+
+    // ---------------- Dynamic Deblur (Uncensored) state ----------------
+    static void writeDynamicDeblurState(String gameFilesDir, JSONObject state) throws Exception {
+        String b64 = Base64.encodeToString(state.toString(2).getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+        String script = "set -e\n"
+                + "p=\"$1/.vi-android-dynamic-deblur-state.json\"\n"
+                + "printf '%s' \"$2\" | base64 -d > \"${p}.tmp\"\n"
+                + "mv -f \"${p}.tmp\" \"$p\"\n"
+                + "echo 'OK'\n";
+        ExecResult r = exec("sh", "-c", script, "sh", gameFilesDir, b64);
+        if (r.exitCode != 0 || !r.stdout.trim().endsWith("OK")) {
+            throw new IOException("Kh?ng l?u ???c dynamic deblur state JSON: " + r.stderr);
+        }
+    }
+
+    static JSONObject readDynamicDeblurState(String gameFilesDir) {
+        try {
+            ExecResult r = exec("sh", "-c",
+                    "p=\"$1/.vi-android-dynamic-deblur-state.json\"; [ -f \"$p\" ] && cat \"$p\"",
+                    "sh", gameFilesDir);
+            if (r.exitCode == 0) {
+                String txt = r.stdout.trim();
+                if (txt.startsWith("{")) return new JSONObject(txt);
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    static void clearDynamicDeblurState(String gameFilesDir) {
+        try {
+            exec("sh", "-c", "rm -f \"$1/.vi-android-dynamic-deblur-state.json\"", "sh", gameFilesDir);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static JSONObject probeDynamicDeblurSummary(String gameFilesDir) {
+        JSONObject res = new JSONObject();
+        try {
+            res.put("active", false);
+            JSONObject st = readDynamicDeblurState(gameFilesDir);
+            if (st == null) return res;
+            String ver = st.optString("resource_version", "");
+            JSONArray files = st.optJSONArray("files");
+            if (files == null || files.length() == 0) return res;
+            int on = 0;
+            boolean backupOk = true;
+            for (int i = 0; i < files.length(); i++) {
+                JSONObject d = files.optJSONObject(i);
+                if (d == null) continue;
+                String rel = d.optString("relative_path", "");
+                String tgtSha = d.optString("target_sha256", "").toLowerCase(Locale.ROOT);
+                String srcSha = d.optString("source_sha256", "").toLowerCase(Locale.ROOT);
+                String[] ps = probeGameFileStat(gameFilesDir, ".res/" + rel);
+                if (tgtSha.equals(ps[1])) on++;
+                String[] bs = probeGameFileStat(gameFilesDir, ".vi-android-dynamic-deblur-backup-" + ver + "/" + rel);
+                if (!srcSha.equals(bs[1])) backupOk = false;
+            }
+            res.put("active", on == files.length());
+            res.put("partial", on > 0 && on < files.length());
+            res.put("on_count", on);
+            res.put("total", files.length());
+            res.put("resource_version", ver);
+            res.put("backup_ok", backupOk);
+        } catch (Throwable ignored) {
+        }
+        return res;
+    }
+
+    static String restoreDynamicDeblurBackup(String gameFilesDir) {
+        try {
+            JSONObject st = readDynamicDeblurState(gameFilesDir);
+            if (st == null) return "ERR:Kh?ng t?m th?y tr?ng th?i Uncensored ??ng ?? kh?i ph?c.";
+            String ver = st.optString("resource_version", "");
+            JSONArray files = st.optJSONArray("files");
+            if (files == null || files.length() == 0) {
+                clearDynamicDeblurState(gameFilesDir);
+                return "OK:0";
+            }
+            String verifyScript = "gf=\"$1\"; ver=\"$2\"; rel=\"$3\"; src_sha=\"$4\"\n"
+                    + "bak=\"$gf/.vi-android-dynamic-deblur-backup-$ver/$rel\"\n"
+                    + "[ -f \"$bak\" ] || { echo 'MISS'; exit 1; }\n"
+                    + "bh=$(sha256sum \"$bak\" | while read h _; do echo \"$h\"; break; done)\n"
+                    + "[ \"$bh\" = \"$src_sha\" ] && echo 'OK' || echo 'BAD'\n";
+            for (int i = 0; i < files.length(); i++) {
+                JSONObject d = files.getJSONObject(i);
+                String rel = d.optString("relative_path", "");
+                String srcSha = d.optString("source_sha256", "").toLowerCase(Locale.ROOT);
+                if (rel.isEmpty() || srcSha.isEmpty()) continue;
+                ExecResult vr = exec("sh", "-c", verifyScript, "sh", gameFilesDir, ver, rel, srcSha);
+                if (vr.exitCode != 0 || !vr.stdout.trim().equals("OK")) {
+                    return "ERR:Thi?u ho?c h?ng file sao l?u Uncensored ??ng: " + rel;
+                }
+            }
+            String restoreScript = "set -e\n"
+                    + "gf=\"$1\"; ver=\"$2\"; rel=\"$3\"; src_sha=\"$4\"\n"
+                    + "bak=\"$gf/.vi-android-dynamic-deblur-backup-$ver/$rel\"\n"
+                    + "dest=\"$gf/.res/$rel\"\n"
+                    + "mkdir -p \"${dest%/*}\"\n"
+                    + "tmp=\"${dest}.vitmp\"\n"
+                    + "cp -f \"$bak\" \"$tmp\" || { rm -f \"$tmp\"; echo 'ERR:CP'; exit 1; }\n"
+                    + "mv -f \"$tmp\" \"$dest\" || { rm -f \"$dest\" && mv -f \"$tmp\" \"$dest\"; } || { cp -f \"$bak\" \"$dest\" && rm -f \"$tmp\"; }\n"
+                    + "chmod 666 \"$dest\" 2>/dev/null || true\n"
+                    + "fh=$(sha256sum \"$dest\" | while read h _; do echo \"$h\"; break; done)\n"
+                    + "[ \"$fh\" = \"$src_sha\" ] && echo 'OK' || { echo 'ERR:SHA'; exit 1; }\n";
+            int restored = 0;
+            for (int i = 0; i < files.length(); i++) {
+                JSONObject d = files.getJSONObject(i);
+                String rel = d.optString("relative_path", "");
+                String srcSha = d.optString("source_sha256", "").toLowerCase(Locale.ROOT);
+                if (rel.isEmpty() || srcSha.isEmpty()) continue;
+                ExecResult rr = exec("sh", "-c", restoreScript, "sh", gameFilesDir, ver, rel, srcSha);
+                if (rr.exitCode != 0 || !rr.stdout.trim().equals("OK")) {
+                    return "ERR:Kh?i ph?c Uncensored ??ng th?t b?i: " + rel;
+                }
+                restored++;
+            }
+            clearDynamicDeblurState(gameFilesDir);
             return "OK:" + restored;
         } catch (Throwable t) {
             return "ERR:" + t.getMessage();

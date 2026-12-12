@@ -36,7 +36,7 @@ namespace AzurPromiliaVIInstaller
         public const string ReleaseLatestJsonUrl = "https://github.com/" + RepoSlug + "/releases/latest/download/latest-vi.json";
         public const string LatestJsonUrl = "https://raw.githubusercontent.com/" + RepoSlug + "/main/latest-vi.json";
         public const string ReleasesApiUrl = "https://api.github.com/repos/" + RepoSlug + "/releases/latest";
-        public const string CurrentInstallerVersion = "v1.0.29";
+        public const string CurrentInstallerVersion = "v1.0.30";
         public const string MessengerSupportUrl = "https://m.me/104012065482041";
         public static readonly string AppDataDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -915,6 +915,11 @@ namespace AzurPromiliaVIInstaller
 
             if (string.IsNullOrEmpty(gameRoot) || string.IsNullOrEmpty(dataRoot) || !Directory.Exists(dataRoot))
                 return "Chưa tìm thấy";
+            if (!tw)
+            {
+                string dynDeb = DynamicDeblurPatcher.CheckDynamicDeblurStatus(dataRoot);
+                if (!string.IsNullOrEmpty(dynDeb)) return dynDeb;
+            }
             try
             {
                 string planPath = !string.IsNullOrEmpty(packRoot) ? Path.Combine(packRoot, "tools", planName) : "";
@@ -945,7 +950,10 @@ namespace AzurPromiliaVIInstaller
                     {
                         string rel = (string)f["relative_path"];
                         string p = Path.Combine(dataRoot, rel.Replace('/', '\\'));
-                        if (!File.Exists(p)) return "Thiếu file " + Path.GetFileName(p);
+                        if (!File.Exists(p))
+                            return (!tw && !string.IsNullOrEmpty(GetGameResourceVersion(dataRoot)))
+                                ? "Đang TẮT (Sẵn sàng Patch Động)"
+                                : ("Thiếu file " + Path.GetFileName(p));
 
                         if (f.ContainsKey("manifest_ranges") && f["manifest_ranges"] is IEnumerable)
                         {
@@ -990,15 +998,22 @@ namespace AzurPromiliaVIInstaller
                             string h = Sha256File(p);
                             if (string.Equals(h, (string)f["target_sha256"], StringComparison.OrdinalIgnoreCase)) on++;
                             else if (string.Equals(h, (string)f["source_sha256"], StringComparison.OrdinalIgnoreCase)) off++;
-                            else return "File khác (" + Path.GetFileName(p) + ")";
+                            else
+                            {
+                                if (!tw && !string.IsNullOrEmpty(GetGameResourceVersion(dataRoot)))
+                                    return "Đang TẮT (Sẵn sàng Patch Động)";
+                                return "File khác (" + Path.GetFileName(p) + ")";
+                            }
                         }
                     }
-                    if (rawFiles.Count == 0) return "Chưa hỗ trợ bản này";
+                    if (rawFiles.Count == 0) return (!tw && !string.IsNullOrEmpty(GetGameResourceVersion(dataRoot))) ? "Đang TẮT (Sẵn sàng Patch Động)" : "Chưa hỗ trợ bản này";
                     if (on == rawFiles.Count) return string.Format("Đang BẬT ({0}/{1})", on, rawFiles.Count);
                     if (off == rawFiles.Count) return string.Format("Đang TẮT ({0}/{1})", off, rawFiles.Count);
                     return string.Format("Bật dở dang ({0}/{1})", on, rawFiles.Count);
                 }
 
+                if (!tw && !string.IsNullOrEmpty(GetGameResourceVersion(dataRoot)))
+                    return "Đang TẮT (Sẵn sàng Patch Động)";
                 if (tw) return "Chờ tải gói TW";
                 if (FallbackDeblurEntries.Length == 0) return "Chưa hỗ trợ bản này";
                 int fOn = 0, fOff = 0;
@@ -2721,26 +2736,110 @@ namespace AzurPromiliaVIInstaller
             {
                 try
                 {
-                    bool hasScriptOnly = !string.IsNullOrEmpty(_packRoot)
-                        && File.Exists(Path.Combine(_packRoot, "tools", scriptName))
-                        && File.Exists(Path.Combine(_packRoot, "tools", planName));
-                    string packRoot = (currentlyOn && hasScriptOnly) ? _packRoot : EnsurePackageAvailable(true, tw);
-                    string deblurScript = Path.Combine(packRoot, "tools", scriptName);
-                    if (!File.Exists(deblurScript))
-                        throw new Exception("Gói Việt hóa hiện tại không chứa " + scriptName + ". Vui lòng cập nhật lên bản mới nhất.");
-
                     bool needAdmin = !Helpers.CanWriteDir(dataRoot);
                     if (needAdmin && !Helpers.IsAdmin())
                         Log("Thư mục game cần quyền Quản trị viên (UAC)...");
 
-                    string act = currentlyOn ? "Restore" : "Apply";
-                    Log((currentlyOn ? "Đang TẮT" : "Đang BẬT") + " Uncensored (" + scriptName + " -Action " + act + ")...");
-                    int rc = Helpers.RunPsScript(
-                        deblurScript,
-                        "-Action " + act + " -Language vi -Hint \"" + gameDir + "\"",
-                        Log, needAdmin && !Helpers.IsAdmin()
-                    );
-                    if (rc != 0) throw new Exception(scriptName + " thất bại với mã " + rc);
+                    bool isDynDeblurOn = !tw && !string.IsNullOrEmpty(DynamicDeblurPatcher.CheckDynamicDeblurStatus(dataRoot));
+                    if (currentlyOn && isDynDeblurOn)
+                    {
+                        Log("Đang TẮT Uncensored Động (khôi phục bản gốc đã sao lưu)...");
+                        if (needAdmin && !Helpers.IsAdmin())
+                        {
+                            int drc = Helpers.RunSelfCli("--dynamic-deblur-restore \"" + gameDir + "\"", Log, true);
+                            if (drc != 0) throw new Exception("Khôi phục Uncensored Động thất bại với mã " + drc);
+                        }
+                        else
+                        {
+                            DynamicDeblurPatcher.RestoreDynamicDeblur(gameDir, dataRoot, Log);
+                        }
+                    }
+                    else
+                    {
+                        bool hasScriptOnly = !string.IsNullOrEmpty(_packRoot)
+                            && File.Exists(Path.Combine(_packRoot, "tools", scriptName))
+                            && File.Exists(Path.Combine(_packRoot, "tools", planName));
+                        string packRoot = "";
+                        bool canSkipZip = !tw;
+                        try
+                        {
+                            packRoot = (currentlyOn && hasScriptOnly) ? _packRoot : EnsurePackageAvailable(true, tw);
+                        }
+                        catch (Exception pkgEx)
+                        {
+                            if (!currentlyOn && canSkipZip)
+                            {
+                                Log("Bỏ qua tải gói cố định (" + pkgEx.Message + ") — kích hoạt Patch Động Uncensored...");
+                                packRoot = "";
+                            }
+                            else throw;
+                        }
+
+                        string deblurScript = !string.IsNullOrEmpty(packRoot) ? Path.Combine(packRoot, "tools", scriptName) : "";
+                        bool preferDynDeblur = !tw && (string.IsNullOrEmpty(deblurScript) || !File.Exists(deblurScript));
+                        if (!currentlyOn && !tw && !preferDynDeblur)
+                        {
+                            string actVerStr = Helpers.GetGameResourceVersion(dataRoot);
+                            string expVerStr = "";
+                            string pJsonPath = Path.Combine(packRoot, "tools", planName);
+                            if (File.Exists(pJsonPath))
+                            {
+                                var pj = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(pJsonPath, Encoding.UTF8));
+                                if (pj != null && pj.ContainsKey("resource_version")) expVerStr = Convert.ToString(pj["resource_version"]);
+                            }
+                            long av, ev;
+                            if (long.TryParse(actVerStr, out av) && long.TryParse(expVerStr, out ev) && av > ev)
+                            {
+                                Log(string.Format("Phát hiện bản game mới (#{0} > #{1}) — tự động chuyển sang Uncensored Động bất chấp phiên bản!", av, ev));
+                                preferDynDeblur = true;
+                            }
+                        }
+
+                        if (!currentlyOn && preferDynDeblur)
+                        {
+                            if (needAdmin && !Helpers.IsAdmin())
+                            {
+                                int drc = Helpers.RunSelfCli("--dynamic-deblur-apply \"" + gameDir + "\"", Log, true);
+                                if (drc != 0) throw new Exception("Patch Uncensored Động thất bại với mã " + drc);
+                            }
+                            else
+                            {
+                                DynamicDeblurPatcher.ApplyDynamicDeblur(gameDir, dataRoot, Log);
+                            }
+                        }
+                        else
+                        {
+                            string act = currentlyOn ? "Restore" : "Apply";
+                            Log((currentlyOn ? "Đang TẮT" : "Đang BẬT") + " Uncensored (" + scriptName + " -Action " + act + ")...");
+                            var debLogs = new List<string>();
+                            int rc = Helpers.RunPsScript(
+                                deblurScript,
+                                "-Action " + act + " -Language vi -Hint \"" + gameDir + "\"",
+                                line => { Log(line); lock (debLogs) debLogs.Add(line); },
+                                needAdmin && !Helpers.IsAdmin()
+                            );
+                            if (rc != 0)
+                            {
+                                if (!currentlyOn && !tw)
+                                {
+                                    Log("Gói Uncensored tĩnh không khớp (mã " + rc + ") — tự động chuyển sang Patch Uncensored Động theo nội dung...");
+                                    if (needAdmin && !Helpers.IsAdmin())
+                                    {
+                                        int drc = Helpers.RunSelfCli("--dynamic-deblur-apply \"" + gameDir + "\"", Log, true);
+                                        if (drc != 0) throw new Exception("Patch Uncensored Động thất bại với mã " + drc);
+                                    }
+                                    else
+                                    {
+                                        DynamicDeblurPatcher.ApplyDynamicDeblur(gameDir, dataRoot, Log);
+                                    }
+                                }
+                                else
+                                {
+                                    throw new Exception(scriptName + " thất bại với mã " + rc);
+                                }
+                            }
+                        }
+                    }
 
                     RunOnUi(() =>
                     {
@@ -3196,6 +3295,14 @@ namespace AzurPromiliaVIInstaller
                             }
                         }
 
+                        if (!tw && !string.IsNullOrEmpty(DynamicDeblurPatcher.CheckDynamicDeblurStatus(dataRoot)))
+                        {
+                            Log("Đang khôi phục các file Uncensored Động...");
+                            if (needAdmin && !Helpers.IsAdmin())
+                                Helpers.RunSelfCli("--dynamic-deblur-restore \"" + gameDir + "\"", Log, true);
+                            else
+                                DynamicDeblurPatcher.RestoreDynamicDeblur(gameDir, dataRoot, Log);
+                        }
                         if (!string.IsNullOrEmpty(_packRoot))
                         {
                             string deblurScript = Path.Combine(_packRoot, "tools", deblurScriptName);
@@ -3553,6 +3660,38 @@ namespace AzurPromiliaVIInstaller
                     bool isTw = string.Equals(args[2], "tw", StringComparison.OrdinalIgnoreCase);
                     string dRoot = Helpers.ResolveGameDataDir(gDir, isTw);
                     DynamicRawPatcher.RestoreDynamic(gDir, dRoot, isTw, s => Console.WriteLine(s));
+                    return 0;
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine(ex.ToString());
+                    return 1;
+                }
+            }
+
+            if (argList.Contains("--dynamic-deblur-apply") && args.Length >= 2)
+            {
+                try
+                {
+                    string gDir = args[1];
+                    string dRoot = Helpers.ResolveGameDataDir(gDir, false);
+                    DynamicDeblurPatcher.ApplyDynamicDeblur(gDir, dRoot, s => Console.WriteLine(s));
+                    return 0;
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine(ex.ToString());
+                    return 1;
+                }
+            }
+
+            if (argList.Contains("--dynamic-deblur-restore") && args.Length >= 2)
+            {
+                try
+                {
+                    string gDir = args[1];
+                    string dRoot = Helpers.ResolveGameDataDir(gDir, false);
+                    DynamicDeblurPatcher.RestoreDynamicDeblur(gDir, dRoot, s => Console.WriteLine(s));
                     return 0;
                 }
                 catch (Exception ex)

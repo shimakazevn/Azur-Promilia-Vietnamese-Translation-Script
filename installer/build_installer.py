@@ -53,6 +53,7 @@ def main():
         f"/out:{OUT_EXE}",
         str(SRC),
         str(HERE / "DynamicRawPatcher.cs"),
+        str(HERE / "DynamicDeblurPatcher.cs"),
     ]
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0:
