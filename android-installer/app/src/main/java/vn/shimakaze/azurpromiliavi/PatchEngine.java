@@ -77,7 +77,7 @@ public final class PatchEngine {
     public static final String KEY_PERF_THERMAL = "perf_thermal_unlock";
 
     public static final String[] PERF_FPS_LABELS = {
-            "M蘯ｷc ﾄ黛ｻ杵h game",
+            "Mặc định game",
             "30 FPS",
             "45 FPS",
             "60 FPS",
@@ -346,7 +346,7 @@ public final class PatchEngine {
             serviceBindingInFlight = false;
             lastConnectError = "";
             if (!shellBackendReady) {
-                log("ﾄ静｣ k蘯ｿt n盻訴 Shizuku UserService (UID 2000).");
+                log("Đã kết nối Shizuku UserService (UID 2000).");
             }
             emitState();
             probeGameAsync();
@@ -383,7 +383,7 @@ public final class PatchEngine {
     private final Shizuku.OnRequestPermissionResultListener permListener = (requestCode, grantResult) -> {
         if (requestCode == REQ_SHIZUKU_PERM) {
             boolean granted = grantResult == PackageManager.PERMISSION_GRANTED;
-            log(granted ? "ﾄ静｣ c蘯･p quy盻］ Shizuku." : "B蘯｡n ﾄ妥｣ t盻ｫ ch盻訴 quy盻］ Shizuku.");
+            log(granted ? "Đã cấp quyền Shizuku." : "Bạn đã từ chối quyền Shizuku.");
             lastConnectError = "";
             emitState();
             if (granted) ensureServiceBound(true);
@@ -398,10 +398,13 @@ public final class PatchEngine {
         try (InputStream envIn = appContext.getAssets().open(".env")) {
             String envText = new String(readAllBytes(envIn), StandardCharsets.UTF_8);
             DynamicRawPatcher.loadEnv(envText);
-            try { DynamicDeblurPatcher.loadEnv(envText); }
-            catch (Throwable t2) { android.util.Log.w("AzurVI", "Cannot load DEBLUR_KEY: " + t2.getMessage()); }
+            try {
+                DynamicDeblurPatcher.loadEnv(envText);
+            } catch (Throwable t2) {
+                android.util.Log.w("AzurVI", "Cannot load DEBLUR_KEY: " + t2.getMessage());
+            }
         } catch (Throwable t) {
-            android.util.Log.w("AzurVI", "Cannot load assets/.env: " + t.getMessage());
+            android.util.Log.w("AzurVI", "Không nạp được assets/.env: " + t.getMessage());
         }
     }
 
@@ -439,7 +442,7 @@ public final class PatchEngine {
             Shizuku.addBinderDeadListener(binderDeadListener);
             Shizuku.addRequestPermissionResultListener(permListener);
 
-            log("Kh盻殃 ﾄ黛ｻ冢g 盻ｩng d盻･ng (" + getAppVersionName() + "). ﾄ紳ng ki盻ノ tra GitHub...");
+            log("Khởi động ứng dụng (" + getAppVersionName() + "). Đang kiểm tra GitHub...");
             refreshCacheSizeAsync();
             emitState();
             probeGameAsync();
@@ -527,7 +530,7 @@ public final class PatchEngine {
         try {
             activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (Throwable t) {
-            toast("Khﾃｴng m盻・ﾄ柁ｰ盻｣c liﾃｪn k蘯ｿt: " + url);
+            toast("Không mở được liên kết: " + url);
         }
     }
 
@@ -537,7 +540,7 @@ public final class PatchEngine {
             ClipboardManager cm = (ClipboardManager) appContext.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null && !fullLog.isEmpty()) {
                 cm.setPrimaryClip(ClipData.newPlainText("AzurVI_Log", fullLog));
-                toast("ﾄ静｣ chﾃｩp nh蘯ｭt kﾃｽ 窶・ﾄ疎ng m盻・Messenger (m.me/104012065482041)...");
+                toast("Đã chép nhật ký — đang mở Messenger (m.me/104012065482041)...");
             }
         } catch (Throwable ignored) {
         }
@@ -551,11 +554,11 @@ public final class PatchEngine {
         } else {
             showDialog(new DialogModel(
                     "shizuku_dl",
-                    "T蘯｣i 盻ｩng d盻･ng Shizuku",
-                    "Ch盻肱 ngu盻渡 t蘯｣i Shizuku chﾃｭnh ch盻ｧ ﾄ黛ｻ・cﾃi ﾄ黛ｺｷt d盻議h v盻･:",
+                    "Tải ứng dụng Shizuku",
+                    "Chọn nguồn tải Shizuku chính chủ để cài đặt dịch vụ:",
                     "Google Play",
                     "GitHub APK",
-                    "ﾄ静ｳng",
+                    "Đóng",
                     () -> openUrl(SHIZUKU_PLAY_URL),
                     () -> openUrl(SHIZUKU_RELEASES_URL)
             ));
@@ -565,7 +568,7 @@ public final class PatchEngine {
     public void requestShizukuPermission() {
         try {
             if (!Shizuku.pingBinder()) {
-                toast("Shizuku chﾆｰa ch蘯｡y. Hﾃ｣y m盻・Shizuku vﾃ kh盻殃 ﾄ黛ｻ冢g trﾆｰ盻嫩.");
+                toast("Shizuku chưa chạy. Hãy mở Shizuku và khởi động trước.");
                 return;
             }
             if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
@@ -580,7 +583,7 @@ public final class PatchEngine {
             }
             Shizuku.requestPermission(REQ_SHIZUKU_PERM);
         } catch (Throwable t) {
-            toast("L盻擁 xin quy盻］ Shizuku: " + t.getMessage());
+            toast("Lỗi xin quyền Shizuku: " + t.getMessage());
         }
     }
 
@@ -596,7 +599,7 @@ public final class PatchEngine {
 
     public void clearAppCache() {
         if (busy) {
-            toast("ﾄ紳ng x盻ｭ lﾃｽ tﾃ｡c v盻･ khﾃ｡c, vui lﾃｲng ﾄ黛ｻ｣i xong r盻妬 xﾃｳa cache.");
+            toast("Đang xử lý tác vụ khác, vui lòng đợi xong rồi xóa cache.");
             return;
         }
         workerExecutor.execute(() -> {
@@ -612,8 +615,8 @@ public final class PatchEngine {
             }
             cacheSizeBytes = 0L;
             final double mb = freed / (1024.0 * 1024.0);
-            log(String.format(Locale.US, "ﾄ静｣ xﾃｳa cache & file t蘯｣i t蘯｡m (gi蘯｣i phﾃｳng %.1f MB). B蘯｣n sao lﾆｰu game v蘯ｫn nguyﾃｪn v蘯ｹn.", mb));
-            toast(String.format(Locale.US, "ﾄ静｣ d盻肱 cache (gi蘯｣i phﾃｳng %.1f MB)", mb));
+            log(String.format(Locale.US, "Đã xóa cache & file tải tạm (giải phóng %.1f MB). Bản sao lưu game vẫn nguyên vẹn.", mb));
+            toast(String.format(Locale.US, "Đã dọn cache (giải phóng %.1f MB)", mb));
             emitState();
             probeGameAsync();
         });
@@ -637,14 +640,14 @@ public final class PatchEngine {
         if (launch != null) {
             activity.startActivity(launch);
         } else {
-            toast("Khﾃｴng tﾃｬm th蘯･y gﾃｳi Azur Promilia JP trﾃｪn thi蘯ｿt b盻・");
+            toast("Không tìm thấy gói Azur Promilia JP trên thiết bị.");
         }
     }
 
     public void onOfflineZipPicked(Uri uri) {
         if (uri == null) return;
         if (isAlreadyPatchedCurrent()) {
-            toast("Game ﾄ妥｣ Vi盻㏄ hﾃｳa. Hﾃ｣y Khﾃｴi ph盻･c b蘯｣n g盻祖 trﾆｰ盻嫩 khi cﾃi gﾃｳi .ZIP khﾃ｡c.");
+            toast("Game đã Việt hóa. Hãy Khôi phục bản gốc trước khi cài gói .ZIP khác.");
             return;
         }
         withVersionGate(() -> installOfflineZip(uri), false);
@@ -794,7 +797,7 @@ public final class PatchEngine {
                 if (!dcCfg.isEmpty()) perfTags.add("DevCfg: " + dcCfg);
                 if (stObj.optBoolean("wm_override", false)) {
                     String wmSz = stObj.optString("wm_size", "");
-                    perfTags.add("WM (cﾅｩ): " + (wmSz.isEmpty() ? "Active" : wmSz));
+                    perfTags.add("WM (cũ): " + (wmSz.isEmpty() ? "Active" : wmSz));
                 }
                 if (stObj.optBoolean("thermal_override", false)) perfTags.add("Thermal Unlock");
                 if (stObj.optBoolean("fps_unlocked", false)) perfTags.add(">60Hz Unlocked");
@@ -917,17 +920,17 @@ public final class PatchEngine {
             lastConnectError = "";
             emitState();
             if (preferDirectShell) {
-                log("ﾄ紳ng k蘯ｿt n盻訴 tr盻ｱc ti蘯ｿp Shizuku Shell (ch蘯ｿ ﾄ黛ｻ・tﾆｰﾆ｡ng thﾃｭch)...");
+                log("Đang kết nối trực tiếp Shizuku Shell (chế độ tương thích)...");
                 tryActivateShellFallbackAsync("prefer_direct_shell");
                 return;
             }
-            log("ﾄ紳ng k蘯ｿt n盻訴 d盻議h v盻･ Shizuku (UserService)...");
+            log("Đang kết nối dịch vụ Shizuku (UserService)...");
             mainHandler.removeCallbacks(bindTimeoutRunnable);
             mainHandler.postDelayed(bindTimeoutRunnable, USER_SERVICE_TIMEOUT_MS);
             Shizuku.bindUserService(userServiceArgs, serviceConnection);
         } catch (Throwable t) {
             mainHandler.removeCallbacks(bindTimeoutRunnable);
-            tryActivateShellFallbackAsync("bindUserService l盻擁: " + t.getMessage());
+            tryActivateShellFallbackAsync("bindUserService lỗi: " + t.getMessage());
         }
     }
 
@@ -942,14 +945,14 @@ public final class PatchEngine {
                 serviceBindingInFlight = false;
                 return;
             }
-            log("UserService khﾃｴng ph蘯｣n h盻妬 sau 3s 窶・t盻ｱ ﾄ黛ｻ冢g chuy盻ハ sang Shizuku Shell tr盻ｱc ti蘯ｿp...");
+            log("UserService không phản hồi sau 3s — tự động chuyển sang Shizuku Shell trực tiếp...");
             try {
                 Shizuku.unbindUserService(userServiceArgs, serviceConnection, true);
             } catch (Throwable ignored) {
             }
             tryActivateShellFallbackAsync("UserService timeout 3s");
         } catch (Throwable t) {
-            tryActivateShellFallbackAsync("Timeout handler l盻擁: " + t.getMessage());
+            tryActivateShellFallbackAsync("Timeout handler lỗi: " + t.getMessage());
         }
     }
 
@@ -965,7 +968,7 @@ public final class PatchEngine {
                 shellBackendReady = true;
                 serviceBindingInFlight = false;
                 lastConnectError = "";
-                log("ﾄ静｣ k蘯ｿt n盻訴 Shizuku Shell tr盻ｱc ti蘯ｿp (UID " + uid + ").");
+                log("Đã kết nối Shizuku Shell trực tiếp (UID " + uid + ").");
                 emitState();
                 probeGameAsync();
             } catch (Throwable t) {
@@ -973,7 +976,7 @@ public final class PatchEngine {
                 shellBackendReady = false;
                 String msg = t.getMessage() != null ? t.getMessage().trim() : "";
                 lastConnectError = msg.isEmpty() ? reason : msg;
-                log("[L盻擁] Khﾃｴng k蘯ｿt n盻訴 ﾄ柁ｰ盻｣c UserService & Shell: " + lastConnectError);
+                log("[Lỗi] Không kết nối được UserService & Shell: " + lastConnectError);
                 emitState();
             }
         });
@@ -1086,7 +1089,7 @@ public final class PatchEngine {
     private void withVersionGate(final Runnable onProceed, final boolean offerDynamic) {
         if (busy) return;
         if (!isBackendReady()) {
-            toast("Shizuku chﾆｰa s蘯ｵn sﾃng.");
+            toast("Shizuku chưa sẵn sàng.");
             return;
         }
         legacyInstallApproved = false;
@@ -1108,12 +1111,12 @@ public final class PatchEngine {
                         if (offerDynamic) {
                             showDialog(new DialogModel(
                                     "dynamic_offer",
-                                    "Game m盻嬖 hﾆ｡n b蘯｣n tﾄｩnh (#" + det + ")",
-                                    "Resource game trﾃｪn mﾃ｡y: #" + det + "\nGﾃｳi Vi盻㏄ hﾃｳa tﾄｩnh: #" + sup
-                                            + "\n\nB蘯｡n cﾃｳ th盻・dﾃｹng ch蘯ｿ ﾄ黛ｻ・Vi盻㏄ hﾃｳa ﾄ雪ｻ冢g ﾄ黛ｻ・t盻ｱ tﾃｬm b蘯｣ng ch盻ｯ theo n盻冓 dung & patch tr盻ｱc ti蘯ｿp b蘯｣n m盻嬖 nﾃy (b蘯｣o toﾃn CRC32 & h盻・tr盻｣ khﾃｴi ph盻･c g盻祖).",
-                                    "Cﾃi Vi盻㏄ hﾃｳa ﾄ雪ｻ冢g (#" + det + ")",
-                                    "Cﾃi ki盻ブ cﾅｩ",
-                                    "ﾄ静ｳng",
+                                    "Game mới hơn bản tĩnh (#" + det + ")",
+                                    "Resource game trên máy: #" + det + "\nGói Việt hóa tĩnh: #" + sup
+                                            + "\n\nBạn có thể dùng chế độ Việt hóa Động để tự tìm bảng chữ theo nội dung & patch trực tiếp bản mới này (bảo toàn CRC32 & hỗ trợ khôi phục gốc).",
+                                    "Cài Việt hóa Động (#" + det + ")",
+                                    "Cài kiểu cũ",
+                                    "Đóng",
                                     () -> startDynamicInstall(det),
                                     () -> {
                                         legacyInstallApproved = true;
@@ -1124,12 +1127,12 @@ public final class PatchEngine {
                         }
                         showDialog(new DialogModel(
                                 "legacy_newer",
-                                "Game m盻嬖 hﾆ｡n b蘯｣n Vi盻㏄ hﾃｳa",
-                                "Resource game trﾃｪn mﾃ｡y: " + det + "\nGﾃｳi Vi盻㏄ hﾃｳa h盻・tr盻｣: " + sup
-                                        + "\n\nN蘯ｿu v蘯ｫn cﾃi b蘯｣n cﾅｩ: chu盻擁 m盻嬖 trong game v蘯ｫn lﾃ ti蘯ｿng Nh蘯ｭt, vﾃ file nﾃo cﾃｳ CRC khﾃｴng kh盻孅 manifest s蘯ｽ ﾄ柁ｰ盻｣c B盻・QUA (gi盻ｯ nguyﾃｪn b蘯｣n g盻祖).",
-                                "ﾄ雪ｻ｣i b蘯｣n m盻嬖",
+                                "Game mới hơn bản Việt hóa",
+                                "Resource game trên máy: " + det + "\nGói Việt hóa hỗ trợ: " + sup
+                                        + "\n\nNếu vẫn cài bản cũ: chuỗi mới trong game vẫn là tiếng Nhật, và file nào có CRC không khớp manifest sẽ được BỎ QUA (giữ nguyên bản gốc).",
+                                "Đợi bản mới",
                                 null,
-                                "V蘯ｫn cﾃi b蘯｣n cﾅｩ",
+                                "Vẫn cài bản cũ",
                                 null,
                                 () -> {
                                     legacyInstallApproved = true;
@@ -1141,27 +1144,27 @@ public final class PatchEngine {
                     String title;
                     String msg;
                     if ("older".equals(state)) {
-                        title = "C蘯ｧn c蘯ｭp nh蘯ｭt game trﾆｰ盻嫩";
-                        msg = "Game ﾄ疎ng 盻・resource " + det + ", gﾃｳi Vi盻㏄ hﾃｳa h盻・tr盻｣ " + sup
-                                + ".\n\nHﾃ｣y c蘯ｭp nh蘯ｭt game trong CH Play/TapTap vﾃ t蘯｣i xong d盻ｯ li盻㎡ r盻妬 quay l蘯｡i.";
+                        title = "Cần cập nhật game trước";
+                        msg = "Game đang ở resource " + det + ", gói Việt hóa hỗ trợ " + sup
+                                + ".\n\nHãy cập nhật game trong CH Play/TapTap và tải xong dữ liệu rồi quay lại.";
                     } else if ("updating".equals(state)) {
-                        title = "Game dang cap nhat do";
-                        msg = "Phﾃ｡t hi盻㌻ file t蘯｡m ﾄ疎ng t蘯｣i d盻・trong thﾆｰ m盻･c game (resource: "
-                                + (det.isEmpty() ? "?" : det) + "). Hﾃ｣y vﾃo game t蘯｣i xong d盻ｯ li盻㎡ r盻妬 th盻ｭ l蘯｡i.";
+                        title = "Game đang cập nhật dở";
+                        msg = "Phát hiện file tạm đang tải dở trong thư mục game (resource: "
+                                + (det.isEmpty() ? "?" : det) + "). Hãy vào game tải xong dữ liệu rồi thử lại.";
                     } else {
-                        title = "Khﾃｴng ﾄ黛ｻ皇 ﾄ柁ｰ盻｣c manifest game";
-                        msg = "Khﾃｴng xﾃ｡c ﾄ黛ｻ杵h ﾄ柁ｰ盻｣c resource version ﾄ妥｡ng tin t盻ｫ ManifestFiles/.hash. "
-                                + "Hﾃ｣y m盻・game, Verify/Repair tﾃi nguyﾃｪn r盻妬 th盻ｭ l蘯｡i.";
+                        title = "Không đọc được manifest game";
+                        msg = "Không xác định được resource version đáng tin từ ManifestFiles/.hash. "
+                                + "Hãy mở game, Verify/Repair tài nguyên rồi thử lại.";
                     }
-                    showDialog(new DialogModel("info", title, msg, "ﾄ静｣ hi盻ブ", "Nh蘯ｯn bﾃ｡o l盻擁", null, null, this::openSupportWithLog));
+                    showDialog(new DialogModel("info", title, msg, "Đã hiểu", "Nhắn báo lỗi", null, null, this::openSupportWithLog));
                 });
             } catch (Throwable t) {
-                log("[C蘯｣nh bﾃ｡o] Khﾃｴng ki盻ノ tra ﾄ柁ｰ盻｣c version game: " + t.getMessage());
+                log("[Cảnh báo] Không kiểm tra được version game: " + t.getMessage());
                 showDialog(new DialogModel(
                         "info",
-                        "Chﾆｰa ki盻ノ tra ﾄ柁ｰ盻｣c version game",
-                        "L盻擁: " + t.getMessage() + "\n\nKhﾃｴng ti蘯ｿn hﾃnh ghi file ﾄ黛ｻ・trﾃ｡nh l盻㌘h d盻ｯ li盻㎡.",
-                        "ﾄ静｣ hi盻ブ", "Nh蘯ｯn bﾃ｡o l盻擁", null, null, this::openSupportWithLog
+                        "Chưa kiểm tra được version game",
+                        "Lỗi: " + t.getMessage() + "\n\nKhông tiến hành ghi file để tránh lệch dữ liệu.",
+                        "Đã hiểu", "Nhắn báo lỗi", null, null, this::openSupportWithLog
                 ));
             }
         });
@@ -1179,7 +1182,7 @@ public final class PatchEngine {
                 lastPerfCaps = caps;
                 JSONObject gm = caps.optBoolean("has_game_mode", false)
                         ? ShizukuShellBackend.probeGameMode(GAME_PKG)
-                        : new JSONObject("{\"supported\":false,\"reason\":\"ROM khﾃｴng b蘯ｭt GameManagerService\"}");
+                        : new JSONObject("{\"supported\":false,\"reason\":\"ROM không bật GameManagerService\"}");
                 lastGameMode = gm;
                 lastPerfState = ShizukuShellBackend.probeUniversalPerfState(GAME_PKG, caps);
                 String res = backendProbeGameState(getGameFilesDir(), currentPlanJson);
@@ -1211,7 +1214,7 @@ public final class PatchEngine {
                 emitState();
                 maybeShowUpdatePopup();
             } catch (Throwable t) {
-                log("[L盻擁] Ki盻ノ tra thﾆｰ m盻･c game: " + t.getMessage());
+                log("[Lỗi] Kiểm tra thư mục game: " + t.getMessage());
             }
         });
     }
@@ -1306,7 +1309,7 @@ public final class PatchEngine {
     private void checkUpdatesAsync(boolean showPopupIfNew) {
         netExecutor.execute(() -> {
             try {
-                log("ﾄ紳ng ki盻ノ tra b蘯｣n m盻嬖 trﾃｪn GitHub...");
+                log("Đang kiểm tra bản mới trên GitHub...");
                 JSONObject data = fetchRemoteInfo();
                 if (data == null) {
                     remoteFailed = true;
@@ -1324,7 +1327,7 @@ public final class PatchEngine {
                 emitState();
                 if (showPopupIfNew) maybeShowUpdatePopup();
             } catch (Throwable t) {
-                log("[L盻擁] Check GitHub: " + t.getMessage());
+                log("[Lỗi] Check GitHub: " + t.getMessage());
             }
         });
     }
@@ -1424,11 +1427,11 @@ public final class PatchEngine {
                 autoUpdateDialogShown = true;
                 showDialog(new DialogModel(
                         "apk_update",
-                        "Cﾃｳ b蘯｣n App Vi盻㏄ Hﾃｳa m盻嬖 (" + remoteApkVer + ")",
-                        "Phiﾃｪn b蘯｣n app hi盻㌻ t蘯｡i: " + getAppVersionName() + "\nPhiﾃｪn b蘯｣n m盻嬖 trﾃｪn GitHub: " + remoteApkVer + "\n\n" + notes,
-                        "T蘯｣i & Cﾃi ﾄ黛ｺｷt",
+                        "Có bản App Việt Hóa mới (" + remoteApkVer + ")",
+                        "Phiên bản app hiện tại: " + getAppVersionName() + "\nPhiên bản mới trên GitHub: " + remoteApkVer + "\n\n" + notes,
+                        "Tải & Cài đặt",
                         null,
-                        "ﾄ雪ｻ・sau",
+                        "Để sau",
                         () -> startSelfApkUpdate(apk),
                         null
                 ));
@@ -1436,11 +1439,11 @@ public final class PatchEngine {
                 autoUpdateDialogShown = true;
                 showDialog(new DialogModel(
                         "patch_update",
-                        "Cﾃｳ b蘯｣n d盻議h Vi盻㏄ Hﾃｳa m盻嬖 (" + remotePatchVer + ")",
-                        "B蘯｣n ﾄ疎ng cﾃi trﾃｪn mﾃ｡y: " + localPatchVer + "\nB蘯｣n m盻嬖 trﾃｪn GitHub: " + remotePatchVer + "\n\n" + notes,
-                        "C蘯ｭp nh蘯ｭt ngay",
+                        "Có bản dịch Việt Hóa mới (" + remotePatchVer + ")",
+                        "Bản đang cài trên máy: " + localPatchVer + "\nBản mới trên GitHub: " + remotePatchVer + "\n\n" + notes,
+                        "Cập nhật ngay",
                         null,
-                        "ﾄ雪ｻ・sau",
+                        "Để sau",
                         this::startOnlineInstall,
                         null
                 ));
@@ -1489,43 +1492,43 @@ public final class PatchEngine {
                 dir.mkdirs();
                 File apkFile = new File(dir, "AzurPromilia-VI-Mobile-update.apk");
                 if (!apkFile.isFile() || expectedSha.isEmpty() || !sha256File(apkFile).equals(expectedSha)) {
-                    log("ﾄ紳ng t蘯｣i APK m盻嬖: " + url);
-                    downloadFile(url, apkFile, apkObj.optLong("size", 0), "ﾄ紳ng t蘯｣i APK m盻嬖");
+                    log("Đang tải APK mới: " + url);
+                    downloadFile(url, apkFile, apkObj.optLong("size", 0), "Đang tải APK mới");
                     if (!expectedSha.isEmpty()) {
                         String got = sha256File(apkFile);
                         if (!got.equals(expectedSha)) {
                             apkFile.delete();
-                            throw new RuntimeException("SHA-256 APK t蘯｣i v盻・khﾃｴng kh盻孅.");
+                            throw new RuntimeException("SHA-256 APK tải về không khớp.");
                         }
                     }
                 } else {
-                    log("Dﾃｹng l蘯｡i APK m盻嬖 ﾄ妥｣ t蘯｣i (SHA-256 kh盻孅).");
+                    log("Dùng lại APK mới đã tải (SHA-256 khớp).");
                 }
 
                 PackageInfo archiveInfo = appContext.getPackageManager().getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
                 if (archiveInfo == null || !appContext.getPackageName().equals(archiveInfo.packageName)) {
                     apkFile.delete();
-                    throw new RuntimeException("File APK t蘯｣i v盻・khﾃｴng h盻｣p l盻・ho蘯ｷc sai package.");
+                    throw new RuntimeException("File APK tải về không hợp lệ hoặc sai package.");
                 }
                 long archiveCode = PackageInfoCompat.getLongVersionCode(archiveInfo);
                 if (archiveCode <= getAppVersionCode()) {
                     apkFile.delete();
-                    log("B蘯｣n ﾄ疎ng cﾃi (" + getAppVersionName() + ") ﾄ妥｣ lﾃ m盻嬖 nh蘯･t.");
+                    log("Bản đang cài (" + getAppVersionName() + ") đã là mới nhất.");
                     setBusy(false);
                     setProgressUi(false, 0, "");
-                    toast("B蘯｡n ﾄ疎ng 盻・b蘯｣n APK m盻嬖 nh蘯･t.");
+                    toast("Bạn đang ở bản APK mới nhất.");
                     return;
                 }
 
-                log("T蘯｣i APK hoﾃn t蘯･t (code " + archiveCode + "), ﾄ疎ng m盻・trﾃｬnh cﾃi ﾄ黛ｺｷt...");
+                log("Tải APK hoàn tất (code " + archiveCode + "), đang mở trình cài đặt...");
                 setBusy(false);
                 setProgressUi(false, 0, "");
                 mainHandler.post(() -> launchApkInstaller(apkFile));
             } catch (Throwable t) {
-                log("[L盻擁] T蘯｣i APK m盻嬖: " + t.getMessage());
+                log("[Lỗi] Tải APK mới: " + t.getMessage());
                 setBusy(false);
                 setProgressUi(false, 0, "");
-                toast("L盻擁 t蘯｣i APK: " + t.getMessage());
+                toast("Lỗi tải APK: " + t.getMessage());
             }
         });
     }
@@ -1534,7 +1537,7 @@ public final class PatchEngine {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !appContext.getPackageManager().canRequestPackageInstalls()) {
                 pendingInstallApk = apkFile;
-                toast("Hﾃ｣y b蘯ｭt 'Cho phﾃｩp t盻ｫ ngu盻渡 nﾃy' r盻妬 quay l蘯｡i ﾄ黛ｻ・t盻ｱ m盻・cﾃi ﾄ黛ｺｷt.");
+                toast("Hãy bật 'Cho phép từ nguồn này' rồi quay lại để tự mở cài đặt.");
                 Intent permIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                         Uri.parse("package:" + appContext.getPackageName()));
                 activity.startActivity(permIntent);
@@ -1546,7 +1549,7 @@ public final class PatchEngine {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             activity.startActivity(intent);
         } catch (Throwable t) {
-            log("Khﾃｴng m盻・ﾄ柁ｰ盻｣c b盻・cﾃi tr盻ｱc ti蘯ｿp (" + t.getMessage() + "), m盻・trﾃｬnh duy盻㏄...");
+            log("Không mở được bộ cài trực tiếp (" + t.getMessage() + "), mở trình duyệt...");
             openUrl(RELEASES_PAGE_URL);
         }
     }
@@ -1557,7 +1560,7 @@ public final class PatchEngine {
     public void applySystemPerfSettings(int fpsIdx, boolean thermal) {
         if (busy || !isPackageInstalled(GAME_PKG)) return;
         if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-            toast("Shizuku chﾆｰa s蘯ｵn sﾃng.");
+            toast("Shizuku chưa sẵn sàng.");
             return;
         }
         int fps = PERF_FPS_VALUES[Math.max(0, Math.min(PERF_FPS_VALUES.length - 1, fpsIdx))];
@@ -1576,18 +1579,18 @@ public final class PatchEngine {
                 setBusy(false);
                 if (res.startsWith("OK:")) {
                     String detail = res.substring(3).trim();
-                    log("[OK] ﾄ静｣ ﾃ｡p d盻･ng [" + detail + "]. M盻・l蘯｡i game ﾄ黛ｻ・cﾃｳ hi盻㎡ l盻ｱc.");
-                    toast("ﾃ｝ d盻･ng thﾃnh cﾃｴng. Hﾃ｣y m盻・l蘯｡i game.");
+                    log("[OK] Đã áp dụng [" + detail + "]. Mở lại game để có hiệu lực.");
+                    toast("Áp dụng thành công. Hãy mở lại game.");
                 } else {
                     String msg = res.replaceFirst("^ERR:", "");
-                    log("[C蘯｣nh bﾃ｡o] " + msg);
+                    log("[Cảnh báo] " + msg);
                     toast(msg);
                 }
                 emitState();
             } catch (Throwable t) {
-                log("[L盻擁] ﾃ｝ d盻･ng FPS/Nhi盻㏄ ﾄ黛ｻ・ " + t.getMessage());
+                log("[Lỗi] Áp dụng FPS/Nhiệt độ: " + t.getMessage());
                 setBusy(false);
-                toast("L盻擁: " + t.getMessage());
+                toast("Lỗi: " + t.getMessage());
             }
         });
     }
@@ -1595,7 +1598,7 @@ public final class PatchEngine {
     public void resetSystemPerfSettings() {
         if (busy || !isPackageInstalled(GAME_PKG)) return;
         if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-            toast("Shizuku chﾆｰa s蘯ｵn sﾃng.");
+            toast("Shizuku chưa sẵn sàng.");
             return;
         }
         setBusy(true);
@@ -1614,10 +1617,10 @@ public final class PatchEngine {
                     .apply();
             setBusy(false);
             if (res.startsWith("OK:")) {
-                log("ﾄ静｣ ﾄ柁ｰa FPS & Nhi盻㏄ ﾄ黛ｻ・v盻・m蘯ｷc ﾄ黛ｻ杵h h盻・th盻創g (" + res.substring(3).trim() + ").");
-                toast("ﾄ静｣ khﾃｴi ph盻･c m蘯ｷc ﾄ黛ｻ杵h h盻・th盻創g.");
+                log("Đã đưa FPS & Nhiệt độ về mặc định hệ thống (" + res.substring(3).trim() + ").");
+                toast("Đã khôi phục mặc định hệ thống.");
             } else {
-                log("[C蘯｣nh bﾃ｡o] " + res);
+                log("[Cảnh báo] " + res);
                 toast(res);
             }
             emitState();
@@ -1631,7 +1634,7 @@ public final class PatchEngine {
     private void toggleInGamePerfModInternal() {
         if (busy || !isBackendReady()) return;
         if (currentPlanJson == null || currentPlanJson.isEmpty()) {
-            toast("Chﾆｰa cﾃｳ manifest android-deployment-vi.json.");
+            toast("Chưa có manifest android-deployment-vi.json.");
             return;
         }
         final boolean turnOn = !(lastProbe != null && lastProbe.optInt("perf_count", 0) > 0);
@@ -1669,7 +1672,7 @@ public final class PatchEngine {
                     }
                 }
                 if (baseItem == null) {
-                    throw new RuntimeException("Khﾃｴng tﾃｬm th蘯･y entry b蘯｣ng ﾄ黛ｻ・h盻溝 (perf_target_sha256) trong manifest.");
+                    throw new RuntimeException("Không tìm thấy entry bảng đồ họa (perf_target_sha256) trong manifest.");
                 }
 
                 String srcSha = baseItem.getString("source_sha256").toLowerCase(Locale.ROOT);
@@ -1680,7 +1683,7 @@ public final class PatchEngine {
                         ? remotePerfSha
                         : (!localPerfSha.isEmpty() ? localPerfSha : remotePerfSha);
                 if (perfSha.isEmpty()) {
-                    throw new RuntimeException("Thi蘯ｿu perf_target_sha256 窶・hﾃ｣y ki盻ノ tra c蘯ｭp nh蘯ｭt trﾆｰ盻嫩.");
+                    throw new RuntimeException("Thiếu perf_target_sha256 — hãy kiểm tra cập nhật trước.");
                 }
                 long fileSize = baseItem.getLong("size");
 
@@ -1693,7 +1696,7 @@ public final class PatchEngine {
 
                 if (turnOn) {
                     if (perfRem == null || perfRem.optString("url", "").isEmpty()) {
-                        throw new RuntimeException("Chﾆｰa cﾃｳ thﾃｴng tin gﾃｳi Mod ﾄ雪ｻ・H盻溝 t盻ｫ GitHub. Hﾃ｣y ki盻ノ tra c蘯ｭp nh蘯ｭt trﾆｰ盻嫩.");
+                        throw new RuntimeException("Chưa có thông tin gói Mod Đồ Họa từ GitHub. Hãy kiểm tra cập nhật trước.");
                     }
                     dlUrl = perfRem.getString("url");
                     zipSha = perfRem.optString("sha256", "").toLowerCase(Locale.ROOT);
@@ -1714,22 +1717,22 @@ public final class PatchEngine {
                         zipSha = androidRem.optString("sha256", "").toLowerCase(Locale.ROOT);
                         dlSize = androidRem.optLong("size", 0);
                     } else {
-                        throw new RuntimeException("Chﾆｰa cﾃｳ file gﾃｳi Vi盻㏄ hﾃｳa chu蘯ｩn vﾃ khﾃｴng k蘯ｿt n盻訴 ﾄ柁ｰ盻｣c GitHub.");
+                        throw new RuntimeException("Chưa có file gói Việt hóa chuẩn và không kết nối được GitHub.");
                     }
                 }
 
                 if (!dlUrl.isEmpty()) {
                     boolean cachedOk = zipFile.isFile() && !zipSha.isEmpty() && sha256File(zipFile).equals(zipSha);
                     if (cachedOk) {
-                        log("Dﾃｹng l蘯｡i file ZIP ﾄ妥｣ lﾆｰu c盻･c b盻・(SHA-256 kh盻孅).");
+                        log("Dùng lại file ZIP đã lưu cục bộ (SHA-256 khớp).");
                     } else {
-                        log(turnOn ? "ﾄ紳ng t蘯｣i gﾃｳi M盻・Khﾃｳa ﾄ雪ｻ・H盻溝 In-Game..." : "ﾄ紳ng t蘯｣i l蘯｡i b蘯｣ng ﾄ雪ｻ・H盻溝 chu蘯ｩn...");
-                        downloadFile(dlUrl, zipFile, dlSize, turnOn ? "T蘯｣i Mod In-Game" : "T蘯｣i gﾃｳi chu蘯ｩn");
+                        log(turnOn ? "Đang tải gói Mở Khóa Đồ Họa In-Game..." : "Đang tải lại bảng Đồ Họa chuẩn...");
+                        downloadFile(dlUrl, zipFile, dlSize, turnOn ? "Tải Mod In-Game" : "Tải gói chuẩn");
                         if (!zipSha.isEmpty()) {
                             String got = sha256File(zipFile);
                             if (!got.equals(zipSha)) {
                                 zipFile.delete();
-                                throw new RuntimeException("SHA-256 file ZIP khﾃｴng kh盻孅.");
+                                throw new RuntimeException("SHA-256 file ZIP không khớp.");
                             }
                         }
                     }
@@ -1738,9 +1741,9 @@ public final class PatchEngine {
                 deleteRecursive(staging);
                 staging.mkdirs();
                 File outFile = new File(staging, targetRel);
-                setProgressUi(true, 65, "ﾄ紳ng gi蘯｣i nﾃｩn file c蘯･u hﾃｬnh ﾄ黛ｻ・h盻溝...");
+                setProgressUi(true, 65, "Đang giải nén file cấu hình đồ họa...");
                 if (!extractEntryMatchingSha(zipFile, targetRel, fileSize, desiredSha, outFile)) {
-                    throw new RuntimeException("Khﾃｴng tﾃｬm th蘯･y ho蘯ｷc sai SHA-256 file " + targetRel + " trong gﾃｳi ZIP.");
+                    throw new RuntimeException("Không tìm thấy hoặc sai SHA-256 file " + targetRel + " trong gói ZIP.");
                 }
 
                 JSONObject singleItem = new JSONObject();
@@ -1760,9 +1763,9 @@ public final class PatchEngine {
                 singlePlan.put("resource_version", resVer);
                 singlePlan.put("files", new JSONArray().put(singleItem));
 
-                log("ﾄ紳ng ﾄ妥ｳng game & c蘯ｭp nh蘯ｭt b蘯｣ng ﾄ黛ｻ・h盻溝 In-Game...");
+                log("Đang đóng game & cập nhật bảng đồ họa In-Game...");
                 backendForceStopGame(GAME_PKG);
-                setProgressUi(true, 90, "ﾄ紳ng ghi file & ki盻ノ tra SHA-256...");
+                setProgressUi(true, 90, "Đang ghi file & kiểm tra SHA-256...");
                 String result = backendInstallFromStaging(staging.getAbsolutePath(), getGameFilesDir(), singlePlan.toString());
                 deleteRecursive(staging);
 
@@ -1773,23 +1776,23 @@ public final class PatchEngine {
                     // Verify disk actually has desiredSha; otherwise fail loudly instead of silently faking success
                     JSONObject post = new JSONObject(backendProbeGameState(getGameFilesDir(), singlePlan.toString()));
                     if (post.optInt("vi_count", 0) == 0) {
-                        throw new RuntimeException("Khﾃｴng ghi ﾄ柁ｰ盻｣c file Mod ﾄ雪ｻ・h盻溝 xu盻創g d盻ｯ li盻㎡ game (OK:0).");
+                        throw new RuntimeException("Không ghi được file Mod Đồ họa xuống dữ liệu game (OK:0).");
                     }
                 }
                 log(turnOn
-                        ? "[OK] ﾄ静｣ B蘯ｬT M盻・Khﾃｳa ﾄ雪ｻ・H盻溝 In-Game (" + result + "). Vﾃo game -> Cﾃi ﾄ黛ｺｷt -> ﾄ雪ｻ・h盻溝 -> t蘯ｯt SSAA/FSR n蘯ｿu khﾃｴng mu盻創 gi蘯｣m nﾃｩt."
-                        : "[OK] ﾄ静｣ T蘯ｮT Mod In-Game (" + result + "), khﾃｴi ph盻･c b蘯｣ng ﾄ黛ｻ・h盻溝 Vi盻㏄ hﾃｳa chu蘯ｩn.");
+                        ? "[OK] Đã BẬT Mở Khóa Đồ Họa In-Game (" + result + "). Vào game -> Cài đặt -> Đồ họa -> tắt SSAA/FSR nếu không muốn giảm nét."
+                        : "[OK] Đã TẮT Mod In-Game (" + result + "), khôi phục bảng đồ họa Việt hóa chuẩn.");
                 setBusy(false);
                 setProgressUi(false, 100, "");
                 probeGameAsync();
                 refreshCacheSizeAsync();
-                toast(turnOn ? "ﾄ静｣ b蘯ｭt M盻・Khﾃｳa ﾄ雪ｻ・H盻溝 In-Game" : "ﾄ静｣ t蘯ｯt M盻・Khﾃｳa ﾄ雪ｻ・H盻溝 In-Game");
+                toast(turnOn ? "Đã bật Mở Khóa Đồ Họa In-Game" : "Đã tắt Mở Khóa Đồ Họa In-Game");
             } catch (Throwable t) {
                 deleteRecursive(staging);
-                log("[L盻擁] Mod In-Game: " + t.getMessage());
+                log("[Lỗi] Mod In-Game: " + t.getMessage());
                 setBusy(false);
                 setProgressUi(false, 0, "");
-                toast("L盻擁: " + t.getMessage());
+                toast("Lỗi: " + t.getMessage());
             }
         });
     }
@@ -1840,23 +1843,23 @@ public final class PatchEngine {
         setBusy(true);
         workerExecutor.execute(() -> {
             try {
-                log("?ang ??ng game & t?t Uncensored ??ng (kh?i ph?c file g?c)...");
+                log("Đang đóng game & tắt Uncensored động (khôi phục file gốc)...");
                 backendForceStopGame(GAME_PKG);
-                setProgressUi(true, 60, "?ang kh?i ph?c file g?c Uncensored (??ng)...");
+                setProgressUi(true, 60, "Đang khôi phục file gốc Uncensored (động)...");
                 String res = ShizukuShellBackend.restoreDynamicDeblurBackup(getGameFilesDir());
                 if (res == null || !res.startsWith("OK:")) {
                     throw new RuntimeException(res == null ? "Shizuku null" : res.replaceFirst("^ERR:", ""));
                 }
-                log("[OK] ?? T?T Uncensored ??ng (kh?i ph?c " + res.substring(3) + " file).");
+                log("[OK] Đã TẮT Uncensored động (khôi phục " + res.substring(3) + " file).");
                 setBusy(false);
                 setProgressUi(false, 100, "");
                 probeGameAsync();
-                toast("?? t?t Uncensored (kh?i ph?c nguy?n b?n)");
+                toast("Đã tắt Uncensored (khôi phục nguyên bản)");
             } catch (Throwable t) {
-                log("[L?i] T?t Uncensored ??ng: " + t.getMessage());
+                log("[Lỗi] Tắt Uncensored động: " + t.getMessage());
                 setBusy(false);
                 setProgressUi(false, 0, "");
-                toast("L?i: " + t.getMessage());
+                toast("Lỗi: " + t.getMessage());
             }
         });
     }
@@ -1870,24 +1873,24 @@ public final class PatchEngine {
             File staging = new File(appContext.getExternalFilesDir(null), "staging_deblur");
             try {
                 deleteRecursive(staging);
-                if (!staging.mkdirs() && !staging.isDirectory()) throw new RuntimeException("Kh?ng t?o ???c th? m?c t?m staging_deblur.");
-                setProgressUi(true, 10, "?ang ??c manifest game ?? t?m pack Uncensored...");
+                if (!staging.mkdirs() && !staging.isDirectory()) throw new RuntimeException("Không tạo được thư mục tạm staging_deblur.");
+                setProgressUi(true, 10, "Đang đọc manifest game để tìm pack Uncensored...");
 
                 File mfLocal = new File(staging, "manifest.bytes");
                 boolean gotMf = ShizukuShellBackend.copyPackageManifestToLocal(gf, "default_package", ver, mfLocal);
                 if (!gotMf || !mfLocal.isFile()) {
-                    throw new RuntimeException("Kh?ng ??c ???c manifest default_package t? game (h?y t?i ?? d? li?u trong game).");
+                    throw new RuntimeException("Không đọc được manifest default_package từ game (hãy tải đủ dữ liệu trong game).");
                 }
                 List<String> rels = DynamicDeblurPatcher.findTargetAndroidPackRelativesFromManifest(mfLocal);
-                if (rels.isEmpty()) throw new RuntimeException("Kh?ng t?m th?y pack Uncensored trong manifest.");
+                if (rels.isEmpty()) throw new RuntimeException("Không tìm thấy pack Uncensored trong manifest.");
 
-                List<String> existing = new ArrayList<String>();
+                List<String> existing = new ArrayList<>();
                 for (String rel : rels) {
                     String[] st = ShizukuShellBackend.probeGameFileStat(gf, rel);
                     if (parseLongSafe(st[0]) > 0) existing.add(rel);
                 }
-                if (existing.isEmpty()) throw new RuntimeException("Kh?ng t?m th?y file pack Uncensored tr?n m?y (h?y t?i ?? d? li?u game).");
-                log("[Dynamic Uncensored] S? x? l? " + existing.size() + " pack (resource #" + ver + ")...");
+                if (existing.isEmpty()) throw new RuntimeException("Không tìm thấy file pack Uncensored trên máy (hãy tải đủ dữ liệu game).");
+                log("[Dynamic Uncensored] Sẽ xử lý " + existing.size() + " pack (resource #" + ver + ")...");
 
                 JSONObject state = new JSONObject();
                 state.put("format", 1);
@@ -1903,7 +1906,7 @@ public final class PatchEngine {
                 for (int i = 0; i < existing.size(); i++) {
                     String rel = existing.get(i);
                     String relUnderRes = rel.startsWith(".res/") ? rel.substring(5) : rel;
-                    setProgressUi(true, 20 + (int) ((i * 60L) / Math.max(1, existing.size())), "?ang patch " + (i + 1) + "/" + existing.size() + "...");
+                    setProgressUi(true, 20 + (int) ((i * 60L) / Math.max(1, existing.size())), "Đang patch " + (i + 1) + "/" + existing.size() + "...");
                     File localSrc = new File(staging, "src_" + i + ".r");
                     File localOut = new File(staging, "out_" + i + ".r");
                     ShizukuShellBackend.copyGameRelativeToLocal(gf, rel, localSrc);
@@ -1918,7 +1921,7 @@ public final class PatchEngine {
                         continue;
                     }
                     if (pr.bytes.length != srcBytes.length || DynamicDeblurPatcher.computeCrc32(pr.bytes, 0, pr.bytes.length) != origCrc) {
-                        throw new RuntimeException("Ki?m tra size/CRC32 sau patch th?t b?i: " + rel);
+                        throw new RuntimeException("Kiểm tra size/CRC32 sau patch thất bại: " + rel);
                     }
                     try (FileOutputStream fos = new FileOutputStream(localOut)) { fos.write(pr.bytes); }
                     String tgtSha = sha256File(localOut);
@@ -1934,32 +1937,32 @@ public final class PatchEngine {
                     stateFiles.put(rec);
                     patchedPacks++;
                     patchedSegments += pr.patchedSegments;
-                    log("[Dynamic Uncensored] ?? patch " + relUnderRes + " (" + pr.patchedSegments + " segment).");
+                    log("[Dynamic Uncensored] Đã patch " + relUnderRes + " (" + pr.patchedSegments + " segment).");
                     localSrc.delete();
                     localOut.delete();
                 }
 
-                if (patchedPacks == 0) throw new RuntimeException("Kh?ng c? pack n?o ???c patch (?? b?t ho?c kh?ng t?m th?y MonoBehaviour m?c ti?u).");
+                if (patchedPacks == 0) throw new RuntimeException("Không có pack nào được patch (đã bật hoặc không tìm thấy MonoBehaviour mục tiêu).");
 
                 state.put("files", stateFiles);
                 state.put("patched_packs", patchedPacks);
                 state.put("patched_segments", patchedSegments);
                 ShizukuShellBackend.writeDynamicDeblurState(gf, state);
                 if (ShizukuShellBackend.readDynamicDeblurState(gf) == null) {
-                    throw new RuntimeException("Kh?ng ghi ???c tr?ng th?i dynamic deblur.");
+                    throw new RuntimeException("Không ghi được trạng thái dynamic deblur.");
                 }
 
-                log("[OK] B?t Uncensored ??ng ho?n t?t (" + patchedPacks + " pack, " + patchedSegments + " segment).");
+                log("[OK] Bật Uncensored động hoàn tất (" + patchedPacks + " pack, " + patchedSegments + " segment).");
                 setBusy(false);
                 setProgressUi(false, 100, "");
                 probeGameAsync();
                 refreshCacheSizeAsync();
-                toast("?? b?t Uncensored (??ng)");
+                toast("Đã bật Uncensored (động)");
             } catch (Throwable t) {
-                log("[L?i] Uncensored ??ng: " + t.getMessage());
+                log("[Lỗi] Uncensored động: " + t.getMessage());
                 setBusy(false);
                 setProgressUi(false, 0, "");
-                toast("L?i: " + t.getMessage());
+                toast("Lỗi: " + t.getMessage());
             } finally {
                 deleteRecursive(staging);
             }
@@ -1970,7 +1973,7 @@ public final class PatchEngine {
         if (busy || !isBackendReady()) return;
         final String uncPlanJson = getUncensoredPlanJson();
         if (uncPlanJson.isEmpty()) {
-            toast("Ch?a c? manifest Uncensored cho b?n n?y.");
+            toast("Chưa có manifest Uncensored cho bản này.");
             return;
         }
         JSONObject p = lastUncensoredProbe;
@@ -1983,24 +1986,24 @@ public final class PatchEngine {
                 JSONObject uncPlan = new JSONObject(uncPlanJson);
                 JSONArray files = uncPlan.getJSONArray("files");
                 if (!turnOn) {
-                    log("?ang ??ng game & t?t Uncensored (kh?i ph?c file g?c)...");
+                    log("Đang đóng game & tắt Uncensored (khôi phục file gốc)...");
                     backendForceStopGame(GAME_PKG);
-                    setProgressUi(true, 60, "?ang kh?i ph?c file g?c Uncensored...");
+                    setProgressUi(true, 60, "Đang khôi phục file gốc Uncensored...");
                     String res = backendRestoreFromBackup(getGameFilesDir(), uncPlan.toString());
                     if (res == null || !res.startsWith("OK:")) {
                         throw new RuntimeException(res == null ? "Shizuku null" : res.replaceFirst("^ERR:", ""));
                     }
-                    log("[OK] ?? T?T Uncensored (kh?i ph?c " + res.substring(3) + " file g?c).");
+                    log("[OK] Đã TẮT Uncensored (khôi phục " + res.substring(3) + " file gốc).");
                     setBusy(false);
                     setProgressUi(false, 100, "");
                     probeGameAsync();
-                    toast("?? t?t Uncensored (kh?i ph?c nguy?n b?n)");
+                    toast("Đã tắt Uncensored (khôi phục nguyên bản)");
                     return;
                 }
 
                 JSONObject uncRem = getUncensoredRemoteObj();
                 if (uncRem == null || uncRem.optString("url", "").isEmpty()) {
-                    throw new RuntimeException("Chﾆｰa cﾃｳ thﾃｴng tin gﾃｳi Uncensored t盻ｫ GitHub. Hﾃ｣y ki盻ノ tra c蘯ｭp nh蘯ｭt trﾆｰ盻嫩.");
+                    throw new RuntimeException("Chưa có thông tin gói Uncensored từ GitHub. Hãy kiểm tra cập nhật trước.");
                 }
                 String dlUrl = uncRem.getString("url");
                 String zipSha = uncRem.optString("sha256", "").toLowerCase(Locale.ROOT);
@@ -2009,22 +2012,22 @@ public final class PatchEngine {
 
                 boolean cachedOk = zipFile.isFile() && !zipSha.isEmpty() && sha256File(zipFile).equals(zipSha);
                 if (cachedOk) {
-                    log("Dﾃｹng l蘯｡i gﾃｳi Uncensored ﾄ妥｣ lﾆｰu c盻･c b盻・(SHA-256 kh盻孅).");
+                    log("Dùng lại gói Uncensored đã lưu cục bộ (SHA-256 khớp).");
                 } else {
-                    log("ﾄ紳ng t蘯｣i gﾃｳi Uncensored (g盻｡ m盻・...");
-                    downloadFile(dlUrl, zipFile, dlSize, "T蘯｣i Uncensored");
+                    log("Đang tải gói Uncensored (gỡ mờ)...");
+                    downloadFile(dlUrl, zipFile, dlSize, "Tải Uncensored");
                     if (!zipSha.isEmpty()) {
                         String got = sha256File(zipFile);
                         if (!got.equals(zipSha)) {
                             zipFile.delete();
-                            throw new RuntimeException("SHA-256 file ZIP Uncensored khﾃｴng kh盻孅.");
+                            throw new RuntimeException("SHA-256 file ZIP Uncensored không khớp.");
                         }
                     }
                 }
 
                 deleteRecursive(staging);
                 staging.mkdirs();
-                setProgressUi(true, 65, "ﾄ紳ng gi蘯｣i nﾃｩn " + files.length() + " file Uncensored...");
+                setProgressUi(true, 65, "Đang giải nén " + files.length() + " file Uncensored...");
                 for (int i = 0; i < files.length(); i++) {
                     JSONObject it = files.getJSONObject(i);
                     String rel = it.getString("relative_path").replace('\\', '/');
@@ -2032,13 +2035,13 @@ public final class PatchEngine {
                     String tgtSha = it.getString("target_sha256").toLowerCase(Locale.ROOT);
                     File outF = new File(staging, rel);
                     if (!extractEntryMatchingSha(zipFile, rel, sz, tgtSha, outF)) {
-                        throw new RuntimeException("Thi蘯ｿu ho蘯ｷc sai SHA-256 file " + rel + " trong gﾃｳi ZIP.");
+                        throw new RuntimeException("Thiếu hoặc sai SHA-256 file " + rel + " trong gói ZIP.");
                     }
                 }
 
-                log("ﾄ紳ng ﾄ妥ｳng game & cﾃi " + files.length() + " file Uncensored...");
+                log("Đang đóng game & cài " + files.length() + " file Uncensored...");
                 backendForceStopGame(GAME_PKG);
-                setProgressUi(true, 90, "ﾄ紳ng ghi file & ki盻ノ tra SHA-256...");
+                setProgressUi(true, 90, "Đang ghi file & kiểm tra SHA-256...");
                 String result = backendInstallFromStaging(staging.getAbsolutePath(), getGameFilesDir(), uncPlan.toString());
                 deleteRecursive(staging);
 
@@ -2048,21 +2051,21 @@ public final class PatchEngine {
                 if ("OK:0".equals(result.trim())) {
                     JSONObject post = new JSONObject(backendProbeGameState(getGameFilesDir(), uncPlan.toString()));
                     if (post.optInt("vi_count", 0) == 0) {
-                        throw new RuntimeException("Khﾃｴng ghi ﾄ柁ｰ盻｣c gﾃｳi Uncensored xu盻創g d盻ｯ li盻㎡ game (OK:0).");
+                        throw new RuntimeException("Không ghi được gói Uncensored xuống dữ liệu game (OK:0).");
                     }
                 }
-                log("[OK] ﾄ静｣ B蘯ｬT Uncensored (" + files.length() + " file).");
+                log("[OK] Đã BẬT Uncensored (" + files.length() + " file).");
                 setBusy(false);
                 setProgressUi(false, 100, "");
                 probeGameAsync();
                 refreshCacheSizeAsync();
-                toast("ﾄ静｣ b蘯ｭt Uncensored (g盻｡ m盻・");
+                toast("Đã bật Uncensored (gỡ mờ)");
             } catch (Throwable t) {
                 deleteRecursive(staging);
-                log("[L盻擁] Uncensored: " + t.getMessage());
+                log("[Lỗi] Uncensored: " + t.getMessage());
                 setBusy(false);
                 setProgressUi(false, 0, "");
-                toast("L盻擁: " + t.getMessage());
+                toast("Lỗi: " + t.getMessage());
             }
         });
     }
@@ -2072,7 +2075,7 @@ public final class PatchEngine {
     // -------------------------------------------------------------------------
     public void startOnlineInstall() {
         if (isAlreadyPatchedCurrent()) {
-            toast("ﾄ静｣ cﾃi ﾄ黛ｺｷt Vi盻㏄ hﾃｳa b蘯｣n m盻嬖 nh蘯･t. B蘯･m Khﾃｴi ph盻･c g盻祖 n蘯ｿu mu盻創 g盻｡/cﾃi l蘯｡i.");
+            toast("Đã cài đặt Việt hóa bản mới nhất. Bấm Khôi phục gốc nếu muốn gỡ/cài lại.");
             return;
         }
         withVersionGate(this::startOnlineInstallInternal, true);
@@ -2081,11 +2084,11 @@ public final class PatchEngine {
     private void startOnlineInstallInternal() {
         if (busy) return;
         if (!isBackendReady()) {
-            toast("Shizuku chﾆｰa s蘯ｵn sﾃng.");
+            toast("Shizuku chưa sẵn sàng.");
             return;
         }
         if (remoteInfo == null || remoteInfo.optJSONObject("android") == null) {
-            toast("Chﾆｰa l蘯･y ﾄ柁ｰ盻｣c thﾃｴng tin t盻ｫ GitHub. Th盻ｭ ki盻ノ tra c蘯ｭp nh蘯ｭt ho蘯ｷc ch盻肱 file .ZIP offline.");
+            toast("Chưa lấy được thông tin từ GitHub. Thử kiểm tra cập nhật hoặc chọn file .ZIP offline.");
             return;
         }
         JSONObject an = remoteInfo.optJSONObject("android");
@@ -2100,25 +2103,25 @@ public final class PatchEngine {
             try {
                 boolean cachedOk = zipFile.isFile() && !expectedSha.isEmpty() && sha256File(zipFile).equals(expectedSha);
                 if (cachedOk) {
-                    log("Dﾃｹng l蘯｡i file ZIP ﾄ妥｣ t蘯｣i trﾆｰ盻嫩 (SHA-256 kh盻孅).");
+                    log("Dùng lại file ZIP đã tải trước (SHA-256 khớp).");
                 } else {
-                    log("ﾄ紳ng t蘯｣i gﾃｳi Vi盻㏄ hﾃｳa Mobile (" + ver + ") t盻ｫ GitHub...");
-                    downloadFile(url, zipFile, expectedSize, "ﾄ紳ng t蘯｣i gﾃｳi Vi盻㏄ hﾃｳa");
+                    log("Đang tải gói Việt hóa Mobile (" + ver + ") từ GitHub...");
+                    downloadFile(url, zipFile, expectedSize, "Đang tải gói Việt hóa");
                     if (!expectedSha.isEmpty()) {
-                        setProgressUi(true, 100, "ﾄ紳ng ki盻ノ tra SHA-256...");
+                        setProgressUi(true, 100, "Đang kiểm tra SHA-256...");
                         String got = sha256File(zipFile);
                         if (!got.equals(expectedSha)) {
                             zipFile.delete();
-                            throw new RuntimeException("SHA-256 file ZIP khﾃｴng kh盻孅.");
+                            throw new RuntimeException("SHA-256 file ZIP không khớp.");
                         }
                     }
                 }
                 applyFromZipStream(new FileInputStream(zipFile), ver, expectedSha);
             } catch (Throwable t) {
-                log("[L盻擁] Cﾃi ﾄ黛ｺｷt Online: " + t.getMessage());
+                log("[Lỗi] Cài đặt Online: " + t.getMessage());
                 setBusy(false);
                 setProgressUi(false, 0, "");
-                toast("L盻擁: " + t.getMessage());
+                toast("Lỗi: " + t.getMessage());
             }
         });
     }
@@ -2126,7 +2129,7 @@ public final class PatchEngine {
     private void startDynamicInstall(final String liveVer) {
         if (busy) return;
         if (!isBackendReady()) {
-            toast("Shizuku chﾆｰa s蘯ｵn sﾃng.");
+            toast("Shizuku chưa sẵn sàng.");
             return;
         }
         final String gf = getGameFilesDir();
@@ -2137,7 +2140,7 @@ public final class PatchEngine {
             try {
                 deleteRecursive(staging);
                 if (!staging.mkdirs() && !staging.isDirectory()) {
-                    throw new RuntimeException("Khﾃｴng th盻・t蘯｡o thﾆｰ m盻･c t蘯｡m staging_dynamic.");
+                    throw new RuntimeException("Không thể tạo thư mục tạm staging_dynamic.");
                 }
 
                 File dictFile = new File(appContext.getExternalFilesDir(null), "vi-dict-jp.bin.gz");
@@ -2157,7 +2160,7 @@ public final class PatchEngine {
                 if (dictFile.isFile() && dictFile.length() > 100_000) {
                     if (dictSha.isEmpty() || sha256File(dictFile).equals(dictSha)) {
                         dictReady = true;
-                        log("Dﾃｹng l蘯｡i t盻ｫ ﾄ訴盻ハ vi-dict-jp.bin.gz ﾄ妥｣ lﾆｰu c盻･c b盻・");
+                        log("Dùng lại từ điển vi-dict-jp.bin.gz đã lưu cục bộ.");
                     }
                 }
                 File cachedZip = new File(appContext.getExternalFilesDir(null), "android_patch_download.zip");
@@ -2174,21 +2177,21 @@ public final class PatchEngine {
                                 dictTmp.delete();
                             }
                             dictReady = true;
-                            log("ﾄ静｣ trﾃｭch xu蘯･t vi-dict-jp.bin.gz t盻ｫ gﾃｳi ZIP c盻･c b盻・");
+                            log("Đã trích xuất vi-dict-jp.bin.gz từ gói ZIP cục bộ.");
                         }
                     }
                 }
                 if (!dictReady && !dictUrl.isEmpty()) {
-                    log("ﾄ紳ng t蘯｣i t盻ｫ ﾄ訴盻ハ Vi盻㏄ hﾃｳa ﾄ雪ｻ冢g (vi-dict-jp.bin.gz)...");
+                    log("Đang tải từ điển Việt hóa Động (vi-dict-jp.bin.gz)...");
                     File dictTmp = new File(appContext.getExternalFilesDir(null), "vi-dict-jp.bin.gz.tmp");
                     if (dictTmp.exists()) dictTmp.delete();
-                    downloadFile(dictUrl, dictTmp, dictSize, "ﾄ紳ng t蘯｣i t盻ｫ ﾄ訴盻ハ Vi盻㏄ hﾃｳa");
+                    downloadFile(dictUrl, dictTmp, dictSize, "Đang tải từ điển Việt hóa");
                     if (!dictSha.isEmpty()) {
-                        setProgressUi(true, 100, "ﾄ紳ng ki盻ノ tra SHA-256 t盻ｫ ﾄ訴盻ハ...");
+                        setProgressUi(true, 100, "Đang kiểm tra SHA-256 từ điển...");
                         String got = sha256File(dictTmp);
                         if (!got.equals(dictSha)) {
                             dictTmp.delete();
-                            throw new RuntimeException("SHA-256 vi-dict-jp.bin.gz khﾃｴng kh盻孅.");
+                            throw new RuntimeException("SHA-256 vi-dict-jp.bin.gz không khớp.");
                         }
                     }
                     if (dictFile.exists()) dictFile.delete();
@@ -2199,11 +2202,11 @@ public final class PatchEngine {
                     dictReady = true;
                 }
                 if (!dictReady || !dictFile.isFile() || dictFile.length() < 1024) {
-                    throw new RuntimeException("Chﾆｰa cﾃｳ t盻ｫ ﾄ訴盻ハ vi-dict-jp.bin.gz.");
+                    throw new RuntimeException("Chưa có từ điển vi-dict-jp.bin.gz.");
                 }
 
-                setProgressUi(true, 15, "ﾄ紳ng ﾄ黛ｻ皇 manifest & quﾃｩt pack ngﾃｴn ng盻ｯ JP...");
-                log("ﾄ紳ng quﾃｩt n盻冓 dung d盻ｯ li盻㎡ game (" + effectiveVer + ")...");
+                setProgressUi(true, 15, "Đang đọc manifest & quét pack ngôn ngữ JP...");
+                log("Đang quét nội dung dữ liệu game (" + effectiveVer + ")...");
                 File baseMf = new File(staging, "manifest_base.bytes");
                 File streamMf = new File(staging, "manifest_stream.bytes");
                 List<String> activeBaseNames = new ArrayList<>();
@@ -2254,7 +2257,7 @@ public final class PatchEngine {
                     }
                 }
 
-                setProgressUi(true, 28, "ﾄ紳ng ﾄ黛ｻ杵h v盻・b蘯｣ng ngﾃｴn ng盻ｯ JP...");
+                setProgressUi(true, 28, "Đang định vị bảng ngôn ngữ JP...");
                 File liveTableFile = new File(staging, "live_table.r");
                 File probeTable = new File(staging, "probe_table.r");
                 String tableRelUnderRes = null;
@@ -2289,11 +2292,11 @@ public final class PatchEngine {
                 }
 
                 if (poolRelUnderRes == null || tableRelUnderRes == null) {
-                    throw new RuntimeException("Khﾃｴng tﾃｬm th蘯･y pack VStringPool / B蘯｣ng ngﾃｴn ng盻ｯ JP.");
+                    throw new RuntimeException("Không tìm thấy pack VStringPool / Bảng ngôn ngữ JP.");
                 }
-                log("Tﾃｬm th蘯･y pool=" + poolRelUnderRes + " | table=" + tableRelUnderRes);
+                log("Tìm thấy pool=" + poolRelUnderRes + " | table=" + tableRelUnderRes);
 
-                setProgressUi(true, 38, "ﾄ紳ng ki盻ノ tra b蘯｣n g盻祖 s蘯｡ch ﾄ黛ｻ・sao lﾆｰu...");
+                setProgressUi(true, 38, "Đang kiểm tra bản gốc sạch để sao lưu...");
                 File cleanPool = new File(staging, "clean_pool.r");
                 File cleanTable = new File(staging, "clean_table.r");
                 String origPoolSha = "";
@@ -2402,24 +2405,24 @@ public final class PatchEngine {
                         if (candPool.exists()) candPool.delete();
                         if (candTable.exists()) candTable.delete();
                         if (!cleanPoolReady || !cleanTableReady) {
-                            throw new RuntimeException("Khﾃｴng tﾃｬm th蘯･y b蘯｣n sao lﾆｰu g盻祖 s蘯｡ch. Hﾃ｣y Verify/Repair trong game r盻妬 th盻ｭ l蘯｡i.");
+                            throw new RuntimeException("Không tìm thấy bản sao lưu gốc sạch. Hãy Verify/Repair trong game rồi thử lại.");
                         }
                     }
                 }
                 if (livePoolFile.exists()) livePoolFile.delete();
                 if (liveTableFile.exists()) liveTableFile.delete();
 
-                setProgressUi(true, 48, "ﾄ紳ng n蘯｡p t盻ｫ ﾄ訴盻ハ vﾃo b盻・nh盻・..");
+                setProgressUi(true, 48, "Đang nạp từ điển vào bộ nhớ...");
                 java.util.Map<String, String> dict = DynamicRawPatcher.loadVid1Dict(dictFile);
-                log("ﾄ静｣ n蘯｡p t盻ｫ ﾄ訴盻ハ Vi盻㏄ hﾃｳa: " + dict.size() + " m盻･c.");
+                log("Đã nạp từ điển Việt hóa: " + dict.size() + " mục.");
 
-                setProgressUi(true, 62, "ﾄ紳ng d盻議h tr盻ｱc ti蘯ｿp pack game (JP -> VI)...");
+                setProgressUi(true, 62, "Đang dịch trực tiếp pack game (JP -> VI)...");
                 File outPool = new File(staging, "patched_pool.r");
                 File outTable = new File(staging, "patched_table.r");
                 DynamicRawPatcher.PatchResult pr = DynamicRawPatcher.patchPoolAndTable(
                         cleanPool, cleanTable, outPool, outTable, dict, "jp");
                 if (pr == null || !outPool.isFile() || !outTable.isFile()) {
-                    throw new RuntimeException("Quﾃ｡ trﾃｬnh patch ﾄ黛ｻ冢g khﾃｴng t蘯｡o ﾄ柁ｰ盻｣c file ﾄ黛ｺｧu ra.");
+                    throw new RuntimeException("Quá trình patch động không tạo được file đầu ra.");
                 }
                 String patchedPoolSha = (pr.poolSha256 != null && !pr.poolSha256.isEmpty())
                         ? pr.poolSha256.toLowerCase(Locale.ROOT)
@@ -2428,19 +2431,19 @@ public final class PatchEngine {
                         ? pr.tableSha256.toLowerCase(Locale.ROOT)
                         : sha256File(outTable);
 
-                setProgressUi(true, 82, "ﾄ紳ng ghi file Vi盻㏄ hﾃｳa vﾃo d盻ｯ li盻㎡ game...");
+                setProgressUi(true, 82, "Đang ghi file Việt hóa vào dữ liệu game...");
                 backendForceStopGame(GAME_PKG);
 
                 ShizukuShellBackend.installDynamicFile(gf, effectiveVer, poolRelUnderRes, cleanPool, outPool, origPoolSha, outPool.length(), patchedPoolSha);
                 String[] checkPool = ShizukuShellBackend.probeGameFileStat(gf, ".res/" + poolRelUnderRes);
                 if (!patchedPoolSha.equalsIgnoreCase(checkPool[1])) {
-                    throw new RuntimeException("Xﾃ｡c minh SHA-256 sau ghi th蘯･t b蘯｡i cho " + poolRelUnderRes);
+                    throw new RuntimeException("Xác minh SHA-256 sau ghi thất bại cho " + poolRelUnderRes);
                 }
 
                 ShizukuShellBackend.installDynamicFile(gf, effectiveVer, tableRelUnderRes, cleanTable, outTable, origTableSha, outTable.length(), patchedTableSha);
                 String[] checkTable = ShizukuShellBackend.probeGameFileStat(gf, ".res/" + tableRelUnderRes);
                 if (!patchedTableSha.equalsIgnoreCase(checkTable[1])) {
-                    throw new RuntimeException("Xﾃ｡c minh SHA-256 sau ghi th蘯･t b蘯｡i cho " + tableRelUnderRes);
+                    throw new RuntimeException("Xác minh SHA-256 sau ghi thất bại cho " + tableRelUnderRes);
                 }
 
                 JSONArray staticArr = new JSONArray();
@@ -2501,7 +2504,7 @@ public final class PatchEngine {
                         }
                     }
                 } catch (Throwable stErr) {
-                    log("Gﾃｳi tﾄｩnh b盻・sung ﾄ柁ｰ盻｣c b盻・qua an toﾃn: " + stErr.getMessage());
+                    log("Gói tĩnh bổ sung được bỏ qua an toàn: " + stErr.getMessage());
                 }
 
                 JSONObject state = new JSONObject();
@@ -2519,7 +2522,7 @@ public final class PatchEngine {
                 state.put("static_files", staticArr);
                 ShizukuShellBackend.writeDynamicState(gf, state);
                 if (ShizukuShellBackend.readDynamicState(gf) == null) {
-                    throw new RuntimeException("Khﾃｴng th盻・ghi t盻㎝ tr蘯｡ng thﾃ｡i .vi-android-dynamic-state.json.");
+                    throw new RuntimeException("Không thể ghi tệp trạng thái .vi-android-dynamic-state.json.");
                 }
 
                 String installedVerLabel = remoteInfo != null
@@ -2535,7 +2538,7 @@ public final class PatchEngine {
                 final int staticCount = staticArr.length();
                 final int trRows = pr.translatedRows;
                 final int totRows = pr.totalRows;
-                log("[OK] Cﾃi Vi盻㏄ hﾃｳa ﾄ雪ｻ冢g hoﾃn t蘯･t (" + trRows + "/" + totRows + " chu盻擁, " + staticCount + " gﾃｳi tﾄｩnh).");
+                log("[OK] Cài Việt hóa Động hoàn tất (" + trRows + "/" + totRows + " chuỗi, " + staticCount + " gói tĩnh).");
 
                 setBusy(false);
                 setProgressUi(false, 0, "");
@@ -2543,21 +2546,21 @@ public final class PatchEngine {
                 refreshCacheSizeAsync();
                 showDialog(new DialogModel(
                         "success_launch",
-                        "Vi盻㏄ hﾃｳa ﾄ雪ｻ冢g thﾃnh cﾃｴng",
-                        "ﾄ静｣ d盻議h tr盻ｱc ti蘯ｿp " + trRows + "/" + totRows + " chu盻擁 trﾃｪn phiﾃｪn b蘯｣n " + effectiveVer
-                                + (staticCount > 0 ? (" (kﾃｨm " + staticCount + " gﾃｳi tﾄｩnh kh盻孅 SHA).") : ".")
-                                + "\n\nB蘯｡n cﾃｳ th盻・m盻・game ngay bﾃ｢y gi盻・",
-                        "M盻・Game Ngay",
+                        "Việt hóa Động thành công",
+                        "Đã dịch trực tiếp " + trRows + "/" + totRows + " chuỗi trên phiên bản " + effectiveVer
+                                + (staticCount > 0 ? (" (kèm " + staticCount + " gói tĩnh khớp SHA).") : ".")
+                                + "\n\nBạn có thể mở game ngay bây giờ.",
+                        "Mở Game Ngay",
                         null,
-                        "ﾄ静ｳng",
+                        "Đóng",
                         this::launchGame,
                         null
                 ));
             } catch (Throwable t) {
-                log("[L盻擁] Vi盻㏄ hﾃｳa ﾄ雪ｻ冢g: " + t.getMessage());
+                log("[Lỗi] Việt hóa Động: " + t.getMessage());
                 setBusy(false);
                 setProgressUi(false, 0, "");
-                toast("L盻擁: " + t.getMessage());
+                toast("Lỗi: " + t.getMessage());
             } finally {
                 deleteRecursive(staging);
             }
@@ -2567,21 +2570,21 @@ public final class PatchEngine {
     private void installOfflineZip(final Uri uri) {
         if (busy) return;
         if (!isBackendReady()) {
-            toast("Shizuku chﾆｰa s蘯ｵn sﾃng.");
+            toast("Shizuku chưa sẵn sàng.");
             return;
         }
         setBusy(true);
         workerExecutor.execute(() -> {
             try {
-                log("ﾄ紳ng gi蘯｣i nﾃｩn file ZIP ﾄ妥｣ ch盻肱...");
+                log("Đang giải nén file ZIP đã chọn...");
                 InputStream is = appContext.getContentResolver().openInputStream(uri);
-                if (is == null) throw new RuntimeException("Khﾃｴng ﾄ黛ｻ皇 ﾄ柁ｰ盻｣c file ﾄ妥｣ ch盻肱.");
+                if (is == null) throw new RuntimeException("Không đọc được file đã chọn.");
                 applyFromZipStream(is, "offline", "");
             } catch (Throwable t) {
-                log("[L盻擁] Cﾃi ﾄ黛ｺｷt Offline: " + t.getMessage());
+                log("[Lỗi] Cài đặt Offline: " + t.getMessage());
                 setBusy(false);
                 setProgressUi(false, 0, "");
-                toast("L盻擁: " + t.getMessage());
+                toast("Lỗi: " + t.getMessage());
             }
         });
     }
@@ -2591,7 +2594,7 @@ public final class PatchEngine {
         deleteRecursive(staging);
         staging.mkdirs();
 
-        setProgressUi(true, 15, "ﾄ紳ng gi蘯｣i nﾃｩn vﾃo staging...");
+        setProgressUi(true, 15, "Đang giải nén vào staging...");
         String extractedManifest = null;
         int fileCount = 0;
 
@@ -2622,12 +2625,12 @@ public final class PatchEngine {
                     while ((n = zis.read(buf)) > 0) fos.write(buf, 0, n);
                 }
                 fileCount++;
-                setProgressUi(true, Math.min(70, 15 + fileCount * 8), "ﾄ静｣ gi蘯｣i nﾃｩn " + fileCount + " file .r...");
+                setProgressUi(true, Math.min(70, 15 + fileCount * 8), "Đã giải nén " + fileCount + " file .r...");
             }
         }
 
         if (extractedManifest == null || extractedManifest.isEmpty()) {
-            if (currentPlanJson.isEmpty()) throw new RuntimeException("Gﾃｳi ZIP thi蘯ｿu android-deployment-vi.json.");
+            if (currentPlanJson.isEmpty()) throw new RuntimeException("Gói ZIP thiếu android-deployment-vi.json.");
             extractedManifest = currentPlanJson;
         } else {
             extractedManifest = mergePerfHashesIfMissing(extractedManifest, currentPlanJson);
@@ -2638,10 +2641,10 @@ public final class PatchEngine {
                     .apply();
         }
 
-        log("ﾄ紳ng ﾄ妥ｳng game n蘯ｿu cﾃｲn ch蘯｡y ng蘯ｧm...");
+        log("Đang đóng game nếu còn chạy ngầm...");
         backendForceStopGame(GAME_PKG);
 
-        setProgressUi(true, 85, "ﾄ紳ng sao lﾆｰu b蘯｣n g盻祖 & chﾃｩp file Vi盻㏄ hﾃｳa...");
+        setProgressUi(true, 85, "Đang sao lưu bản gốc & chép file Việt hóa...");
         String result = backendInstallFromStaging(staging.getAbsolutePath(), getGameFilesDir(), extractedManifest);
 
         if (result != null && result.startsWith("OK:")) {
@@ -2651,7 +2654,7 @@ public final class PatchEngine {
 
         String[] mm = BaselineRecoveryHelper.parseBaselineMismatchToken(result);
         if (mm != null) {
-            log("[C蘯｣nh bﾃ｡o] " + BaselineRecoveryHelper.formatHumanBaselineMismatch(mm[0], mm[1], mm[2]));
+            log("[Cảnh báo] " + BaselineRecoveryHelper.formatHumanBaselineMismatch(mm[0], mm[1], mm[2]));
             try {
                 String probeStr = backendProbeGameState(getGameFilesDir(), extractedManifest);
                 JSONObject freshProbe = new JSONObject(probeStr);
@@ -2681,15 +2684,15 @@ public final class PatchEngine {
                     final String finalManifest = extractedManifest;
                     showDialog(new DialogModel(
                             "repair_cdn_install",
-                            "File game chﾆｰa kh盻孅 b蘯｣n g盻祖 (#" + planVer + ")",
-                            "Phﾃ｡t hi盻㌻ " + missingFiles.size() + " file khﾃ｡c b蘯｣n g盻祖 JP vﾃ chﾆｰa cﾃｳ sao lﾆｰu s蘯｡ch trﾃｪn mﾃ｡y:\n"
-                                    + names + "\n(mﾃ｡y=" + BaselineRecoveryHelper.shortSha(mm[1])
-                                    + ", chu蘯ｩn=" + BaselineRecoveryHelper.shortSha(mm[2]) + ")\n\n"
-                                    + "B蘯｡n cﾃｳ th盻・t蘯｣i l蘯｡i ﾄ妥ｺng " + missingFiles.size() + " file g盻祖 s蘯｡ch tr盻ｱc ti蘯ｿp t盻ｫ mﾃ｡y ch盻ｧ Yostar JP (~"
-                                    + formatMb(totalBytes) + ", ki盻ノ tra SHA-256) r盻妬 t盻ｱ ﾄ黛ｻ冢g cﾃi ti蘯ｿp Vi盻㏄ hﾃｳa.",
-                            "T蘯｣i g盻祖 & Cﾃi ti蘯ｿp",
+                            "File game chưa khớp bản gốc (#" + planVer + ")",
+                            "Phát hiện " + missingFiles.size() + " file khác bản gốc JP và chưa có sao lưu sạch trên máy:\n"
+                                    + names + "\n(máy=" + BaselineRecoveryHelper.shortSha(mm[1])
+                                    + ", chuẩn=" + BaselineRecoveryHelper.shortSha(mm[2]) + ")\n\n"
+                                    + "Bạn có thể tải lại đúng " + missingFiles.size() + " file gốc sạch trực tiếp từ máy chủ Yostar JP (~"
+                                    + formatMb(totalBytes) + ", kiểm tra SHA-256) rồi tự động cài tiếp Việt hóa.",
+                            "Tải gốc & Cài tiếp",
                             null,
-                            "ﾄ静ｳng",
+                            "Đóng",
                             () -> downloadCleanBaselineAndProceed(
                                     staging, finalManifest, missingFiles, labelVer, expectedZipSha, false),
                             null
@@ -2697,14 +2700,14 @@ public final class PatchEngine {
                     return;
                 }
             } catch (Throwable probeErr) {
-                log("[C蘯｣nh bﾃ｡o] Khﾃｴng ki盻ノ tra chi ti蘯ｿt file l盻㌘h g盻祖: " + probeErr.getMessage());
+                log("[Cảnh báo] Không kiểm tra chi tiết file lệch gốc: " + probeErr.getMessage());
             }
             deleteRecursive(staging);
             throw new RuntimeException(BaselineRecoveryHelper.formatHumanBaselineMismatch(mm[0], mm[1], mm[2]));
         }
 
         deleteRecursive(staging);
-        throw new RuntimeException(result == null ? "Khﾃｴng nh蘯ｭn ﾄ柁ｰ盻｣c ph蘯｣n h盻妬 t盻ｫ Shizuku" : result.replaceFirst("^ERR:", ""));
+        throw new RuntimeException(result == null ? "Không nhận được phản hồi từ Shizuku" : result.replaceFirst("^ERR:", ""));
     }
 
     private void completeInstallFromStagingResult(
@@ -2728,9 +2731,9 @@ public final class PatchEngine {
         ed.apply();
 
         if (legacyDone) {
-            log("[OK] Hoﾃn t蘯･t (ch蘯ｿ ﾄ黛ｻ・b蘯｣n cﾅｩ): ﾄ妥｣ ghi " + countText.replace(':', '/') + " file.");
+            log("[OK] Hoàn tất (chế độ bản cũ): đã ghi " + countText.replace(':', '/') + " file.");
         } else {
-            log("[OK] Hoﾃn t蘯･t! ﾄ静｣ cﾃi ﾄ黛ｺｷt thﾃnh cﾃｴng " + countText + " file Vi盻㏄ hﾃｳa + xﾃ｡c minh SHA-256.");
+            log("[OK] Hoàn tất! Đã cài đặt thành công " + countText + " file Việt hóa + xác minh SHA-256.");
         }
 
         setBusy(false);
@@ -2738,15 +2741,15 @@ public final class PatchEngine {
         probeGameAsync();
         refreshCacheSizeAsync();
         String doneMsg = legacyDone
-                ? ("ﾄ静｣ ghi " + countText.replace(':', '/') + " file. Cﾃ｡c file l盻㌘h CRC ﾄ妥｣ ﾄ柁ｰ盻｣c gi盻ｯ nguyﾃｪn b蘯｣n g盻祖; backup g盻祖 v蘯ｫn ﾄ黛ｺｧy ﾄ黛ｻｧ.")
-                : "ﾄ静｣ sao lﾆｰu b蘯｣n g盻祖 an toﾃn vﾃ chﾃｩp xong toﾃn b盻・file Vi盻㏄ hﾃｳa (ﾄ妥｣ xﾃ｡c minh SHA-256).";
+                ? ("Đã ghi " + countText.replace(':', '/') + " file. Các file lệch CRC đã được giữ nguyên bản gốc; backup gốc vẫn đầy đủ.")
+                : "Đã sao lưu bản gốc an toàn và chép xong toàn bộ file Việt hóa (đã xác minh SHA-256).";
         showDialog(new DialogModel(
                 "success_launch",
-                "Cﾃi ﾄ黛ｺｷt Vi盻㏄ hﾃｳa thﾃnh cﾃｴng",
-                doneMsg + "\n\nB蘯｡n cﾃｳ th盻・m盻・game ngay bﾃ｢y gi盻・",
-                "M盻・Game Ngay",
+                "Cài đặt Việt hóa thành công",
+                doneMsg + "\n\nBạn có thể mở game ngay bây giờ.",
+                "Mở Game Ngay",
                 null,
-                "ﾄ静ｳng",
+                "Đóng",
                 this::launchGame,
                 null
         ));
@@ -2762,7 +2765,7 @@ public final class PatchEngine {
     ) {
         if (busy) return;
         if (!isBackendReady()) {
-            toast("Shizuku chﾆｰa s蘯ｵn sﾃng.");
+            toast("Shizuku chưa sẵn sàng.");
             return;
         }
         setBusy(true);
@@ -2780,24 +2783,24 @@ public final class PatchEngine {
 
                     if (!BaselineRecoveryHelper.matchesSizeAndSha(cleanFile, expSize, srcSha)) {
                         String url = BaselineRecoveryHelper.buildCdnFileUrl(rel);
-                        log("ﾄ紳ng t蘯｣i file g盻祖 s蘯｡ch (" + (i + 1) + "/" + missingFiles.size() + "): "
+                        log("Đang tải file gốc sạch (" + (i + 1) + "/" + missingFiles.size() + "): "
                                 + fileName + " (" + formatMb(expSize) + ")...");
-                        downloadFile(url, cleanFile, expSize, "T蘯｣i g盻祖 s蘯｡ch " + fileName);
-                        setProgressUi(true, 95, "ﾄ紳ng ki盻ノ tra SHA-256 file g盻祖 " + fileName + "...");
+                        downloadFile(url, cleanFile, expSize, "Tải gốc sạch " + fileName);
+                        setProgressUi(true, 95, "Đang kiểm tra SHA-256 file gốc " + fileName + "...");
                         if (!BaselineRecoveryHelper.matchesSizeAndSha(cleanFile, expSize, srcSha)) {
                             cleanFile.delete();
-                            throw new RuntimeException("File t蘯｣i t盻ｫ Yostar CDN khﾃｴng kh盻孅 SHA-256 chu蘯ｩn ("
-                                    + fileName + "). Vui lﾃｲng Verify tﾃi nguyﾃｪn trong game.");
+                            throw new RuntimeException("File tải từ Yostar CDN không khớp SHA-256 chuẩn ("
+                                    + fileName + "). Vui lòng Verify tài nguyên trong game.");
                         }
                     }
                 }
 
-                log("ﾄ紳ng ﾄ妥ｳng game n蘯ｿu cﾃｲn ch蘯｡y ng蘯ｧm...");
+                log("Đang đóng game nếu còn chạy ngầm...");
                 backendForceStopGame(GAME_PKG);
                 String gf = getGameFilesDir();
 
                 if (restoreOnly) {
-                    setProgressUi(true, 97, "ﾄ紳ng khﾃｴi ph盻･c file g盻祖 s蘯｡ch...");
+                    setProgressUi(true, 97, "Đang khôi phục file gốc sạch...");
                     JSONObject rPlan = new JSONObject(manifestJson);
                     rPlan.put("_restore_only", true);
                     String res = backendInstallFromStaging(staging.getAbsolutePath(), gf, rPlan.toString());
@@ -2809,16 +2812,16 @@ public final class PatchEngine {
                     }
                     deleteRecursive(staging);
                     clearInstalledPrefs();
-                    log("[OK] ﾄ静｣ t蘯｣i & khﾃｴi ph盻･c b蘯｣n g盻祖 JP s蘯｡ch t盻ｫ Yostar CDN.");
+                    log("[OK] Đã tải & khôi phục bản gốc JP sạch từ Yostar CDN.");
                     setBusy(false);
                     setProgressUi(false, 0, "");
                     probeGameAsync();
                     refreshCacheSizeAsync();
-                    toast("ﾄ静｣ khﾃｴi ph盻･c v盻・b蘯｣n g盻祖 JP");
+                    toast("Đã khôi phục về bản gốc JP");
                     return;
                 }
 
-                setProgressUi(true, 97, "ﾄ紳ng lﾆｰu backup s蘯｡ch & cﾃi ti蘯ｿp Vi盻㏄ hﾃｳa...");
+                setProgressUi(true, 97, "Đang lưu backup sạch & cài tiếp Việt hóa...");
                 String res = backendInstallFromStaging(staging.getAbsolutePath(), gf, manifestJson);
                 if (res == null || !res.startsWith("OK:")) {
                     throw new RuntimeException(BaselineRecoveryHelper.formatBackendError(res));
@@ -2826,10 +2829,10 @@ public final class PatchEngine {
                 completeInstallFromStagingResult(staging, res, labelVer, expectedZipSha, manifestJson);
             } catch (Throwable t) {
                 deleteRecursive(staging);
-                log("[L盻擁] " + (restoreOnly ? "Khﾃｴi ph盻･c CDN: " : "S盻ｭa g盻祖 & Cﾃi ti蘯ｿp: ") + t.getMessage());
+                log("[Lỗi] " + (restoreOnly ? "Khôi phục CDN: " : "Sửa gốc & Cài tiếp: ") + t.getMessage());
                 setBusy(false);
                 setProgressUi(false, 0, "");
-                toast("L盻擁: " + t.getMessage());
+                toast("Lỗi: " + t.getMessage());
                 refreshCacheSizeAsync();
             }
         });
@@ -2859,7 +2862,7 @@ public final class PatchEngine {
     public void confirmRestore() {
         if (busy || !isBackendReady()) return;
         if (!hasAnyViInstalled()) {
-            toast("Game ﾄ疎ng 盻・b蘯｣n g盻祖 JP, khﾃｴng cﾃｳ d盻ｯ li盻㎡ Vi盻㏄ hﾃｳa ﾄ黛ｻ・khﾃｴi ph盻･c.");
+            toast("Game đang ở bản gốc JP, không có dữ liệu Việt hóa để khôi phục.");
             return;
         }
         boolean dynActive = lastDynamicProbe != null && lastDynamicProbe.optBoolean("active", false);
@@ -2886,11 +2889,11 @@ public final class PatchEngine {
             if (dynBakOk) {
                 showDialog(new DialogModel(
                         "restore_confirm",
-                        "Khﾃｴi ph盻･c b蘯｣n g盻祖 JP?",
-                        "Thao tﾃ｡c nﾃy s蘯ｽ khﾃｴi ph盻･c cﾃ｡c file g盻祖 t盻ｫ b蘯｣n sao lﾆｰu Vi盻㏄ hﾃｳa ﾄ雪ｻ冢g ﾄ黛ｻ・g盻｡ Vi盻㏄ hﾃｳa hoﾃn toﾃn.",
-                        "Khﾃｴi ph盻･c",
+                        "Khôi phục bản gốc JP?",
+                        "Thao tác này sẽ khôi phục các file gốc từ bản sao lưu Việt hóa Động để gỡ Việt hóa hoàn toàn.",
+                        "Khôi phục",
                         null,
-                        "H盻ｧy",
+                        "Hủy",
                         this::runRestore,
                         null
                 ));
@@ -2901,13 +2904,13 @@ public final class PatchEngine {
                 final File restoreStaging = new File(appContext.getExternalFilesDir(null), "staging_cdn_restore");
                 showDialog(new DialogModel(
                         "repair_cdn_restore",
-                        "Thi蘯ｿu b蘯｣n sao lﾆｰu g盻祖 ﾄ雪ｻ冢g",
-                        "B盻・sao lﾆｰu ﾄ雪ｻ冢g trﾃｪn mﾃ｡y b盻・thi蘯ｿu ho蘯ｷc h盻熟g.\n\nB蘯｡n cﾃｳ th盻・t蘯｣i l蘯｡i " + cdnItems.size()
-                                + " file g盻祖 s蘯｡ch t盻ｫ mﾃ｡y ch盻ｧ Yostar JP (~" + formatMb(sumManifestSizes(cdnItems))
-                                + ", ki盻ノ tra SHA-256) ﾄ黛ｻ・khﾃｴi ph盻･c v盻・nguyﾃｪn b蘯｣n JP.",
-                        "T蘯｣i g盻祖 CDN & Khﾃｴi ph盻･c",
+                        "Thiếu bản sao lưu gốc Động",
+                        "Bộ sao lưu Động trên máy bị thiếu hoặc hỏng.\n\nBạn có thể tải lại " + cdnItems.size()
+                                + " file gốc sạch từ máy chủ Yostar JP (~" + formatMb(sumManifestSizes(cdnItems))
+                                + ", kiểm tra SHA-256) để khôi phục về nguyên bản JP.",
+                        "Tải gốc CDN & Khôi phục",
                         null,
-                        "H盻ｧy",
+                        "Hủy",
                         () -> downloadCleanBaselineAndProceed(restoreStaging, currentPlanJson, cdnItems, "", "", true),
                         null
                 ));
@@ -2915,9 +2918,9 @@ public final class PatchEngine {
             }
             showDialog(new DialogModel(
                     "info",
-                    "Thi蘯ｿu b蘯｣n sao lﾆｰu g盻祖 ﾄ雪ｻ冢g",
-                    "Phﾃ｡t hi盻㌻ ﾄ疎ng cﾃi Vi盻㏄ hﾃｳa ﾄ雪ｻ冢g nhﾆｰng b盻・sao lﾆｰu g盻祖 b盻・thi蘯ｿu ho蘯ｷc h盻熟g.\n\nVui lﾃｲng dﾃｹng tﾃｭnh nﾄハg Verify / Repair trong game ﾄ黛ｻ・t蘯｣i l蘯｡i file g盻祖.",
-                    "ﾄ静｣ hi盻ブ", "Nh蘯ｯn bﾃ｡o l盻擁", null, null, this::openSupportWithLog
+                    "Thiếu bản sao lưu gốc Động",
+                    "Phát hiện đang cài Việt hóa Động nhưng bộ sao lưu gốc bị thiếu hoặc hỏng.\n\nVui lòng dùng tính năng Verify / Repair trong game để tải lại file gốc.",
+                    "Đã hiểu", "Nhắn báo lỗi", null, null, this::openSupportWithLog
             ));
             return;
         }
@@ -2934,13 +2937,13 @@ public final class PatchEngine {
                 final File restoreStaging = new File(appContext.getExternalFilesDir(null), "staging_cdn_restore");
                 showDialog(new DialogModel(
                         "repair_cdn_restore",
-                        "Thi蘯ｿu b蘯｣n sao lﾆｰu g盻祖 (" + cdnItems.size() + " file)",
-                        "Cﾃｳ " + cdnItems.size() + " file ﾄ妥｣ ch盻穎h s盻ｭa nhﾆｰng chﾆｰa cﾃｳ b蘯｣n sao lﾆｰu g盻祖 trﾃｪn mﾃ｡y.\n\n"
-                                + "B蘯｡n cﾃｳ th盻・t蘯｣i l蘯｡i ﾄ妥ｺng " + cdnItems.size() + " file g盻祖 s蘯｡ch t盻ｫ Yostar JP CDN (~"
-                                + formatMb(sumManifestSizes(cdnItems)) + ", ki盻ノ tra SHA-256) ﾄ黛ｻ・khﾃｴi ph盻･c nguyﾃｪn b蘯｣n JP.",
-                        "T蘯｣i g盻祖 CDN & Khﾃｴi ph盻･c",
-                        bak > 0 ? ("Khﾃｴi ph盻･c ph蘯ｧn cﾃｳ backup (" + bak + ")") : null,
-                        "ﾄ静ｳng",
+                        "Thiếu bản sao lưu gốc (" + cdnItems.size() + " file)",
+                        "Có " + cdnItems.size() + " file đã chỉnh sửa nhưng chưa có bản sao lưu gốc trên máy.\n\n"
+                                + "Bạn có thể tải lại đúng " + cdnItems.size() + " file gốc sạch từ Yostar JP CDN (~"
+                                + formatMb(sumManifestSizes(cdnItems)) + ", kiểm tra SHA-256) để khôi phục nguyên bản JP.",
+                        "Tải gốc CDN & Khôi phục",
+                        bak > 0 ? ("Khôi phục phần có backup (" + bak + ")") : null,
+                        "Đóng",
                         () -> downloadCleanBaselineAndProceed(restoreStaging, currentPlanJson, cdnItems, "", "", true),
                         bak > 0 ? this::runRestore : null
                 ));
@@ -2948,25 +2951,25 @@ public final class PatchEngine {
             }
             showDialog(new DialogModel(
                     "info",
-                    "Chﾆｰa cﾃｳ ﾄ黛ｻｧ b蘯｣n sao lﾆｰu g盻祖 (" + Math.max(0, bak) + "/" + total + ")",
-                    "Khﾃｴng tﾃｬm th蘯･y ﾄ黛ｻｧ b蘯｣n sao lﾆｰu g盻祖 trﾃｪn mﾃ｡y.\n\nHﾃ｣y m盻・game vﾃ dﾃｹng tﾃｭnh nﾄハg Verify / Repair tﾃi nguyﾃｪn ﾄ黛ｻ・t蘯｣i l蘯｡i file g盻祖.",
-                    "ﾄ静｣ hi盻ブ", "Nh蘯ｯn bﾃ｡o l盻擁", null, null, this::openSupportWithLog
+                    "Chưa có đủ bản sao lưu gốc (" + Math.max(0, bak) + "/" + total + ")",
+                    "Không tìm thấy đủ bản sao lưu gốc trên máy.\n\nHãy mở game và dùng tính năng Verify / Repair tài nguyên để tải lại file gốc.",
+                    "Đã hiểu", "Nhắn báo lỗi", null, null, this::openSupportWithLog
             ));
             return;
         }
 
         String restoreDesc = legacyInstalled
-                ? ("Ch蘯ｿ ﾄ黛ｻ・b蘯｣n cﾅｩ: khﾃｴi ph盻･c cﾃ｡c file cﾃｳ backup h盻｣p l盻・(" + Math.max(0, bak) + "/" + total + ").")
+                ? ("Chế độ bản cũ: khôi phục các file có backup hợp lệ (" + Math.max(0, bak) + "/" + total + ").")
                 : (mismatch > 0
-                ? "Phﾃ｡t hi盻㌻ " + mismatch + " file l盻㌘h chu蘯ｩn nhﾆｰng ﾄ妥｣ cﾃｳ sao lﾆｰu g盻祖 s蘯｡ch. Thao tﾃ｡c nﾃy s蘯ｽ khﾃｴi ph盻･c l蘯｡i nguyﾃｪn b蘯｣n ti蘯ｿng Nh蘯ｭt."
-                : "Thao tﾃ｡c nﾃy s蘯ｽ tr蘯｣ l蘯｡i cﾃ｡c file g盻祖 ban ﾄ黛ｺｧu t盻ｫ b蘯｣n sao lﾆｰu ﾄ黛ｻ・g盻｡ Vi盻㏄ hﾃｳa.");
+                ? "Phát hiện " + mismatch + " file lệch chuẩn nhưng đã có sao lưu gốc sạch. Thao tác này sẽ khôi phục lại nguyên bản tiếng Nhật."
+                : "Thao tác này sẽ trả lại các file gốc ban đầu từ bản sao lưu để gỡ Việt hóa.");
         showDialog(new DialogModel(
                 "restore_confirm",
-                "Khﾃｴi ph盻･c b蘯｣n g盻祖 JP?",
+                "Khôi phục bản gốc JP?",
                 restoreDesc,
-                "Khﾃｴi ph盻･c",
+                "Khôi phục",
                 null,
-                "H盻ｧy",
+                "Hủy",
                 this::runRestore,
                 null
         ));
@@ -2976,14 +2979,14 @@ public final class PatchEngine {
         boolean dynProbed = lastDynamicProbe != null && lastDynamicProbe.optBoolean("active", false);
         boolean dynDeblurProbed = lastDynamicDeblurProbe != null && (lastDynamicDeblurProbe.optBoolean("active", false) || lastDynamicDeblurProbe.optBoolean("partial", false));
         if (!dynProbed && !dynDeblurProbed && currentPlanJson.isEmpty()) {
-            toast("Ch?a c? manifest android-deployment-vi.json ?? kh?i ph?c.");
+            toast("Chưa có manifest android-deployment-vi.json để khôi phục.");
             return;
         }
         setBusy(true);
         workerExecutor.execute(() -> {
             try {
                 backendForceStopGame(GAME_PKG);
-                setProgressUi(true, 50, "?ang kh?i ph?c b?n g?c...");
+                setProgressUi(true, 50, "Đang khôi phục bản gốc...");
                 String gf = getGameFilesDir();
                 int totalRestored = 0;
                 String lastErr = null;
@@ -3019,19 +3022,19 @@ public final class PatchEngine {
                     ShizukuShellBackend.clearDynamicDeblurState(gf);
                 }
                 if (totalRestored <= 0) {
-                    throw new RuntimeException(lastErr != null ? lastErr : "Kh?ng c? file sao l?u h?p l? ?? kh?i ph?c.");
+                    throw new RuntimeException(lastErr != null ? lastErr : "Không có file sao lưu hợp lệ để khôi phục.");
                 }
                 clearInstalledPrefs();
-                log("[OK] ﾄ静｣ khﾃｴi ph盻･c b蘯｣n g盻祖 JP (" + totalRestored + " file) vﾃ xﾃ｡c minh SHA-256 thﾃnh cﾃｴng.");
+                log("[OK] Đã khôi phục bản gốc JP (" + totalRestored + " file) và xác minh SHA-256 thành công.");
                 setBusy(false);
                 setProgressUi(false, 0, "");
                 probeGameAsync();
-                toast("ﾄ静｣ khﾃｴi ph盻･c v盻・b蘯｣n g盻祖 JP");
+                toast("Đã khôi phục về bản gốc JP");
             } catch (Throwable t) {
-                log("[L盻擁] Khﾃｴi ph盻･c: " + t.getMessage());
+                log("[Lỗi] Khôi phục: " + t.getMessage());
                 setBusy(false);
                 setProgressUi(false, 0, "");
-                toast("L盻擁: " + t.getMessage());
+                toast("Lỗi: " + t.getMessage());
             }
         });
     }
@@ -3242,7 +3245,7 @@ public final class PatchEngine {
                 }
             }
             if (dest.exists()) dest.delete();
-            if (!tmp.renameTo(dest)) throw new RuntimeException("Khﾃｴng lﾆｰu ﾄ柁ｰ盻｣c file t蘯｣i v盻・");
+            if (!tmp.renameTo(dest)) throw new RuntimeException("Không lưu được file tải về.");
         } finally {
             conn.disconnect();
         }
