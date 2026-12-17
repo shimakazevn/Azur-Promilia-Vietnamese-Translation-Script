@@ -3273,40 +3273,56 @@ public final class PatchEngine {
         File parent = dest.getParentFile();
         if (parent != null && !parent.exists()) parent.mkdirs();
         File tmp = new File(parent, dest.getName() + ".dl");
-        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
-        conn.setInstanceFollowRedirects(true);
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(30000);
-        conn.setRequestProperty("User-Agent", "AzurPromiliaVIMobile/" + BuildConfig.VERSION_NAME);
-        try {
-            int code = conn.getResponseCode();
-            if (code >= 400) throw new RuntimeException("HTTP " + code);
-            long total = conn.getContentLengthLong();
-            if (total <= 0) total = fallbackTotal;
-            byte[] buf = new byte[262144];
-            long readSum = 0;
-            long lastUi = 0;
-            try (InputStream is = new BufferedInputStream(conn.getInputStream());
-                 FileOutputStream fos = new FileOutputStream(tmp)) {
-                int n;
-                while ((n = is.read(buf)) > 0) {
-                    fos.write(buf, 0, n);
-                    readSum += n;
-                    long now = System.currentTimeMillis();
-                    if (now - lastUi > 160) {
-                        lastUi = now;
-                        int pct = total > 0 ? (int) Math.min(99, (readSum * 100L) / total) : 0;
-                        String msg = String.format(Locale.ROOT, "%s: %.1f / %.1f MB (%d%%)",
-                                label, readSum / (1024.0 * 1024.0),
-                                total > 0 ? total / (1024.0 * 1024.0) : 0.0, pct);
-                        setProgressUi(true, pct, msg);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            long existing = tmp.isFile() ? tmp.length() : 0L;
+            HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setInstanceFollowRedirects(true);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(30000);
+            conn.setRequestProperty("User-Agent", "AzurPromiliaVIMobile/" + BuildConfig.VERSION_NAME);
+            if (existing > 0) {
+                conn.setRequestProperty("Range", "bytes=" + existing + "-");
+            }
+            try {
+                int code = conn.getResponseCode();
+                if (code == 416 && attempt == 0 && existing > 0) {
+                    tmp.delete();
+                    continue;
+                }
+                if (code >= 400) throw new RuntimeException("HTTP " + code);
+                boolean append = (existing > 0 && code == 206);
+                long cl = conn.getContentLengthLong();
+                long total = (append && cl > 0) ? (existing + cl) : (cl > 0 ? cl : fallbackTotal);
+                long startBytes = append ? existing : 0L;
+                long readSum = startBytes;
+                long tStart = System.currentTimeMillis();
+                long lastUi = 0;
+                byte[] buf = new byte[262144];
+                try (InputStream is = new BufferedInputStream(conn.getInputStream());
+                     FileOutputStream fos = new FileOutputStream(tmp, append)) {
+                    int n;
+                    while ((n = is.read(buf)) > 0) {
+                        fos.write(buf, 0, n);
+                        readSum += n;
+                        long now = System.currentTimeMillis();
+                        if (now - lastUi > 160) {
+                            lastUi = now;
+                            int pct = total > 0 ? (int) Math.min(99, (readSum * 100L) / total) : 0;
+                            double secs = Math.max(0.2, (now - tStart) / 1000.0);
+                            double mbps = Math.max(0.0, (readSum - startBytes) / (1048576.0 * secs));
+                            String msg = String.format(Locale.ROOT, "%s: %.1f / %.1f MB (%.1f MB/s · %d%%)",
+                                    label, readSum / 1048576.0,
+                                    total > 0 ? total / 1048576.0 : 0.0, mbps, pct);
+                            setProgressUi(true, pct, msg);
+                        }
                     }
                 }
+                if (dest.exists()) dest.delete();
+                if (!tmp.renameTo(dest)) throw new RuntimeException("Không lưu được file tải về.");
+                return;
+            } finally {
+                conn.disconnect();
             }
-            if (dest.exists()) dest.delete();
-            if (!tmp.renameTo(dest)) throw new RuntimeException("Không lưu được file tải về.");
-        } finally {
-            conn.disconnect();
         }
     }
 

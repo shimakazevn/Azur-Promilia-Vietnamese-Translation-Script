@@ -48,7 +48,7 @@
     {
       "path": "payload-vi/jp_game/.res/raw_base_package/BundleFiles/jx6sv45xnelh5uybj6la.r",
       "size": 137370959,
-      "sha256": "d040a623a01d2f5729c1a04198cf0b13893bc7f3da2dd0bf0618f4d1a5c219a1"
+      "sha256": "b98906fc35235b2e012950db073814018628fcab9d2f2ac1e92c7a8a7107ddc8"
     },
     {
       "path": "payload-vi/jp_game/.res/raw_streaming_package/BundleFiles/ttypd50tazjh4xccces30a.r",
@@ -147,8 +147,8 @@
     },
     {
       "path": "tools/jp-deployment-vi.json",
-      "size": 54151,
-      "sha256": "285df9eef2a5fb5419d0b79c64a21061bdaa0725dc0b8e4c3bbd125a167b18ba"
+      "size": 54320,
+      "sha256": "643906d8b70f4605feb54187ceab13f780d24f62187c23dddc47b34899e9947e"
     },
     {
       "path": "tools/language.json",
@@ -167,8 +167,8 @@
     },
     {
       "path": "tools/tw-deployment-vi.json",
-      "size": 9261,
-      "sha256": "c3bc5d989d78c492ec9d51097c8ec5435d434aefa1d4a9afc99e79e877580926"
+      "size": 9428,
+      "sha256": "0bc5f788a8da80e42c8760322f0e96ebba08b25b1dc91cd97596b2a1fb5fef9a"
     },
     {
       "path": "使用说明.txt",

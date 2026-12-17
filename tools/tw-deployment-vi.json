@@ -10,7 +10,7 @@
     {
       "relative_path": ".res/raw_base_package/BundleFiles/zlgauh4ec2yiowr6wvzwia.r",
       "source_sha256": "df5007ca49dab77ec914ee50b2f9cf437cd0484325a34a7f69e2a544d3f064f0",
-      "target_sha256": "fd0d8136d5df77b30f78423be65e58bab4e926644a7d17d3857c7bf36a13d255",
+      "target_sha256": "5558a9dc0466467544b0df8ea1f6c3c813c25699c57ea9da50c0dcf90dbd28f5",
       "size": 138985536,
       "crc32": 3616129346,
       "preserve_external_changes": false
@@ -18,7 +18,7 @@
     {
       "relative_path": ".res/raw_streaming_package/BundleFiles/cjuhrz0p4vlz2qvj70t1ig.r",
       "source_sha256": "86e662f91a0023ba47a9b4f37be133e7cef40358a8d77d042151b6fde42a6143",
-      "target_sha256": "d3ea16ea817b24edc8e4ad314daffb2e90bce9a6f9e9042131f550160a8eb4bc",
+      "target_sha256": "2c52490e85607a91cf49501957be37536aa1ce2ce8dc92ee0b2cd7d98c031039",
       "size": 37339979,
       "crc32": 74394317,
       "preserve_external_changes": false
@@ -283,5 +283,11 @@
     }
   ],
   "readonly_files": [],
-  "runtime_login_verified": false
+  "runtime_login_verified": false,
+  "content_build": {
+    "raw_base_package": "3464812",
+    "raw_streaming_package": "3464812",
+    "default_package": "3464812",
+    "static_package": "3060618"
+  }
 }

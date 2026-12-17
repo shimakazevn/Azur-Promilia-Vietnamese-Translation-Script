@@ -27,6 +27,8 @@ sys.path.insert(0, str(HERE.parent / "crc"))
 import vi_codec as V  # noqa: E402
 import crcchain as C  # noqa: E402
 from crcpatch import patch_crc  # noqa: E402
+sys.path.insert(0, str(REPO / "tools"))
+from normalize_names_vi import apply_glossary  # noqa: E402
 
 LIVE = Path(r"E:\YostarGames\AZUPRO_JP\AzurPromiliaJP_Data")
 WORK = Path(r"C:\Users\Shimakaze\.gemini\antigravity\brain\6277206b-4249-4355-8158-74755c1fe94b\scratch\vi_build")
@@ -152,7 +154,7 @@ def sanitize_translations(work_dir: Path | None = None, new_ver: str | None = "3
         for p in ph_re.findall(src):
             if p not in vi:
                 return src
-        return vi
+        return apply_glossary(src, vi)
 
     for idx, src in enumerate(ast_unique):
         if str(idx) in ast_vi_raw:

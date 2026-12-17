@@ -10,7 +10,7 @@
       "kind": "raw_pack",
       "size": 137370959,
       "source_sha256": "d7952b0a59729d201bdda6c9422f62058e1c0d9ce1a8abde1beec1747bc56651",
-      "target_sha256": "d040a623a01d2f5729c1a04198cf0b13893bc7f3da2dd0bf0618f4d1a5c219a1",
+      "target_sha256": "b98906fc35235b2e012950db073814018628fcab9d2f2ac1e92c7a8a7107ddc8",
       "crc32": 1349256034,
       "manifest": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_35107086.bytes",
       "segments": [
@@ -2198,5 +2198,11 @@
   "language": "vi",
   "status": "ready",
   "payload_root": "payload-vi",
-  "target_note": "All 11 JP 35107086/3510739 Vietnamese payload files are built and verified (exact size + CRC32 + segment CRC32)."
+  "target_note": "All 11 JP 35107086/3510739 Vietnamese payload files are built and verified (exact size + CRC32 + segment CRC32).",
+  "content_build": {
+    "raw_base_package": "35107086",
+    "raw_streaming_package": "35107086",
+    "default_package": "3510739",
+    "static_package": "3075915"
+  }
 }

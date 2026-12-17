@@ -488,6 +488,8 @@ def main():
                     'sha256': sha256(tw_zip),
                     'url': f'{base_dl}/{tw_zip.name}',
                 }
+                if isinstance(tw_plan.get('content_build'), dict):
+                    tw_obj['content_build'] = tw_plan['content_build']
 
             payload_rows = sorted(
                 f"{item['relative_path'].replace(chr(92), '/')}:{item['target_sha256'].lower()}\n"
@@ -527,6 +529,8 @@ def main():
                 'sha256': sha256(az_zip),
                 'url': f'{base_dl}/{az_zip.name}',
             }
+            if isinstance(android_plan.get('content_build'), dict):
+                android_obj['content_build'] = android_plan['content_build']
             perf_plan_path = ROOT / 'tools' / 'android-perf-vi.json'
             perf_payload_dir = ROOT / 'payload-vi' / 'android_perf'
             if perf_plan_path.is_file() and perf_payload_dir.is_dir():
@@ -643,6 +647,8 @@ def main():
                 f"va Uncensored dong (fix giai ma LZ4 + khop ban live 35107083)."
             ),
         }
+        if isinstance(jp_plan.get('content_build'), dict):
+            latest['jp_content_build'] = jp_plan['content_build']
         if 'dict_jp' in dict_objs:
             latest['dict_jp'] = dict_objs['dict_jp']
         if 'dict_tw' in dict_objs:

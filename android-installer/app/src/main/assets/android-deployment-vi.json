@@ -11,7 +11,7 @@
       "relative_path": "raw_base_package/BundleFiles/oqkncjfvnkdt4pbj3sy5g.r",
       "size": 134707994,
       "source_sha256": "864ec3557810b93bdfb06baca02e308aca99d5bb271d91b534063bf42255c6e6",
-      "target_sha256": "e11ec51e72bd32901d3f01297ac87624fef8b169e42ed9e61cffa2d064577914",
+      "target_sha256": "457f3182ee3b9711a3e97fdfa8ccf8897539077a44e11801d477ab4f5aca7148",
       "crc32": 1303174613,
       "manifest": "raw_base_package/ManifestFiles/0release_raw_base_package_35107083.bytes",
       "segments": [
@@ -1781,5 +1781,11 @@
         }
       ]
     }
-  ]
+  ],
+  "content_build": {
+    "raw_base_package": "35107083",
+    "raw_streaming_package": "35107083",
+    "default_package": "3510736",
+    "static_package": "2929638"
+  }
 }

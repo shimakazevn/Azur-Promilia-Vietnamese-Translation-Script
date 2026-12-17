@@ -36,7 +36,7 @@ namespace AzurPromiliaVIInstaller
         public const string ReleaseLatestJsonUrl = "https://github.com/" + RepoSlug + "/releases/latest/download/latest-vi.json";
         public const string LatestJsonUrl = "https://raw.githubusercontent.com/" + RepoSlug + "/main/latest-vi.json";
         public const string ReleasesApiUrl = "https://api.github.com/repos/" + RepoSlug + "/releases/latest";
-        public const string CurrentInstallerVersion = "v1.0.34";
+        public const string CurrentInstallerVersion = "v1.0.35";
         public const string MessengerSupportUrl = "https://m.me/104012065482041";
         public static readonly string AppDataDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -333,6 +333,29 @@ namespace AzurPromiliaVIInstaller
             if (string.IsNullOrEmpty(dataRoot)) return "";
             string resDir = Path.Combine(dataRoot, ".res");
             if (!Directory.Exists(resDir)) return "";
+            try
+            {
+                // Prefer raw_base_package version first so split-version default_package does not shadow raw packs
+                string rawBaseMf = Path.Combine(resDir, "raw_base_package", "ManifestFiles");
+                if (Directory.Exists(rawBaseMf))
+                {
+                    long rbBest = -1;
+                    string rbBestStr = "";
+                    foreach (string f in Directory.GetFiles(rawBaseMf, "0release_raw_base_package_*.bytes"))
+                    {
+                        string name = Path.GetFileNameWithoutExtension(f);
+                        var m = System.Text.RegularExpressions.Regex.Match(name, @"^0release_raw_base_package_(\d+)$");
+                        long v;
+                        if (m.Success && long.TryParse(m.Groups[1].Value, out v) && v > rbBest)
+                        {
+                            rbBest = v;
+                            rbBestStr = m.Groups[1].Value;
+                        }
+                    }
+                    if (!string.IsNullOrEmpty(rbBestStr)) return rbBestStr;
+                }
+            }
+            catch { }
             long best = -1;
             string bestStr = "";
             try
@@ -1193,24 +1216,46 @@ namespace AzurPromiliaVIInstaller
             InitTls();
             string temp = destPath + ".part";
             Directory.CreateDirectory(Path.GetDirectoryName(destPath));
-            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
-            req.Method = "GET";
-            req.UserAgent = "AzurPromilia-VI-Setup/1.0";
-            req.Timeout = 30000;
-            req.ReadWriteTimeout = 60000;
-            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
-            using (Stream input = resp.GetResponseStream())
-            using (FileStream output = File.Create(temp))
+            for (int attempt = 0; attempt < 2; attempt++)
             {
-                long total = resp.ContentLength;
-                byte[] buf = new byte[1024 * 128];
-                long received = 0;
-                int read;
-                while ((read = input.Read(buf, 0, buf.Length)) > 0)
+                long existing = File.Exists(temp) ? new FileInfo(temp).Length : 0;
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "GET";
+                req.UserAgent = "AzurPromilia-VI-Setup/1.0";
+                req.Timeout = 30000;
+                req.ReadWriteTimeout = 60000;
+                if (existing > 0) req.AddRange(existing);
+                try
                 {
-                    output.Write(buf, 0, read);
-                    received += read;
-                    if (onProgress != null) onProgress(received, total);
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    {
+                        bool append = (existing > 0 && resp.StatusCode == HttpStatusCode.PartialContent);
+                        long total = append && resp.ContentLength > 0 ? existing + resp.ContentLength : resp.ContentLength;
+                        long received = append ? existing : 0;
+                        using (Stream input = resp.GetResponseStream())
+                        using (FileStream output = new FileStream(temp, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None))
+                        {
+                            byte[] buf = new byte[1024 * 128];
+                            int read;
+                            while ((read = input.Read(buf, 0, buf.Length)) > 0)
+                            {
+                                output.Write(buf, 0, read);
+                                received += read;
+                                if (onProgress != null) onProgress(received, total);
+                            }
+                        }
+                    }
+                    break;
+                }
+                catch (WebException wex)
+                {
+                    HttpWebResponse errResp = wex.Response as HttpWebResponse;
+                    if (attempt == 0 && errResp != null && (int)errResp.StatusCode == 416 && File.Exists(temp))
+                    {
+                        try { File.Delete(temp); } catch { }
+                        continue;
+                    }
+                    throw;
                 }
             }
             if (File.Exists(destPath)) File.Delete(destPath);
@@ -2570,11 +2615,15 @@ namespace AzurPromiliaVIInstaller
 
             string zipPath = Path.Combine(Config.CacheRoot, dlName);
             Log("Đang tải " + dlName + " (" + (dlSize / 1048576.0).ToString("0.0") + " MB)...");
+            var dlWatch = System.Diagnostics.Stopwatch.StartNew();
+            long dlBaseBytes = File.Exists(zipPath + ".part") ? new FileInfo(zipPath + ".part").Length : 0;
             Helpers.DownloadFileWithProgress(dlUrl, zipPath, (rec, tot) =>
             {
                 int pct = tot > 0 ? (int)Math.Min(100, rec * 100 / tot) : 0;
-                SetProgress(pct, string.Format("Đang tải gói Việt hóa... {0}% ({1:0.0} / {2:0.0} MB)",
-                    pct, rec / 1048576.0, Math.Max(tot, rec) / 1048576.0));
+                double secs = Math.Max(0.2, dlWatch.Elapsed.TotalSeconds);
+                double mbps = Math.Max(0.0, (rec - dlBaseBytes) / (1048576.0 * secs));
+                SetProgress(pct, string.Format("Đang tải gói Việt hóa... {0}% ({1:0.0} / {2:0.0} MB · {3:0.1} MB/s)",
+                    pct, rec / 1048576.0, Math.Max(tot, rec) / 1048576.0, mbps));
             });
 
             if (!string.IsNullOrEmpty(dlSha))
