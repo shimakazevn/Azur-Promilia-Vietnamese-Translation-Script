@@ -1850,22 +1850,13 @@ public final class PatchEngine {
             return;
         }
         boolean ddPartial = dd != null && dd.optBoolean("partial", false);
-        JSONObject u = lastUncensoredProbe;
-        int uOn = u != null ? u.optInt("vi_count", 0) : 0;
-        int uTot = u != null ? u.optInt("total", 0) : 0;
-        boolean staticPartial = uTot > 0 && uOn > 0 && uOn < uTot;
         boolean staticMatch = "match".equals(lastProbe != null ? lastProbe.optString("version_state", "") : "");
         String uncPlanJson = getUncensoredPlanJson();
-        // A version mismatch or a half-applied state (e.g. 5/6) must use the dynamic
-        // deblur path: the static apply keeps skipping CRC-mismatched packs and leaves
-        // the toggle stuck. The dynamic path finds target packs from the live manifest.
-        if (!staticMatch || ddPartial || staticPartial || uncPlanJson.isEmpty()) {
+        if (!staticMatch || ddPartial || uncPlanJson.isEmpty()) {
             String det = lastProbe != null ? lastProbe.optString("detected_version", "") : "";
-            if (ddPartial || staticPartial) {
-                String partialDesc = ddPartial
-                        ? "động " + dd.optInt("on_count", 0) + "/" + dd.optInt("total", 0)
-                        : "tĩnh " + uOn + "/" + uTot;
-                log("[Uncensored] Trạng thái bật dở (" + partialDesc + ") — dùng luồng động để hoàn tất/khôi phục.");
+            if (ddPartial) {
+                log("[Uncensored] Trạng thái động bật dở (" + dd.optInt("on_count", 0) + "/" + dd.optInt("total", 0)
+                        + ") — dùng luồng động để hoàn tất/khôi phục.");
             }
             runDynamicDeblurApply(det);
             return;
@@ -1926,28 +1917,6 @@ public final class PatchEngine {
                 } catch (Throwable ignored) {
                 }
 
-                // Also clear a STATIC half-applied state (e.g. 5/6): restore any files
-                // that have a valid backup. Files without a backup were never patched
-                // and are skipped by restoreFromBackup, so this is safe. Starting from
-                // originals keeps the dynamic state complete and makes a later toggle
-                // off restore every pack.
-                try {
-                    JSONObject u = lastUncensoredProbe;
-                    if (u != null && u.optInt("vi_count", 0) > 0) {
-                        String staticPlan = getUncensoredPlanJson();
-                        if (!staticPlan.isEmpty()) {
-                            String cleared = backendRestoreFromBackup(gf, staticPlan);
-                            if (cleared != null && cleared.startsWith("OK:")) {
-                                log("[Uncensored động] Đã khôi phục bản tĩnh cũ (" + cleared.substring(3)
-                                        + " file) trước khi bật động.");
-                            } else {
-                                log("[Uncensored động] Không dọn được bản tĩnh cũ (" + cleared + ") — bỏ qua.");
-                            }
-                        }
-                    }
-                } catch (Throwable ignored) {
-                }
-
                 File mfLocal = new File(staging, "manifest.bytes");
                 boolean gotMf = ShizukuShellBackend.copyPackageManifestToLocal(gf, "default_package", ver, mfLocal);
                 if (!gotMf || !mfLocal.isFile()) {
@@ -1972,49 +1941,67 @@ public final class PatchEngine {
                 JSONArray stateFiles = new JSONArray();
                 int patchedPacks = 0;
                 int patchedSegments = 0;
+                int packErrors = 0;
 
                 backendForceStopGame(GAME_PKG);
 
                 for (int i = 0; i < existing.size(); i++) {
                     String rel = existing.get(i);
                     String relUnderRes = rel.startsWith(".res/") ? rel.substring(5) : rel;
-                    setProgressUi(true, 20 + (int) ((i * 60L) / Math.max(1, existing.size())), "Đang patch " + (i + 1) + "/" + existing.size() + "...");
                     File localSrc = new File(staging, "src_" + i + ".r");
                     File localOut = new File(staging, "out_" + i + ".r");
-                    ShizukuShellBackend.copyGameRelativeToLocal(gf, rel, localSrc);
-                    String origSha = sha256File(localSrc);
-                    byte[] srcBytes;
-                    try (FileInputStream fis = new FileInputStream(localSrc)) { srcBytes = readAllBytes(fis); }
-                    long origCrc = DynamicDeblurPatcher.computeCrc32(srcBytes, 0, srcBytes.length);
+                    try {
+                        setProgressUi(true, 20 + (int) ((i * 60L) / Math.max(1, existing.size())), "Đang patch " + (i + 1) + "/" + existing.size() + "...");
+                        ShizukuShellBackend.copyGameRelativeToLocal(gf, rel, localSrc);
+                        String origSha = sha256File(localSrc);
+                        byte[] srcBytes;
+                        try (FileInputStream fis = new FileInputStream(localSrc)) { srcBytes = readAllBytes(fis); }
+                        long origCrc = DynamicDeblurPatcher.computeCrc32(srcBytes, 0, srcBytes.length);
 
-                    DynamicDeblurPatcher.PackPatchResult pr = DynamicDeblurPatcher.patchPackBytes(srcBytes, DynamicDeblurPatcher.ensureKeyLoadedForCaller());
-                    if (pr.patchedSegments == 0) {
+                        DynamicDeblurPatcher.PackPatchResult pr = DynamicDeblurPatcher.patchPackBytes(srcBytes, DynamicDeblurPatcher.ensureKeyLoadedForCaller());
+                        if (pr.patchedSegments == 0) {
+                            log("[Dynamic Uncensored] Bỏ qua " + relUnderRes + " (không chứa segment mục tiêu).");
+                            continue;
+                        }
+                        if (pr.bytes.length != srcBytes.length || DynamicDeblurPatcher.computeCrc32(pr.bytes, 0, pr.bytes.length) != origCrc) {
+                            throw new RuntimeException("Kiểm tra size/CRC32 sau patch thất bại: " + rel);
+                        }
+                        try (FileOutputStream fos = new FileOutputStream(localOut)) { fos.write(pr.bytes); }
+                        String tgtSha = sha256File(localOut);
+
+                        ShizukuShellBackend.installDynamicDeblurFile(gf, ver, relUnderRes, localSrc, localOut, origSha, localOut.length(), tgtSha);
+
+                        JSONObject rec = new JSONObject();
+                        rec.put("relative_path", relUnderRes);
+                        rec.put("size", localOut.length());
+                        rec.put("crc32", origCrc & 0xFFFFFFFFL);
+                        rec.put("source_sha256", origSha);
+                        rec.put("target_sha256", tgtSha);
+                        stateFiles.put(rec);
+                        patchedPacks++;
+                        patchedSegments += pr.patchedSegments;
+                        log("[Dynamic Uncensored] Đã patch " + relUnderRes + " (" + pr.patchedSegments + " segment).");
+                    } catch (Throwable packErr) {
+                        packErrors++;
+                        log("[Dynamic Uncensored] Bỏ qua pack lỗi " + relUnderRes + ": " + packErr.getMessage());
+                    } finally {
                         localSrc.delete();
-                        continue;
+                        localOut.delete();
                     }
-                    if (pr.bytes.length != srcBytes.length || DynamicDeblurPatcher.computeCrc32(pr.bytes, 0, pr.bytes.length) != origCrc) {
-                        throw new RuntimeException("Kiểm tra size/CRC32 sau patch thất bại: " + rel);
-                    }
-                    try (FileOutputStream fos = new FileOutputStream(localOut)) { fos.write(pr.bytes); }
-                    String tgtSha = sha256File(localOut);
-
-                    ShizukuShellBackend.installDynamicDeblurFile(gf, ver, relUnderRes, localSrc, localOut, origSha, localOut.length(), tgtSha);
-
-                    JSONObject rec = new JSONObject();
-                    rec.put("relative_path", relUnderRes);
-                    rec.put("size", localOut.length());
-                    rec.put("crc32", origCrc & 0xFFFFFFFFL);
-                    rec.put("source_sha256", origSha);
-                    rec.put("target_sha256", tgtSha);
-                    stateFiles.put(rec);
-                    patchedPacks++;
-                    patchedSegments += pr.patchedSegments;
-                    log("[Dynamic Uncensored] Đã patch " + relUnderRes + " (" + pr.patchedSegments + " segment).");
-                    localSrc.delete();
-                    localOut.delete();
                 }
 
-                if (patchedPacks == 0) throw new RuntimeException("Không có pack nào được patch (đã bật hoặc không tìm thấy MonoBehaviour mục tiêu).");
+                if (patchedPacks == 0) {
+                    if (packErrors == 0) {
+                        log("[Uncensored động] Không có thay đổi mới trên bản #" + ver + " (các pack đã sạch hoặc không có target).");
+                    } else {
+                        log("[Uncensored động] Không patch được pack nào trên bản #" + ver + " (" + packErrors + " lỗi) — giữ nguyên trạng thái hiện tại.");
+                    }
+                    setBusy(false);
+                    setProgressUi(false, 100, "");
+                    probeGameAsync();
+                    toast("Uncensored không khả dụng hoặc đã bật sẵn trên #" + ver + ".");
+                    return;
+                }
 
                 state.put("files", stateFiles);
                 state.put("patched_packs", patchedPacks);

@@ -281,7 +281,7 @@ final class DynamicDeblurPatcher {
         synchronized (KEY_LOCK) {
             if (deblurKey != null) return deblurKey;
         }
-        throw new IOException("Thi?u DEBLUR_KEY. App ph?i g?i DynamicDeblurPatcher.loadEnv(...) l?c kh?i ??ng.");
+        throw new IOException("Thiếu DEBLUR_KEY. App phải gọi DynamicDeblurPatcher.loadEnv(...) lúc khởi động.");
     }
 
     static byte[] ensureKeyLoadedForCaller() throws IOException { return ensureKeyLoaded(); }
@@ -520,7 +520,7 @@ final class DynamicDeblurPatcher {
             // magic
             readFully(din, u4, 4);
             long magic = u32leL(u4, 0);
-            if (magic != 0x594F4FL) throw new IOException("Manifest kh?ng ??ng ??nh d?ng YooAsset.");
+            if (magic != 0x594F4FL) throw new IOException("Manifest không đúng định dạng YooAsset.");
 
             // strings: file_ver, 5 strings
             skipString(din, u4);
@@ -609,7 +609,7 @@ final class DynamicDeblurPatcher {
         int off = 0;
         while (off < n) {
             int r = in.read(buf, off, n - off);
-            if (r < 0) throw new IOException("EOF khi ??c manifest");
+            if (r < 0) throw new IOException("EOF khi đọc manifest");
             off += r;
         }
     }
@@ -713,11 +713,8 @@ final class DynamicDeblurPatcher {
                         byteHigh += b;
                     }
                 }
-                pos = c.pos;
-                indexState = c.idx;
-                pos += byteHigh;
-                if (pos < count) {
-                    c = new Cursor(pos, indexState);
+                c.pos += byteHigh;
+                if (c.pos < count) {
                     decryptByte(buf, c);
                     if (c.pos < count) decryptByte(buf, c);
                     if (byteLow == 0xF) {
@@ -726,9 +723,9 @@ final class DynamicDeblurPatcher {
                             b = decryptByte(buf, c);
                         }
                     }
-                    pos = c.pos;
-                    indexState = c.idx;
                 }
+                pos = c.pos;
+                indexState++;
             }
             return buf;
         }
@@ -752,49 +749,6 @@ final class DynamicDeblurPatcher {
             int indexState = blockIndex;
             while (offset < plain.length) {
                 Cursor c = new Cursor(offset, indexState);
-                int token = encryptOne(plain, outBuf, inv, c);
-                int high = (token >>> 4) & 0xF;
-                int low = token & 0xF;
-                if (high == 15) {
-                    int v = 255;
-                    while (v == 255 && c.pos < plain.length) {
-                        v = encryptOne(plain, outBuf, inv, c);
-                        high += v;
-                    }
-                }
-                c.pos += high;
-                if (c.pos < plain.length) {
-                    encryptOne(plain, outBuf, inv, c);
-                    if (c.pos < plain.length) encryptOne(plain, outBuf, inv, c);
-                    if (low == 15) {
-                        int v = 255;
-                        while (v == 255 && c.pos < plain.length) {
-                            v = encryptOne(plain, outBuf, inv, c);
-                        }
-                    }
-                }
-                offset = c.pos;
-                indexState = c.idx + 0; // keep same counter domain as decrypt
-                indexState = indexState - 0; // no-op
-                indexState = indexState - (c.idx - c.idx);
-                indexState = blockIndex + (indexState - blockIndex);
-                // The original logic increments index once per outer loop iteration (curIdx was local and not written back except index++).
-                indexState = blockIndex + ((offset == plain.length) ? 0 : 0);
-                // Fix: mirror C# exactly: index++ per while iteration
-                // We'll restructure below by tracking index separately.
-                break; // restructure
-            }
-            // Re-implement cleanly mirroring C#
-            return encryptBlockClean(plain, blockIndex, inv);
-        }
-
-        private byte[] encryptBlockClean(byte[] plain, int blockIndex, int[] inv) {
-            byte[] outBuf = Arrays.copyOf(plain, plain.length);
-            int offset = 0;
-            int indexState = blockIndex;
-            while (offset < plain.length) {
-                int idx = indexState;
-                Cursor c = new Cursor(offset, idx);
                 int token = encryptOne(plain, outBuf, inv, c);
                 int high = (token >>> 4) & 0xF;
                 int low = token & 0xF;
@@ -1535,7 +1489,7 @@ final class DynamicDeblurPatcher {
                 blkMetaC.add(chunkLen);
                 blkMetaF.add(0);
             } else {
-                byte[] encBlk = (dec != null) ? dec.encryptBlockClean(comp, biIdx, buildInv(dec.index)) : comp;
+                byte[] encBlk = (dec != null) ? dec.encryptBlock(comp, biIdx) : comp;
                 compBlocks.add(encBlk);
                 blkMetaU.add(chunkLen);
                 blkMetaC.add(encBlk.length);
@@ -1722,9 +1676,9 @@ final class DynamicDeblurPatcher {
                 File p = new File(dr, rel.replace('/', File.separatorChar));
                 if (p.isFile() && sha256File(p).equalsIgnoreCase(tgtSha)) on++;
             }
-            if (on == tot) return "?ang B?T (??ng " + on + "/" + tot + ")";
-            if (on == 0) return "?ang T?T (??ng 0/" + tot + ")";
-            return "B?t m?t ph?n (??ng " + on + "/" + tot + ")";
+            if (on == tot) return "Đang BẬT (Động " + on + "/" + tot + ")";
+            if (on == 0) return "Đang TẮT (Động 0/" + tot + ")";
+            return "Bật một phần (Động " + on + "/" + tot + ")";
         } catch (Throwable t) {
             return null;
         }
@@ -1765,10 +1719,10 @@ final class DynamicDeblurPatcher {
         }
         if (rels.isEmpty()) throw new IOException("Khong tim thay file .r nao chua cai dat Uncensored trong " + dataRoot);
 
-        if (log != null) log.log("[Dynamic Uncensored] Resource #" + detectedVer + " - t?m th?y " + rels.size() + " pack c?n x? l?...");
+        if (log != null) log.log("[Dynamic Uncensored] Resource #" + detectedVer + " - tìm thấy " + rels.size() + " pack cần xử lý...");
 
         File bkRoot = new File(dataRoot, ".vi-dynamic-deblur-backup-" + (detectedVer.isEmpty() ? "unknown" : detectedVer));
-        if (!bkRoot.exists() && !bkRoot.mkdirs() && !bkRoot.isDirectory()) throw new IOException("Kh?ng t?o ???c th? m?c backup: " + bkRoot);
+        if (!bkRoot.exists() && !bkRoot.mkdirs() && !bkRoot.isDirectory()) throw new IOException("Không tạo được thư mục backup: " + bkRoot);
 
         JSONArray stateFiles = new JSONArray();
         int patchedPacks = 0;
@@ -1790,7 +1744,7 @@ final class DynamicDeblurPatcher {
             if (pr.patchedSegments == 0) continue;
 
             if (pr.bytes.length != srcBytes.length || computeCrc32(pr.bytes, 0, pr.bytes.length) != origCrc) {
-                throw new IOException("Ki?m tra size/CRC32 sau patch ??ng th?t b?i: " + rel);
+                throw new IOException("Kiểm tra size/CRC32 sau patch động thất bại: " + rel);
             }
 
             if (!bk.isFile()) {
@@ -1812,11 +1766,11 @@ final class DynamicDeblurPatcher {
             rec.put("source_sha256", origSha);
             rec.put("target_sha256", tgtSha);
             stateFiles.put(rec);
-            if (log != null) log.log("[Dynamic Uncensored] ?? patch " + rel + " (" + pr.patchedSegments + " segment, CRC32 kh?p 100%).");
+            if (log != null) log.log("[Dynamic Uncensored] Đã patch " + rel + " (" + pr.patchedSegments + " segment, CRC32 khớp 100%).");
         }
 
         if (patchedPacks == 0) {
-            throw new IOException("Kh?ng c? pack n?o ???c patch (?? b?t ho?c kh?ng t?m th?y MonoBehaviour m?c ti?u).");
+            throw new IOException("Không có pack nào được patch (đã bật hoặc không tìm thấy MonoBehaviour mục tiêu).");
         }
 
         JSONObject state = new JSONObject();
@@ -1852,9 +1806,9 @@ final class DynamicDeblurPatcher {
                 String srcSha = d.optString("source_sha256", "");
                 File target = new File(dataRoot, rel.replace('/', File.separatorChar));
                 File bk = new File(bkRoot, rel.replace('/', File.separatorChar));
-                if (!bk.isFile()) throw new IOException("Thi?u file sao l?u deblur ??ng: " + bk);
+                if (!bk.isFile()) throw new IOException("Thiếu file sao lưu deblur động: " + bk);
                 String bkSha = sha256File(bk);
-                if (!bkSha.equalsIgnoreCase(srcSha)) throw new IOException("File sao l?u deblur ??ng b? h?ng: " + bk);
+                if (!bkSha.equalsIgnoreCase(srcSha)) throw new IOException("File sao lưu deblur động bị hỏng: " + bk);
 
                 String curSha = target.isFile() ? sha256File(target) : "";
                 if (!curSha.equalsIgnoreCase(srcSha)) {
@@ -1862,7 +1816,7 @@ final class DynamicDeblurPatcher {
                     writeAllBytesAtomic(target, bkBytes);
                     restored++;
                 }
-                if (log != null) log.log("[Dynamic Uncensored] ?? kh?i ph?c: " + rel);
+                if (log != null) log.log("[Dynamic Uncensored] Đã khôi phục: " + rel);
             }
         }
         // remove state file

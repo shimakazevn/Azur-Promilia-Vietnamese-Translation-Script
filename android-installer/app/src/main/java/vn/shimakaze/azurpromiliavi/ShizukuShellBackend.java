@@ -975,7 +975,7 @@ final class ShizukuShellBackend {
                 origSha.toLowerCase(Locale.ROOT), patchedSha.toLowerCase(Locale.ROOT), Long.toString(expSize));
         String out = r.stdout.trim();
         if (r.exitCode != 0 || !out.endsWith("OK")) {
-            throw new IOException("Ghi file Uncensored ??ng th?t b?i (" + relUnderRes + "): " + (!out.isEmpty() ? out : r.stderr.trim()));
+            throw new IOException("Ghi file Uncensored động thất bại (" + relUnderRes + "): " + (!out.isEmpty() ? out : r.stderr.trim()));
         }
     }
 
@@ -1091,7 +1091,7 @@ final class ShizukuShellBackend {
     static String restoreDynamicBackup(String gameFilesDir) {
         try {
             JSONObject st = readDynamicState(gameFilesDir);
-            if (st == null) return "ERR:Kh?ng t?m th?y tr?ng th?i Vi?t h?a ??ng ?? kh?i ph?c.";
+            if (st == null) return "ERR:Không tìm thấy trạng thái Việt hóa động để khôi phục.";
             String ver = st.optString("resource_version", "");
             List<String[]> pairs = new ArrayList<>();
             pairs.add(new String[]{st.optString("pool_rel", ""), st.optString("pool_source_sha256", "")});
@@ -1113,7 +1113,7 @@ final class ShizukuShellBackend {
                 if (pair[0].isEmpty() || pair[1].isEmpty()) continue;
                 ExecResult vr = exec("sh", "-c", verifyScript, "sh", gameFilesDir, ver, pair[0], pair[1].toLowerCase(Locale.ROOT));
                 if (vr.exitCode != 0 || !vr.stdout.trim().equals("OK")) {
-                    return "ERR:Thi?u ho?c h?ng file sao l?u ??ng: " + pair[0];
+                    return "ERR:Thiếu hoặc hỏng file sao lưu động: " + pair[0];
                 }
             }
 
@@ -1154,7 +1154,7 @@ final class ShizukuShellBackend {
                 + "echo 'OK'\n";
         ExecResult r = exec("sh", "-c", script, "sh", gameFilesDir, b64);
         if (r.exitCode != 0 || !r.stdout.trim().endsWith("OK")) {
-            throw new IOException("Kh?ng l?u ???c dynamic deblur state JSON: " + r.stderr);
+            throw new IOException("Không lưu được dynamic deblur state JSON: " + r.stderr);
         }
     }
 
@@ -1215,7 +1215,7 @@ final class ShizukuShellBackend {
     static String restoreDynamicDeblurBackup(String gameFilesDir) {
         try {
             JSONObject st = readDynamicDeblurState(gameFilesDir);
-            if (st == null) return "ERR:Kh?ng t?m th?y tr?ng th?i Uncensored ??ng ?? kh?i ph?c.";
+            if (st == null) return "ERR:Không tìm thấy trạng thái Uncensored động để khôi phục.";
             String ver = st.optString("resource_version", "");
             JSONArray files = st.optJSONArray("files");
             if (files == null || files.length() == 0) {
@@ -1234,7 +1234,7 @@ final class ShizukuShellBackend {
                 if (rel.isEmpty() || srcSha.isEmpty()) continue;
                 ExecResult vr = exec("sh", "-c", verifyScript, "sh", gameFilesDir, ver, rel, srcSha);
                 if (vr.exitCode != 0 || !vr.stdout.trim().equals("OK")) {
-                    return "ERR:Thi?u ho?c h?ng file sao l?u Uncensored ??ng: " + rel;
+                    return "ERR:Thiếu hoặc hỏng file sao lưu Uncensored động: " + rel;
                 }
             }
             String restoreScript = "set -e\n"
@@ -1256,7 +1256,7 @@ final class ShizukuShellBackend {
                 if (rel.isEmpty() || srcSha.isEmpty()) continue;
                 ExecResult rr = exec("sh", "-c", restoreScript, "sh", gameFilesDir, ver, rel, srcSha);
                 if (rr.exitCode != 0 || !rr.stdout.trim().equals("OK")) {
-                    return "ERR:Kh?i ph?c Uncensored ??ng th?t b?i: " + rel;
+                    return "ERR:Khôi phục Uncensored động thất bại: " + rel;
                 }
                 restored++;
             }
