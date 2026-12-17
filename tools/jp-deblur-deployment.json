@@ -2,7 +2,7 @@
   "format": 1,
   "region": "jp",
   "game_version": "1.0.2",
-  "resource_version": "3421686",
+  "resource_version": "35107086",
   "files": [
     {
       "relative_path": "StreamingAssets/.res/default_package/6ffhq8vxxcxhajv2smenba.r",
@@ -45,12 +45,12 @@
       "target_sha256": "9caefb623fd6b64b62156117df33b8b01385ca45cd1589f890ce5a3e7bb9d550"
     },
     {
-      "relative_path": ".res/default_package/BundleFiles/kjkcy7qhxv0vbyvy8yhcja.r",
+      "relative_path": ".res/default_package/BundleFiles/fxlvyaevlmgddxfkpvhla.r",
       "kind": "bundle_container",
-      "size": 5196079,
-      "crc32": 3177680274,
-      "source_sha256": "aa8b9e7280e915a8c3637b83512c9fba2ae23395cf470b01b3ddb8129df8ff49",
-      "target_sha256": "f83ce1917fd0523223cde5e424b33ac825719f5227c1cfcaa97b0425fe6955f4"
+      "size": 5196026,
+      "crc32": 3616821460,
+      "source_sha256": "36e4c9999da82e7f96b59dff626f390c0b6aca0ceb2994897704b65f74df21dc",
+      "target_sha256": "eb866254c9b64626f57256b699c010dd0179c6f7503b1b30ac5317cf52c6a750"
     }
   ],
   "readonly_files": [],

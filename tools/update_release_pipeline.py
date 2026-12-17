@@ -1957,6 +1957,10 @@ def load_pc_manifests(pc_data: Path, ver: str) -> dict[str, dict]:
     for pkg in ("raw_base_package", "raw_streaming_package", "default_package"):
         mp = pc_data / f".res/{pkg}/ManifestFiles/0release_{pkg}_{ver}.bytes"
         if not mp.is_file():
+            latest_ver = detect_latest_manifest_ver(pc_data / f".res/{pkg}/ManifestFiles", pkg)
+            if latest_ver:
+                mp = pc_data / f".res/{pkg}/ManifestFiles/0release_{pkg}_{latest_ver}.bytes"
+        if not mp.is_file():
             raise FileNotFoundError(f"Missing PC manifest: {mp}")
         manifests[pkg] = C.parse(mp)
         cache_dir = SCRATCH / "pc" / ver
