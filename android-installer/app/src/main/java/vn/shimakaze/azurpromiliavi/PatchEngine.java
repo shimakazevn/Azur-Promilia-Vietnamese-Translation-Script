@@ -650,7 +650,7 @@ public final class PatchEngine {
             toast("Game đã Việt hóa. Hãy Khôi phục bản gốc trước khi cài gói .ZIP khác.");
             return;
         }
-        withVersionGate(() -> installOfflineZip(uri), false);
+        withVersionGate(() -> installOfflineZip(uri), false, false);
     }
 
     private boolean hasAnyViInstalled() {
@@ -1086,7 +1086,17 @@ public final class PatchEngine {
         return ShizukuShellBackend.restoreFromBackup(gameFilesDir, json);
     }
 
-    private void withVersionGate(final Runnable onProceed, final boolean offerDynamic) {
+    /**
+     * Gate static-install flows behind a game resource-version probe.
+     *
+     * For localization installs (autoDynamicOnMismatch = true), a version mismatch is
+     * no longer a hard block. The probe only reports "older"/"newer" when the manifest
+     * exists, its hash matches and there are no .vitmp/.dl/.partial temp files, so the
+     * game data is complete in those cases and we switch straight to dynamic
+     * localization. "updating"/"unreadable" keep the blocking dialog.
+     */
+    private void withVersionGate(final Runnable onProceed, final boolean offerDynamic,
+                                 final boolean autoDynamicOnMismatch) {
         if (busy) return;
         if (!isBackendReady()) {
             toast("Shizuku chưa sẵn sàng.");
@@ -1105,6 +1115,17 @@ public final class PatchEngine {
                 mainHandler.post(() -> {
                     if ("match".equals(state)) {
                         onProceed.run();
+                        return;
+                    }
+                    // A different resource version does NOT mean a broken game. The
+                    // probe only reports older/newer when the manifest is complete and
+                    // hash-verified, with no temp download files, so patch the live
+                    // version dynamically instead of blocking the user.
+                    if (autoDynamicOnMismatch && ("older".equals(state) || "newer".equals(state))) {
+                        log("[VersionGate] Game #" + det + " (" + state + ") khác bản tĩnh #" + sup
+                                + " — tự động chuyển sang Việt hóa Động.");
+                        toast("Game #" + det + " khác bản tĩnh — đang dùng Việt hóa Động.");
+                        startDynamicInstall(det);
                         return;
                     }
                     if ("newer".equals(state)) {
@@ -1628,7 +1649,7 @@ public final class PatchEngine {
     }
 
     public void toggleInGamePerfMod() {
-        withVersionGate(this::toggleInGamePerfModInternal, false);
+        withVersionGate(this::toggleInGamePerfModInternal, false, false);
     }
 
     private void toggleInGamePerfModInternal() {
@@ -1828,10 +1849,24 @@ public final class PatchEngine {
             runDynamicDeblurRestore();
             return;
         }
+        boolean ddPartial = dd != null && dd.optBoolean("partial", false);
+        JSONObject u = lastUncensoredProbe;
+        int uOn = u != null ? u.optInt("vi_count", 0) : 0;
+        int uTot = u != null ? u.optInt("total", 0) : 0;
+        boolean staticPartial = uTot > 0 && uOn > 0 && uOn < uTot;
         boolean staticMatch = "match".equals(lastProbe != null ? lastProbe.optString("version_state", "") : "");
         String uncPlanJson = getUncensoredPlanJson();
-        if (!staticMatch || uncPlanJson.isEmpty()) {
+        // A version mismatch or a half-applied state (e.g. 5/6) must use the dynamic
+        // deblur path: the static apply keeps skipping CRC-mismatched packs and leaves
+        // the toggle stuck. The dynamic path finds target packs from the live manifest.
+        if (!staticMatch || ddPartial || staticPartial || uncPlanJson.isEmpty()) {
             String det = lastProbe != null ? lastProbe.optString("detected_version", "") : "";
+            if (ddPartial || staticPartial) {
+                String partialDesc = ddPartial
+                        ? "động " + dd.optInt("on_count", 0) + "/" + dd.optInt("total", 0)
+                        : "tĩnh " + uOn + "/" + uTot;
+                log("[Uncensored] Trạng thái bật dở (" + partialDesc + ") — dùng luồng động để hoàn tất/khôi phục.");
+            }
             runDynamicDeblurApply(det);
             return;
         }
@@ -1875,6 +1910,43 @@ public final class PatchEngine {
                 deleteRecursive(staging);
                 if (!staging.mkdirs() && !staging.isDirectory()) throw new RuntimeException("Không tạo được thư mục tạm staging_deblur.");
                 setProgressUi(true, 10, "Đang đọc manifest game để tìm pack Uncensored...");
+
+                // Clear any previous dynamic-deblur state first. A partial state (5/6)
+                // would otherwise leave already-patched packs in place and the next
+                // pass would skip them, so re-apply always starts from clean originals.
+                try {
+                    if (ShizukuShellBackend.readDynamicDeblurState(gf) != null) {
+                        String cleared = ShizukuShellBackend.restoreDynamicDeblurBackup(gf);
+                        if (cleared != null && cleared.startsWith("OK:")) {
+                            log("[Uncensored động] Đã dọn trạng thái cũ (" + cleared.substring(3) + " file) trước khi bật lại.");
+                        } else {
+                            log("[Uncensored động] Không dọn được trạng thái cũ (" + cleared + ") — patch trên file hiện tại.");
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+
+                // Also clear a STATIC half-applied state (e.g. 5/6): restore any files
+                // that have a valid backup. Files without a backup were never patched
+                // and are skipped by restoreFromBackup, so this is safe. Starting from
+                // originals keeps the dynamic state complete and makes a later toggle
+                // off restore every pack.
+                try {
+                    JSONObject u = lastUncensoredProbe;
+                    if (u != null && u.optInt("vi_count", 0) > 0) {
+                        String staticPlan = getUncensoredPlanJson();
+                        if (!staticPlan.isEmpty()) {
+                            String cleared = backendRestoreFromBackup(gf, staticPlan);
+                            if (cleared != null && cleared.startsWith("OK:")) {
+                                log("[Uncensored động] Đã khôi phục bản tĩnh cũ (" + cleared.substring(3)
+                                        + " file) trước khi bật động.");
+                            } else {
+                                log("[Uncensored động] Không dọn được bản tĩnh cũ (" + cleared + ") — bỏ qua.");
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
 
                 File mfLocal = new File(staging, "manifest.bytes");
                 boolean gotMf = ShizukuShellBackend.copyPackageManifestToLocal(gf, "default_package", ver, mfLocal);
@@ -2078,7 +2150,7 @@ public final class PatchEngine {
             toast("Đã cài đặt Việt hóa bản mới nhất. Bấm Khôi phục gốc nếu muốn gỡ/cài lại.");
             return;
         }
-        withVersionGate(this::startOnlineInstallInternal, true);
+        withVersionGate(this::startOnlineInstallInternal, true, true);
     }
 
     private void startOnlineInstallInternal() {

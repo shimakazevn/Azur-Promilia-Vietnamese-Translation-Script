@@ -638,7 +638,9 @@ def main():
             'notes': (
                 f"{args.version}: Cap nhat Viet hoa tuong thich ban game moi. "
                 f"JP PC ({jp_res_ver}, kem Uncensored dong), Android JP ({an_res_ver}, kem Perf & Uncensored dong), "
-                f"TW PC ({tw_res_ver}, kem Launcher & Uncensored)."
+                f"TW PC ({tw_res_ver}, kem Launcher & Uncensored). "
+                f"Android: su loi chan cai khi game lech version (tu dong chuyen sang Viet hoa Dong) "
+                f"va Uncensored bi dac 5/6 (dung luong dong de hoan tat/khoi phuc)."
             ),
         }
         if 'dict_jp' in dict_objs:
