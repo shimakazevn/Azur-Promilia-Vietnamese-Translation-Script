@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import json
 from pathlib import Path
+import re
 import struct
 import sys
 
@@ -16,6 +17,7 @@ sys.path.insert(0, str(HERE))
 
 import vi_codec as V  # noqa: E402
 from build_vi_raw import read_table_index, sanitize_translations  # noqa: E402
+from normalize_names_vi import apply_glossary, load_manual_overrides  # noqa: E402
 
 
 VID1_MAGIC = b"VID1"
@@ -145,6 +147,7 @@ def build_tw_mapping() -> dict[str, str]:
     orig_rows = _table_rows(orig_table_path.read_bytes(), "cht")
     vi_rows = _table_rows(vi_table_path.read_bytes(), "cht")
 
+    ph_re = re.compile(r"\{[0-9]+\}|%[sd]|\\n")
     mapping: dict[str, str] = {}
     for rk, orig_kid in orig_rows.items():
         vi_kid = vi_rows.get(rk)
@@ -152,15 +155,28 @@ def build_tw_mapping() -> dict[str, str]:
             continue
         src = _str_at(op_plain, op_offs, orig_kid)
         vi = _str_at(vp_plain, vp_offs, vi_kid)
-        if src and vi and src != vi and src not in mapping:
-            mapping[src] = vi
+        if not src or not vi or not vi.strip() or src == vi or src in mapping:
+            continue
+        if any(p not in vi for p in ph_re.findall(src)):
+            continue
+        normalized = apply_glossary(src, vi)
+        if normalized and normalized != src:
+            mapping[src] = normalized
 
     extra_path = HERE / "tw_extra_vi.json"
     if extra_path.is_file():
         extra = json.loads(extra_path.read_text(encoding="utf-8-sig"))
         for k, v in extra.items():
-            if k and v and k != v and k not in mapping:
-                mapping[k] = v
+            if k and v and v.strip() and k != v and k not in mapping:
+                if any(p not in v for p in ph_re.findall(k)):
+                    continue
+                mapping[k] = apply_glossary(k, v)
+
+    for src, ov in load_manual_overrides("tw").items():
+        if ov == src:
+            mapping.pop(src, None)
+        elif ov.strip() and all(p in ov for p in ph_re.findall(src)):
+            mapping[src] = apply_glossary(src, ov)
 
     return mapping
 

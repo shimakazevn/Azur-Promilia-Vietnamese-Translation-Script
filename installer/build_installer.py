@@ -52,6 +52,9 @@ def main():
         f"/resource:{ENV_FILE},AzurPromiliaVI.mmap.env",
         f"/out:{OUT_EXE}",
         str(SRC),
+        str(HERE / "DownloadClient.cs"),
+        str(HERE / "ManifestInspector.cs"),
+        str(HERE / "SelfCheck.cs"),
         str(HERE / "DynamicRawPatcher.cs"),
         str(HERE / "DynamicDeblurPatcher.cs"),
     ]

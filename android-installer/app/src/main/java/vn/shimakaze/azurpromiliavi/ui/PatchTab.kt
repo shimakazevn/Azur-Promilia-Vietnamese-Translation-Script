@@ -64,6 +64,7 @@ fun PatchTab(
     onRestore: () -> Unit,
     onLaunchGame: () -> Unit,
     onCheckUpdates: () -> Unit,
+    onRunSelfCheck: () -> Unit,
     onSelectFps: (Int) -> Unit,
     onToggleThermal: (Boolean) -> Unit,
     onApplySystemPerf: (Int, Boolean) -> Unit,
@@ -179,6 +180,19 @@ fun PatchTab(
                 onClick = onCheckUpdates,
                 trailing = {
                     Text("Kiểm tra", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+                }
+            )
+
+            SettingDivider()
+
+            SettingItemRow(
+                icon = Icons.Outlined.Speed,
+                iconTint = MaterialTheme.colorScheme.primary,
+                title = "Chẩn đoán nhanh (Self-Check)",
+                subtitle = "Kiểm tra Shizuku, dung lượng, content_build & bản sao lưu",
+                onClick = onRunSelfCheck,
+                trailing = {
+                    Text("Chẩn đoán", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                 }
             )
 

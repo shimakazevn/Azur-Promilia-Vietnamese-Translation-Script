@@ -425,6 +425,7 @@ fun MainScreen(
                         onRestore = { engine.confirmRestore() },
                         onLaunchGame = { engine.launchGame() },
                         onCheckUpdates = { engine.triggerManualUpdateCheck() },
+                        onRunSelfCheck = { engine.runSelfCheckAsync() },
                         onSelectFps = { engine.setPerfFpsIdx(it) },
                         onToggleThermal = { engine.setPerfThermalUnlock(it) },
                         onApplySystemPerf = { f, t -> engine.applySystemPerfSettings(f, t) },

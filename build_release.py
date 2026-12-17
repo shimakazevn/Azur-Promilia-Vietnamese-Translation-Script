@@ -5,6 +5,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 
@@ -54,7 +55,7 @@ VI_CORE_NON_PAYLOAD_PATHS = [
 ]
 
 SOURCE_SUFFIXES = {
-    '.py', '.ps1', '.json', '.md', '.txt', '.bat', '.cs', '.java',
+    '.py', '.ps1', '.json', '.md', '.txt', '.bat', '.cs', '.java', '.kt',
     '.aidl', '.gradle', '.xml', '.properties', '.yml', '.yaml',
     '.jpg', '.mp4', '.mp3', '.ico',
 }
@@ -244,6 +245,18 @@ def verify_repo():
     return non_payload_checked, payload_count
 
 
+def _build_mirrors(filename: str, primary_url: str, repo_slug: str, mirror_base: str) -> list[str]:
+    mirrors = []
+    latest_dl = f'https://github.com/{repo_slug}/releases/latest/download/{filename}'
+    if latest_dl != primary_url:
+        mirrors.append(latest_dl)
+    if mirror_base:
+        m_url = f"{mirror_base.rstrip('/')}/{filename}"
+        if m_url != primary_url and m_url not in mirrors:
+            mirrors.append(m_url)
+    return mirrors
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--payload', type=Path, help='完整包中的 payload 文件夹')
@@ -251,6 +264,8 @@ def main():
     parser.add_argument('--version', default='v5')
     parser.add_argument('--language', choices=['zhcn', 'vi', 'en'], default='zhcn',
                         help='目标语言版本（默认 zhcn 保持原版完整行为）')
+    parser.add_argument('--mirror-base', default=os.environ.get('RELEASE_MIRROR_BASE', ''),
+                        help='Optional CDN/R2 mirror base URL for asset mirror_urls in latest-vi.json')
     parser.add_argument('--refresh-manifest', action='store_true', help='刷新 tools/package-files*.json 中非 payload 条目')
     parser.add_argument('--verify-repo', action='store_true', help='校验源码仓库清单、编码规则及 CRC 副本同步')
     args = parser.parse_args()
@@ -317,7 +332,7 @@ def main():
     for opt in ('.gitattributes', '使用说明.txt', 'CaiDat-Android-ADB.bat', 'latest-vi.json'):
         if (ROOT / opt).is_file():
             source_names.append(opt)
-    for folder in ('tools', 'CRC工具', 'tests', 'installer', 'android-installer'):
+    for folder in ('tools', 'CRC工具', 'tests', 'installer', 'android-installer', 'docs'):
         if (ROOT / folder).is_dir():
             source_names += source_tree_names(folder)
     sources = [(child(ROOT, name), name) for name in sorted(set(source_names))]
@@ -348,6 +363,7 @@ def main():
     if args.language == 'vi':
         repo_slug = 'shimakazevn/Azur-Promilia-Vietnamese-Translation-Script'
         base_dl = f'https://github.com/{repo_slug}/releases/download/{args.version}'
+        mirror_base = (args.mirror_base or '').strip()
 
         android_obj = None
         android_plan_path = ROOT / 'tools' / 'android-deployment-vi.json'
@@ -478,6 +494,7 @@ def main():
                     if tw_cat_tmp.exists():
                         tw_cat_tmp.unlink()
                 sums_items.append(tw_zip)
+                tw_url = f'{base_dl}/{tw_zip.name}'
                 tw_obj = {
                     'region': 'tw',
                     'resource_version': tw_plan.get('resource_version', '3273850'),
@@ -486,7 +503,8 @@ def main():
                     'filename': tw_zip.name,
                     'size': tw_zip.stat().st_size,
                     'sha256': sha256(tw_zip),
-                    'url': f'{base_dl}/{tw_zip.name}',
+                    'url': tw_url,
+                    'mirror_urls': _build_mirrors(tw_zip.name, tw_url, repo_slug, mirror_base),
                 }
                 if isinstance(tw_plan.get('content_build'), dict):
                     tw_obj['content_build'] = tw_plan['content_build']
@@ -520,6 +538,7 @@ def main():
                     'url': f'{base_dl}/{apk_dist.name}',
                 }
 
+            az_url = f'{base_dl}/{az_zip.name}'
             android_obj = {
                 'package_name': android_plan.get('package_name', 'com.Yostar.AzurpromiliaJP'),
                 'resource_version': android_plan.get('resource_version', '3283938'),
@@ -527,7 +546,8 @@ def main():
                 'filename': az_zip.name,
                 'size': az_zip.stat().st_size,
                 'sha256': sha256(az_zip),
-                'url': f'{base_dl}/{az_zip.name}',
+                'url': az_url,
+                'mirror_urls': _build_mirrors(az_zip.name, az_url, repo_slug, mirror_base),
             }
             if isinstance(android_plan.get('content_build'), dict):
                 android_obj['content_build'] = android_plan['content_build']
@@ -600,11 +620,13 @@ def main():
                 d_dst = output / d_name
                 shutil.copy2(d_src, d_dst)
                 sums_items.append(d_dst)
+                d_url = f'{base_dl}/{d_name}'
                 dict_objs[d_key] = {
                     'filename': d_name,
                     'size': d_dst.stat().st_size,
                     'sha256': sha256(d_dst),
-                    'url': f'{base_dl}/{d_name}',
+                    'url': d_url,
+                    'mirror_urls': _build_mirrors(d_name, d_url, repo_slug, mirror_base),
                 }
         if android_obj and 'dict_jp' in dict_objs:
             android_obj['dict'] = dict_objs['dict_jp']
@@ -616,12 +638,17 @@ def main():
         jp_bi_ver = str(jp_plan.get('builtin_version', '3075915'))
         an_res_ver = str(android_obj['resource_version']) if android_obj else '3283938'
         tw_res_ver = str(tw_obj['resource_version']) if tw_obj else '3273850'
+        full_url = f'{base_dl}/{full.name}'
         latest = {
             'schema_version': 1,
             'language': 'vi',
             'version': args.version,
+            'dict_version': args.version,
             'published_at': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             'repo': repo_slug,
+            'latest_mirrors': [
+                f'https://cdn.jsdelivr.net/gh/{repo_slug}@main/latest-vi.json',
+            ],
             'jp_resource_version': jp_res_ver,
             'jp_builtin_version': jp_bi_ver,
             'jp_launcher_version': '1.8.1',
@@ -631,7 +658,8 @@ def main():
                 'filename': full.name,
                 'size': full.stat().st_size,
                 'sha256': sha256(full),
-                'url': f'{base_dl}/{full.name}',
+                'url': full_url,
+                'mirror_urls': _build_mirrors(full.name, full_url, repo_slug, mirror_base),
             },
             'installer': {
                 'filename': setup_exe.name if setup_exe.is_file() else 'AzurPromilia-VI-Setup.exe',
@@ -640,11 +668,8 @@ def main():
                 'url': f'{base_dl}/AzurPromilia-VI-Setup.exe',
             },
             'notes': (
-                f"{args.version}: Cap nhat Viet hoa tuong thich ban game moi. "
-                f"JP PC ({jp_res_ver}, kem Uncensored dong), Android JP ({an_res_ver}, kem Perf & Uncensored dong), "
-                f"TW PC ({tw_res_ver}, kem Launcher & Uncensored). "
-                f"Android: sua loi chan cai khi game lech version (tu dong chuyen sang Viet hoa Dong) "
-                f"va Uncensored dong (fix giai ma LZ4 + khop ban live 35107083)."
+                f"{args.version}: Cap nhat Viet hoa tuong thich JP PC ({jp_res_ver}), Android JP ({an_res_ver}), TW PC ({tw_res_ver}). "
+                f"Ho tro Viet hoa Dong & Uncensored doc lap phien ban, theo doi content_build, mirror du phong va chan doan Self-Check."
             ),
         }
         if isinstance(jp_plan.get('content_build'), dict):

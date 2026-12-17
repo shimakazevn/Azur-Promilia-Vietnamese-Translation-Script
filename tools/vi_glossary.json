@@ -1,8 +1,23 @@
 {
   "schema_version": 1,
   "description": "Canonical Latin/Romaji character, hero, NPC, and lore names for Azur Promilia VI localization (eliminates Sino-Vietnamese / Hán Việt name drift).",
+  "banned_terms": [
+    "Hàn U U",
+    "Hàn Du Du",
+    "Bồng Bồng",
+    "Bối Bội",
+    "Bội Bội",
+    "Đồ Sơn Tiểu Ngọc",
+    "Đồ Sơn Tiểu Ngư",
+    "Tôn Sơn Tiểu Ngọc",
+    "Tố Sơn Tiểu Ngọc",
+    "Lan Hương Tử",
+    "Quách Tiểu Bảo",
+    "Metzger"
+  ],
   "rules": [
     {
+      "category": "hero",
       "canonical": "Han Youyou",
       "triggers": ["寒悠悠", "韓悠悠"],
       "variants": ["Hàn U U", "Hàn Du Du", "Kan Yuyu", "Han Youyou"],
@@ -10,6 +25,7 @@
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Pengpeng",
       "triggers": ["ポンポン", "芃芃"],
       "variants": ["Bồng Bồng", "Pong Pong", "Pongpong", "Ponpon"],
@@ -17,6 +33,7 @@
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Peipei",
       "triggers": ["ペイペイ", "佩佩"],
       "variants": ["Bội Bội", "Bối Bối", "Pei Pei", "Paypay", "Pay Pay"],
@@ -24,6 +41,7 @@
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Tushan Xiaoyu",
       "triggers": ["塗山小玉", "涂山小玉"],
       "variants": ["Đồ Sơn Tiểu Ngọc", "Đồ Sơn Tiểu Ngư", "Tôn Sơn Tiểu Ngọc", "Tố Sơn Tiểu Ngọc", "Toyama Kodama", "Tushan Xiaoyu"],
@@ -31,6 +49,7 @@
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Xiaoyu",
       "triggers": ["小玉"],
       "exclude_triggers": ["塗山小玉", "涂山小玉"],
@@ -39,6 +58,7 @@
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Lan Xiangzi",
       "triggers": ["蘭香子", "兰香子"],
       "variants": ["Lan Hương Tử", "Ran Kako"],
@@ -46,12 +66,14 @@
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Minamoto Chiyo",
       "triggers": ["源千代"],
       "variants": ["Nguyên Thiên Đại", "Genchiyo", "Minamoto Chiyo"],
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Chiyo",
       "triggers": ["千代"],
       "exclude_triggers": ["源千代"],
@@ -59,6 +81,7 @@
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Metsa",
       "triggers": ["メーツァ", "米砂"],
       "variants": ["Metzger", "Mễ Sa", "Metsa"],
@@ -66,36 +89,42 @@
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Terara",
       "triggers": ["テララ", "忒拉拉"],
       "variants": ["Telara", "Terara"],
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Luruka",
       "triggers": ["ルルカ", "璐璐卡"],
       "variants": ["Lurka", "Ruruka", "Luruka"],
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Mitty",
       "triggers": ["ミィティ", "米蒂"],
       "variants": ["Mity", "Meity", "Mitty"],
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Katalua",
       "triggers": ["カタル", "卡塔露"],
       "variants": ["Katal", "Kataru", "Katalua"],
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Morwyn",
       "triggers": ["モーレン", "末音"],
       "variants": ["Morlen", "Moren", "Morwyn"],
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Shalle",
       "triggers": ["シャル", "夏兒", "夏儿"],
       "exclude_triggers": ["シャルル", "シャルルマーニュ"],
@@ -103,60 +132,70 @@
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Faridah",
       "triggers": ["ファランタ", "法蘭塔", "法兰塔"],
       "variants": ["Faranta", "Faridah"],
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Cathbelle",
       "triggers": ["キャスベル", "姬瑟貝露", "姬瑟贝露"],
       "variants": ["Casbel", "Casbell", "Cathbelle"],
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Anais",
       "triggers": ["アニス", "艾妮絲", "艾妮丝"],
       "variants": ["Anis", "Anais"],
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Rubina",
       "triggers": ["ルビーナ", "紅寶石", "红宝石"],
       "variants": ["Hồng Bảo Thạch", "Rubina"],
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Symphoria",
       "triggers": ["シンフォーリア", "西芙莉雅"],
       "variants": ["Symphoria"],
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Abby",
       "triggers": ["アビィ", "阿比"],
       "variants": ["Abby"],
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Lily",
       "triggers": ["リリィ", "莉莉"],
       "variants": ["Lily"],
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Nono",
       "triggers": ["ノノ", "諾諾", "诺诺"],
       "variants": ["Nông Nông", "Nono"],
       "exact_match": true
     },
     {
+      "category": "hero",
       "canonical": "Maple",
       "triggers": ["メイプル", "楓糖", "枫糖"],
       "variants": ["Phong Đường", "Maple"],
       "exact_match": true
     },
     {
+      "category": "npc",
       "canonical": "Guo Xiaobao",
       "triggers": ["郭小宝", "郭小寶"],
       "variants": ["Quách Tiểu Bảo"],
@@ -164,66 +203,77 @@
       "exact_match": true
     },
     {
+      "category": "npc",
       "canonical": "Xiaotao",
       "triggers": ["小桃"],
       "variants": ["Tiểu Đào"],
       "exact_match": true
     },
     {
+      "category": "npc",
       "canonical": "Xiaoxi",
       "triggers": ["小夕"],
       "variants": ["Tiểu Tịch"],
       "exact_match": true
     },
     {
+      "category": "npc",
       "canonical": "Azhen",
       "triggers": ["阿貞", "阿贞"],
       "variants": ["A Trinh"],
       "exact_match": true
     },
     {
+      "category": "npc",
       "canonical": "Chu Qi",
       "triggers": ["楚期"],
       "variants": ["Sở Kỳ"],
       "exact_match": true
     },
     {
+      "category": "npc",
       "canonical": "Qin Shi",
       "triggers": ["秦時", "秦时"],
       "variants": ["Tần Thời"],
       "exact_match": true
     },
     {
+      "category": "npc",
       "canonical": "Yang Huai",
       "triggers": ["楊槐", "杨槐"],
       "variants": ["Dương Hòe"],
       "exact_match": true
     },
     {
+      "category": "npc",
       "canonical": "Yun Sangu",
       "triggers": ["雲三顧", "云三顾"],
       "variants": ["Vân Tam Cố"],
       "exact_match": true
     },
     {
+      "category": "npc",
       "canonical": "Jiang Li",
       "triggers": ["江離", "江离"],
       "variants": ["Giang Ly"],
       "exact_match": true
     },
     {
+      "category": "npc",
       "canonical": "Dingxiang",
       "triggers": ["丁香"],
       "variants": ["Đinh Hương"],
       "exact_match": true
     },
     {
+      "category": "lore",
       "canonical": "Carmana",
       "triggers": ["カルマーナ"],
       "variants": ["Karmana"],
       "exact_match": true
     },
     {
+      "category": "lore",
       "canonical": "Seaclidd",
       "triggers": ["シークリッド"],
       "variants": ["Seacleed", "Seaclid"],

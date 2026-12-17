@@ -106,6 +106,63 @@ final class ShizukuShellBackend {
     }
 
     /** So sánh resource version dạng số (ví dụ 3299060 với 3283938). */
+    static JSONObject readEnvironmentDiagnostics(String gameFilesDir) {
+        JSONObject out = new JSONObject();
+        JSONObject cb = new JSONObject();
+        long freeMb = -1L;
+        boolean hasTempFiles = false;
+        try {
+            String script = "gf=\"$1\"; res=\"$gf/.res\"\n"
+                    + "for pkg in raw_base_package raw_streaming_package default_package static_package; do\n"
+                    + "  best=-1; bests=''\n"
+                    + "  d=\"$res/$pkg/ManifestFiles\"\n"
+                    + "  if [ -d \"$d\" ]; then\n"
+                    + "    for f in \"$d\"/0release_${pkg}_*.bytes; do\n"
+                    + "      [ -f \"$f\" ] || continue\n"
+                    + "      n=\"${f##*/}\"; n=\"${n#0release_${pkg}_}\"; n=\"${n%.bytes}\"\n"
+                    + "      case \"$n\" in ''|*[!0-9]*) continue ;; esac\n"
+                    + "      if [ \"$n\" -gt \"$best\" ] 2>/dev/null; then best=\"$n\"; bests=\"$n\"; fi\n"
+                    + "    done\n"
+                    + "  fi\n"
+                    + "  [ -n \"$bests\" ] && echo \"CB|$pkg|$bests\"\n"
+                    + "done\n"
+                    + "tmp_found=0\n"
+                    + "if [ -d \"$res\" ]; then\n"
+                    + "  for tf in \"$res\"/*/*/*.tmp \"$res\"/*/*/*.downloading \"$res\"/*/*/*.part; do\n"
+                    + "    [ -f \"$tf\" ] && { tmp_found=1; break; }\n"
+                    + "  done\n"
+                    + "fi\n"
+                    + "echo \"TMP=$tmp_found\"\n"
+                    + "if [ -d \"$gf\" ]; then df -k \"$gf\" 2>/dev/null | awk 'NR==2 {print \"FREE_KB=\" $4}'; fi\n";
+            ExecResult res = exec("sh", "-c", script, "sh", gameFilesDir);
+            if (res.exitCode == 0 && res.stdout != null) {
+                for (String raw : res.stdout.split("\n")) {
+                    String line = raw.trim();
+                    if (line.startsWith("CB|")) {
+                        String[] p = line.split("\\|", 3);
+                        if (p.length == 3) cb.put(p[1], p[2]);
+                    } else if (line.startsWith("TMP=")) {
+                        hasTempFiles = "1".equals(line.substring(4).trim());
+                    } else if (line.startsWith("FREE_KB=")) {
+                        long kb = parseLongSafe(line.substring(8).trim(), -1L);
+                        if (kb >= 0) freeMb = kb / 1024L;
+                    }
+                }
+            }
+            out.put("content_build", cb);
+            out.put("has_temp_files", hasTempFiles);
+            out.put("free_mb", freeMb);
+        } catch (Throwable t) {
+            try {
+                out.put("content_build", cb);
+                out.put("has_temp_files", false);
+                out.put("free_mb", -1L);
+            } catch (Throwable ignored) {
+            }
+        }
+        return out;
+    }
+
     private static int compareResourceVersion(String a, String b) {
         if (a == null) a = "";
         if (b == null) b = "";

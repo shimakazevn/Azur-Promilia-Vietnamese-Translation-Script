@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "description": "Highest-priority manual Vietnamese translation overrides (never overwritten by machine translation batches).",
+  "jp": {},
+  "tw": {
+    "+{0}%": "+{0}%",
+    "正在編譯著色器": "Đang biên dịch đổ bóng",
+    "【星攜技】入場時觸發。\n造成{0}攻擊力的<color=#6f75d4>雷屬性傷害</color>。\n施放星攜技後普攻，可派生追擊，造成{1}攻擊力的<color=#6f75d4>雷屬性傷害</color>，並獲得「璀璨」效果，持續8秒。命中敵方後，可消耗1枚<img name=\"tex_icon_skilldesc_thunder\" /><link=explain#7><color=#6f75d4>雷印記</color></link>造成1次超限傷害。\n追擊後可派生普攻第四段。\n\n【極限反擊】造成{2}攻擊力的<color=#6f75d4>雷屬性傷害</color>，並獲得「璀璨」效果，持續8秒。\n\n【完美招架】格擋敵方本次攻擊，並可反擊，造成{3}攻擊力的<color=#6f75d4>雷屬性傷害</color>。擁有「璀璨」效果時，命中敵方後，可消耗1枚<img name=\"tex_icon_skilldesc_thunder\" /><link=explain#7><color=#6f75d4>雷印記</color></link>，造成1次超限傷害。": "[Kỹ Năng Tinh Thiểm] Kích hoạt khi ra trận.\nGây <color=#6f75d4>sát thương thuộc tính Lôi</color> bằng {0} Tấn Công.\nSau khi thi triển Kỹ Năng Tinh Thiểm, nhấn Đánh Thường để tung đòn truy kích gây <color=#6f75d4>sát thương thuộc tính Lôi</color> bằng {1} Tấn Công và nhận \"Lấp Lánh\" (duy trì 8 giây). Khi trúng địch có thể tiêu hao 1 <img name=\"tex_icon_skilldesc_thunder\" /><link=explain#7><color=#6f75d4>Ấn Ký Lôi</color></link> để gây 1 lần Sát Thương EX.\nSau khi truy kích có thể nối tiếp sang đòn thứ 4 của Đánh Thường.\n\n[Phản Đòn Cực Hạn] Gây <color=#6f75d4>sát thương thuộc tính Lôi</color> bằng {2} Tấn Công và nhận \"Lấp Lánh\" (duy trì 8 giây).\n\n[Đỡ Đòn Chuẩn] Đỡ đòn tấn công này và phản kích, gây <color=#6f75d4>sát thương thuộc tính Lôi</color> bằng {3} Tấn Công. Khi đang có \"Lấp Lánh\", đánh trúng địch có thể tiêu hao 1 <img name=\"tex_icon_skilldesc_thunder\" /><link=explain#7><color=#6f75d4>Ấn Ký Lôi</color></link> để gây 1 lần Sát Thương EX."
+  }
+}

@@ -56,6 +56,7 @@ public final class PatchEngine {
     public static final String REPO_SLUG = "shimakazevn/Azur-Promilia-Vietnamese-Translation-Script";
     public static final String RELEASE_LATEST_JSON_URL = "https://github.com/" + REPO_SLUG + "/releases/latest/download/latest-vi.json";
     public static final String LATEST_JSON_URL = "https://raw.githubusercontent.com/" + REPO_SLUG + "/main/latest-vi.json";
+    public static final String JSDELIVR_LATEST_JSON_URL = "https://cdn.jsdelivr.net/gh/" + REPO_SLUG + "@main/latest-vi.json";
     public static final String RELEASES_API_URL = "https://api.github.com/repos/" + REPO_SLUG + "/releases/latest";
     public static final String RELEASES_PAGE_URL = "https://github.com/" + REPO_SLUG + "/releases/latest";
     public static final String SHIZUKU_RELEASES_URL = "https://github.com/RikkaApps/Shizuku/releases/latest";
@@ -70,6 +71,7 @@ public final class PatchEngine {
     public static final String KEY_INSTALLED_VER = "installed_patch_version";
     public static final String KEY_INSTALLED_ZIP_SHA = "installed_patch_zip_sha256";
     public static final String KEY_INSTALLED_PAYLOAD_HASH = "installed_patch_payload_hash";
+    public static final String KEY_INSTALLED_DICT_SHA = "installed_dict_sha256";
     public static final String KEY_LEGACY_INSTALLED = "legacy_installed";
     public static final String KEY_CACHED_PLAN = "cached_deployment_json";
     public static final String KEY_CACHED_PLAN_APK_VER = "cached_plan_apk_ver";
@@ -512,6 +514,39 @@ public final class PatchEngine {
         autoUpdateDialogShown = false;
         checkUpdatesAsync(true);
         probeGameAsync();
+    }
+
+    public void runSelfCheckAsync() {
+        if (busy) {
+            toast("Đang xử lý tác vụ khác...");
+            return;
+        }
+        workerExecutor.execute(() -> {
+            SelfCheckDiagnostics.Report rep = SelfCheckDiagnostics.run(
+                    isBackendReady(),
+                    buildSnapshot().shizukuStatus,
+                    isPackageInstalled(GAME_PKG),
+                    getGameFilesDir(),
+                    lastProbe,
+                    lastDynamicProbe,
+                    lastDynamicDeblurProbe,
+                    remoteInfo
+            );
+            for (String line : rep.lines) {
+                log("[Self-Check] " + line);
+            }
+            log("[Self-Check] Khuyến nghị: " + rep.recommendation);
+            showDialog(new DialogModel(
+                    "self_check",
+                    "Chẩn đoán nhanh (Self-Check)",
+                    rep.buildText(),
+                    "Đã hiểu",
+                    "Nhắn báo lỗi",
+                    null,
+                    null,
+                    this::openSupportWithLog
+            ));
+        });
     }
 
     public void startBannerAction() {
@@ -1291,6 +1326,24 @@ public final class PatchEngine {
         String localPatchVer = prefs.getString(KEY_INSTALLED_VER, "");
         String installedZipSha = prefs.getString(KEY_INSTALLED_ZIP_SHA, "");
         String installedPayloadHash = prefs.getString(KEY_INSTALLED_PAYLOAD_HASH, "");
+        String installedDictSha = prefs.getString(KEY_INSTALLED_DICT_SHA, "");
+
+        boolean dynActive = lastDynamicProbe != null && lastDynamicProbe.optBoolean("active", false);
+        JSONObject dictObj = an.optJSONObject("dict");
+        if (dictObj == null || dictObj.optString("sha256", "").isEmpty()) {
+            dictObj = remote.optJSONObject("dict_jp");
+        }
+        String remoteDictSha = dictObj != null ? dictObj.optString("sha256", "") : "";
+        if (dynActive && !remoteDictSha.isEmpty()) {
+            if (!installedDictSha.isEmpty() && !remoteDictSha.equalsIgnoreCase(installedDictSha)) {
+                return true;
+            }
+            if (installedDictSha.isEmpty() && !localPatchVer.isEmpty() && !remotePatchVer.isEmpty()
+                    && compareSemver(remotePatchVer, localPatchVer) > 0) {
+                return true;
+            }
+            return false;
+        }
 
         boolean gameAlreadyVi = lastProbe != null
                 && lastProbe.optInt("total", 0) > 0
@@ -1364,6 +1417,14 @@ public final class PatchEngine {
         }
         try {
             String raw = httpGetString(LATEST_JSON_URL + "?t=" + System.currentTimeMillis());
+            if (raw != null && raw.trim().startsWith("{")) {
+                JSONObject j = new JSONObject(raw);
+                if (j.has("android")) return j;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            String raw = httpGetString(JSDELIVR_LATEST_JSON_URL + "?t=" + (System.currentTimeMillis() / 60000L));
             if (raw != null && raw.trim().startsWith("{")) {
                 JSONObject j = new JSONObject(raw);
                 if (j.has("android")) return j;
@@ -1514,7 +1575,14 @@ public final class PatchEngine {
                 File apkFile = new File(dir, "AzurPromilia-VI-Mobile-update.apk");
                 if (!apkFile.isFile() || expectedSha.isEmpty() || !sha256File(apkFile).equals(expectedSha)) {
                     log("Đang tải APK mới: " + url);
-                    downloadFile(url, apkFile, apkObj.optLong("size", 0), "Đang tải APK mới");
+                    DownloadClient.downloadFileWithMirrors(
+                            DownloadClient.collectUrls(url, apkObj),
+                            apkFile,
+                            apkObj.optLong("size", 0),
+                            "Đang tải APK mới",
+                            "AzurPromiliaVIMobile/" + BuildConfig.VERSION_NAME,
+                            (pct, msg) -> setProgressUi(true, pct, msg),
+                            this::log);
                     if (!expectedSha.isEmpty()) {
                         String got = sha256File(apkFile);
                         if (!got.equals(expectedSha)) {
@@ -2165,7 +2233,14 @@ public final class PatchEngine {
                     log("Dùng lại file ZIP đã tải trước (SHA-256 khớp).");
                 } else {
                     log("Đang tải gói Việt hóa Mobile (" + ver + ") từ GitHub...");
-                    downloadFile(url, zipFile, expectedSize, "Đang tải gói Việt hóa");
+                    DownloadClient.downloadFileWithMirrors(
+                            DownloadClient.collectUrls(url, an),
+                            zipFile,
+                            expectedSize,
+                            "Đang tải gói Việt hóa",
+                            "AzurPromiliaVIMobile/" + BuildConfig.VERSION_NAME,
+                            (pct, msg) -> setProgressUi(true, pct, msg),
+                            this::log);
                     if (!expectedSha.isEmpty()) {
                         setProgressUi(true, 100, "Đang kiểm tra SHA-256...");
                         String got = sha256File(zipFile);
@@ -2244,7 +2319,14 @@ public final class PatchEngine {
                     log("Đang tải từ điển Việt hóa Động (vi-dict-jp.bin.gz)...");
                     File dictTmp = new File(appContext.getExternalFilesDir(null), "vi-dict-jp.bin.gz.tmp");
                     if (dictTmp.exists()) dictTmp.delete();
-                    downloadFile(dictUrl, dictTmp, dictSize, "Đang tải từ điển Việt hóa");
+                    DownloadClient.downloadFileWithMirrors(
+                            DownloadClient.collectUrls(dictUrl, dictObj),
+                            dictTmp,
+                            dictSize,
+                            "Đang tải từ điển Việt hóa",
+                            "AzurPromiliaVIMobile/" + BuildConfig.VERSION_NAME,
+                            (pct, msg) -> setProgressUi(true, pct, msg),
+                            this::log);
                     if (!dictSha.isEmpty()) {
                         setProgressUi(true, 100, "Đang kiểm tra SHA-256 từ điển...");
                         String got = sha256File(dictTmp);
@@ -2587,8 +2669,10 @@ public final class PatchEngine {
                 String installedVerLabel = remoteInfo != null
                         ? remoteInfo.optString("version", getAppVersionName())
                         : getAppVersionName();
+                String finalDictSha = dictSha.isEmpty() ? sha256File(dictFile) : dictSha;
                 appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
                         .putString(KEY_INSTALLED_VER, installedVerLabel)
+                        .putString(KEY_INSTALLED_DICT_SHA, finalDictSha)
                         .remove(KEY_INSTALLED_ZIP_SHA)
                         .remove(KEY_INSTALLED_PAYLOAD_HASH)
                         .putBoolean(KEY_LEGACY_INSTALLED, false)
@@ -2902,6 +2986,7 @@ public final class PatchEngine {
                 .remove(KEY_INSTALLED_VER)
                 .remove(KEY_INSTALLED_ZIP_SHA)
                 .remove(KEY_INSTALLED_PAYLOAD_HASH)
+                .remove(KEY_INSTALLED_DICT_SHA)
                 .putBoolean(KEY_LEGACY_INSTALLED, false)
                 .apply();
     }
@@ -3251,79 +3336,12 @@ public final class PatchEngine {
     }
 
     private String httpGetString(String urlStr) throws Exception {
-        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
-        conn.setUseCaches(false);
-        conn.setConnectTimeout(10000);
-        conn.setReadTimeout(15000);
-        conn.setRequestProperty("Cache-Control", "no-cache");
-        conn.setRequestProperty("Pragma", "no-cache");
-        conn.setRequestProperty("User-Agent", "AzurPromiliaVIMobile/" + getAppVersionName());
-        try {
-            int code = conn.getResponseCode();
-            if (code >= 400) throw new RuntimeException("HTTP " + code);
-            try (InputStream is = conn.getInputStream()) {
-                return new String(readAllBytes(is), StandardCharsets.UTF_8);
-            }
-        } finally {
-            conn.disconnect();
-        }
+        return DownloadClient.httpGetString(urlStr, "AzurPromiliaVIMobile/" + getAppVersionName());
     }
 
     private void downloadFile(String urlStr, File dest, long fallbackTotal, String label) throws Exception {
-        File parent = dest.getParentFile();
-        if (parent != null && !parent.exists()) parent.mkdirs();
-        File tmp = new File(parent, dest.getName() + ".dl");
-        for (int attempt = 0; attempt < 2; attempt++) {
-            long existing = tmp.isFile() ? tmp.length() : 0L;
-            HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
-            conn.setInstanceFollowRedirects(true);
-            conn.setConnectTimeout(15000);
-            conn.setReadTimeout(30000);
-            conn.setRequestProperty("User-Agent", "AzurPromiliaVIMobile/" + BuildConfig.VERSION_NAME);
-            if (existing > 0) {
-                conn.setRequestProperty("Range", "bytes=" + existing + "-");
-            }
-            try {
-                int code = conn.getResponseCode();
-                if (code == 416 && attempt == 0 && existing > 0) {
-                    tmp.delete();
-                    continue;
-                }
-                if (code >= 400) throw new RuntimeException("HTTP " + code);
-                boolean append = (existing > 0 && code == 206);
-                long cl = conn.getContentLengthLong();
-                long total = (append && cl > 0) ? (existing + cl) : (cl > 0 ? cl : fallbackTotal);
-                long startBytes = append ? existing : 0L;
-                long readSum = startBytes;
-                long tStart = System.currentTimeMillis();
-                long lastUi = 0;
-                byte[] buf = new byte[262144];
-                try (InputStream is = new BufferedInputStream(conn.getInputStream());
-                     FileOutputStream fos = new FileOutputStream(tmp, append)) {
-                    int n;
-                    while ((n = is.read(buf)) > 0) {
-                        fos.write(buf, 0, n);
-                        readSum += n;
-                        long now = System.currentTimeMillis();
-                        if (now - lastUi > 160) {
-                            lastUi = now;
-                            int pct = total > 0 ? (int) Math.min(99, (readSum * 100L) / total) : 0;
-                            double secs = Math.max(0.2, (now - tStart) / 1000.0);
-                            double mbps = Math.max(0.0, (readSum - startBytes) / (1048576.0 * secs));
-                            String msg = String.format(Locale.ROOT, "%s: %.1f / %.1f MB (%.1f MB/s · %d%%)",
-                                    label, readSum / 1048576.0,
-                                    total > 0 ? total / 1048576.0 : 0.0, mbps, pct);
-                            setProgressUi(true, pct, msg);
-                        }
-                    }
-                }
-                if (dest.exists()) dest.delete();
-                if (!tmp.renameTo(dest)) throw new RuntimeException("Không lưu được file tải về.");
-                return;
-            } finally {
-                conn.disconnect();
-            }
-        }
+        DownloadClient.downloadFile(urlStr, dest, fallbackTotal, label,
+                "AzurPromiliaVIMobile/" + BuildConfig.VERSION_NAME, (pct, msg) -> setProgressUi(true, pct, msg));
     }
 
     private static byte[] readAllBytes(InputStream is) throws Exception {

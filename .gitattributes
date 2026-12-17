@@ -1,4 +1,7 @@
 *.ps1 -text
 *.bat -text
 *.json -text
+*.sh text eol=lf
+.githooks/* text eol=lf
+
 

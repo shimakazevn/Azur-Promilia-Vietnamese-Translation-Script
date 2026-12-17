@@ -25,8 +25,8 @@ using WF = System.Windows.Forms;
 [assembly: AssemblyDescription("Bo cai dat & tu dong cap nhat Viet hoa Azur Promilia (JP & TW)")]
 [assembly: AssemblyCompany("shimakazevn")]
 [assembly: AssemblyProduct("AzurPromilia-VI-Setup")]
-[assembly: AssemblyVersion("1.0.27.0")]
-[assembly: AssemblyFileVersion("1.0.27.0")]
+[assembly: AssemblyVersion("1.0.36.0")]
+[assembly: AssemblyFileVersion("1.0.36.0")]
 
 namespace AzurPromiliaVIInstaller
 {
@@ -35,8 +35,9 @@ namespace AzurPromiliaVIInstaller
         public const string RepoSlug = "shimakazevn/Azur-Promilia-Vietnamese-Translation-Script";
         public const string ReleaseLatestJsonUrl = "https://github.com/" + RepoSlug + "/releases/latest/download/latest-vi.json";
         public const string LatestJsonUrl = "https://raw.githubusercontent.com/" + RepoSlug + "/main/latest-vi.json";
+        public const string JsDelivrLatestJsonUrl = "https://cdn.jsdelivr.net/gh/" + RepoSlug + "@main/latest-vi.json";
         public const string ReleasesApiUrl = "https://api.github.com/repos/" + RepoSlug + "/releases/latest";
-        public const string CurrentInstallerVersion = "v1.0.35";
+        public const string CurrentInstallerVersion = "v1.0.36";
         public const string MessengerSupportUrl = "https://m.me/104012065482041";
         public static readonly string AppDataDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -64,24 +65,31 @@ namespace AzurPromiliaVIInstaller
     internal class RemoteRelease
     {
         public string version = "";
+        public string dict_version = "";
         public string published_at = "";
         public string jp_resource_version = "";
         public string jp_launcher_version = "";
+        public Dictionary<string, string> jp_content_build = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public string full_zip_name = "";
         public string full_zip_url = "";
+        public List<string> full_zip_mirrors = new List<string>();
         public string full_zip_sha256 = "";
         public long full_zip_size = 0;
         public string tw_resource_version = "";
+        public Dictionary<string, string> tw_content_build = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public string tw_zip_name = "";
         public string tw_zip_url = "";
+        public List<string> tw_zip_mirrors = new List<string>();
         public string tw_zip_sha256 = "";
         public long tw_zip_size = 0;
         public string installer_url = "";
         public string installer_sha256 = "";
         public string dict_jp_url = "";
+        public List<string> dict_jp_mirrors = new List<string>();
         public string dict_jp_sha256 = "";
         public long dict_jp_size = 0;
         public string dict_tw_url = "";
+        public List<string> dict_tw_mirrors = new List<string>();
         public string dict_tw_sha256 = "";
         public long dict_tw_size = 0;
         public string notes = "";
@@ -94,12 +102,7 @@ namespace AzurPromiliaVIInstaller
 
         public static void InitTls()
         {
-            try
-            {
-                ServicePointManager.SecurityProtocol =
-                    SecurityProtocolType.Tls12 | (SecurityProtocolType)3072 | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls;
-            }
-            catch { }
+            DownloadClient.InitTls();
         }
 
         public static int CompareVersions(string a, string b)
@@ -330,58 +333,7 @@ namespace AzurPromiliaVIInstaller
 
         public static string GetGameResourceVersion(string dataRoot)
         {
-            if (string.IsNullOrEmpty(dataRoot)) return "";
-            string resDir = Path.Combine(dataRoot, ".res");
-            if (!Directory.Exists(resDir)) return "";
-            try
-            {
-                // Prefer raw_base_package version first so split-version default_package does not shadow raw packs
-                string rawBaseMf = Path.Combine(resDir, "raw_base_package", "ManifestFiles");
-                if (Directory.Exists(rawBaseMf))
-                {
-                    long rbBest = -1;
-                    string rbBestStr = "";
-                    foreach (string f in Directory.GetFiles(rawBaseMf, "0release_raw_base_package_*.bytes"))
-                    {
-                        string name = Path.GetFileNameWithoutExtension(f);
-                        var m = System.Text.RegularExpressions.Regex.Match(name, @"^0release_raw_base_package_(\d+)$");
-                        long v;
-                        if (m.Success && long.TryParse(m.Groups[1].Value, out v) && v > rbBest)
-                        {
-                            rbBest = v;
-                            rbBestStr = m.Groups[1].Value;
-                        }
-                    }
-                    if (!string.IsNullOrEmpty(rbBestStr)) return rbBestStr;
-                }
-            }
-            catch { }
-            long best = -1;
-            string bestStr = "";
-            try
-            {
-                foreach (string pkg in Directory.GetDirectories(resDir))
-                {
-                    string mfDir = Path.Combine(pkg, "ManifestFiles");
-                    if (!Directory.Exists(mfDir)) continue;
-                    foreach (string f in Directory.GetFiles(mfDir, "0release_*.bytes"))
-                    {
-                        string name = Path.GetFileNameWithoutExtension(f);
-                        var m = System.Text.RegularExpressions.Regex.Match(name, @"^0release_.+_(\d+)$");
-                        if (m.Success)
-                        {
-                            long v;
-                            if (long.TryParse(m.Groups[1].Value, out v) && v > best)
-                            {
-                                best = v;
-                                bestStr = m.Groups[1].Value;
-                            }
-                        }
-                    }
-                }
-            }
-            catch { }
-            return bestStr;
+            return ManifestInspector.GetGameResourceVersion(dataRoot);
         }
 
         public static string GetPlanResourceVersion(string packRoot, bool tw)
@@ -1059,6 +1011,33 @@ namespace AzurPromiliaVIInstaller
             }
         }
 
+        private static Dictionary<string, string> ReadStringMap(Dictionary<string, object> parent, string key)
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (parent != null && parent.ContainsKey(key) && parent[key] is Dictionary<string, object>)
+            {
+                foreach (var kv in (Dictionary<string, object>)parent[key])
+                {
+                    if (kv.Value != null) map[kv.Key] = Convert.ToString(kv.Value);
+                }
+            }
+            return map;
+        }
+
+        private static List<string> ReadStringList(Dictionary<string, object> parent, string key)
+        {
+            var list = new List<string>();
+            if (parent != null && parent.ContainsKey(key) && parent[key] is IEnumerable && !(parent[key] is string))
+            {
+                foreach (object item in (IEnumerable)parent[key])
+                {
+                    string s = Convert.ToString(item);
+                    if (!string.IsNullOrWhiteSpace(s)) list.Add(s.Trim());
+                }
+            }
+            return list;
+        }
+
         private static RemoteRelease ParseLatestJson(string raw, string sourceLabel)
         {
             var doc = Json.Deserialize<Dictionary<string, object>>(raw);
@@ -1066,11 +1045,14 @@ namespace AzurPromiliaVIInstaller
             RemoteRelease rr = new RemoteRelease
             {
                 version = Convert.ToString(doc["version"]),
+                dict_version = doc.ContainsKey("dict_version") ? Convert.ToString(doc["dict_version"]) : Convert.ToString(doc["version"]),
                 published_at = doc.ContainsKey("published_at") ? Convert.ToString(doc["published_at"]) : "",
                 jp_resource_version = doc.ContainsKey("jp_resource_version") ? Convert.ToString(doc["jp_resource_version"]) : "",
                 jp_launcher_version = doc.ContainsKey("jp_launcher_version") ? Convert.ToString(doc["jp_launcher_version"]) : "",
+                jp_content_build = ReadStringMap(doc, "jp_content_build"),
                 full_zip_name = Convert.ToString(full["filename"]),
                 full_zip_url = Convert.ToString(full["url"]),
+                full_zip_mirrors = ReadStringList(full, "mirror_urls"),
                 full_zip_sha256 = Convert.ToString(full["sha256"]),
                 full_zip_size = Convert.ToInt64(full["size"]),
                 notes = doc.ContainsKey("notes") ? Convert.ToString(doc["notes"]) : "",
@@ -1080,8 +1062,10 @@ namespace AzurPromiliaVIInstaller
             {
                 var twp = (Dictionary<string, object>)doc["tw_package"];
                 rr.tw_resource_version = twp.ContainsKey("resource_version") ? Convert.ToString(twp["resource_version"]) : "3293973";
+                rr.tw_content_build = ReadStringMap(twp, "content_build");
                 rr.tw_zip_name = twp.ContainsKey("filename") ? Convert.ToString(twp["filename"]) : "";
                 rr.tw_zip_url = twp.ContainsKey("url") ? Convert.ToString(twp["url"]) : "";
+                rr.tw_zip_mirrors = ReadStringList(twp, "mirror_urls");
                 rr.tw_zip_sha256 = twp.ContainsKey("sha256") ? Convert.ToString(twp["sha256"]) : "";
                 rr.tw_zip_size = twp.ContainsKey("size") ? Convert.ToInt64(twp["size"]) : 0;
             }
@@ -1095,6 +1079,7 @@ namespace AzurPromiliaVIInstaller
             {
                 var d = (Dictionary<string, object>)doc["dict_jp"];
                 rr.dict_jp_url = d.ContainsKey("url") ? Convert.ToString(d["url"]) : "";
+                rr.dict_jp_mirrors = ReadStringList(d, "mirror_urls");
                 rr.dict_jp_sha256 = d.ContainsKey("sha256") ? Convert.ToString(d["sha256"]) : "";
                 rr.dict_jp_size = d.ContainsKey("size") ? Convert.ToInt64(d["size"]) : 0;
             }
@@ -1102,6 +1087,7 @@ namespace AzurPromiliaVIInstaller
             {
                 var d = (Dictionary<string, object>)doc["dict_tw"];
                 rr.dict_tw_url = d.ContainsKey("url") ? Convert.ToString(d["url"]) : "";
+                rr.dict_tw_mirrors = ReadStringList(d, "mirror_urls");
                 rr.dict_tw_sha256 = d.ContainsKey("sha256") ? Convert.ToString(d["sha256"]) : "";
                 rr.dict_tw_size = d.ContainsKey("size") ? Convert.ToInt64(d["size"]) : 0;
             }
@@ -1111,23 +1097,26 @@ namespace AzurPromiliaVIInstaller
         public static RemoteRelease FetchLatestRelease(int timeoutMs)
         {
             InitTls();
-            // 1. Try GitHub Release latest asset directly (0-second CDN lag)
-            try
+            // 1. Try GitHub Release latest asset -> raw main -> jsDelivr mirror
+            string[] jsonUrls = new[]
             {
-                string raw = DownloadString(Config.ReleaseLatestJsonUrl, timeoutMs);
-                return ParseLatestJson(raw, "GitHub Release");
-            }
-            catch { }
-
-            // 2. Fallback to raw latest-vi.json
-            try
+                Config.ReleaseLatestJsonUrl,
+                Config.LatestJsonUrl + "?t=" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                Config.JsDelivrLatestJsonUrl
+            };
+            string[] jsonLabels = new[] { "GitHub Release", "latest-vi.json", "jsDelivr Mirror" };
+            for (int i = 0; i < jsonUrls.Length; i++)
             {
-                string raw = DownloadString(Config.LatestJsonUrl + "?t=" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), timeoutMs);
-                return ParseLatestJson(raw, "latest-vi.json");
+                try
+                {
+                    string raw = DownloadClient.DownloadString(jsonUrls[i], timeoutMs);
+                    if (!string.IsNullOrWhiteSpace(raw) && raw.TrimStart().StartsWith("{"))
+                        return ParseLatestJson(raw, jsonLabels[i]);
+                }
+                catch { }
             }
-            catch { }
 
-            // 3. Fallback to GitHub Releases API
+            // Fallback to GitHub Releases API
             string apiRaw = DownloadString(Config.ReleasesApiUrl, timeoutMs);
             var rel = Json.Deserialize<Dictionary<string, object>>(apiRaw);
             RemoteRelease res = new RemoteRelease
@@ -1201,65 +1190,12 @@ namespace AzurPromiliaVIInstaller
 
         private static string DownloadString(string url, int timeoutMs)
         {
-            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
-            req.Method = "GET";
-            req.UserAgent = "AzurPromilia-VI-Setup/1.0";
-            req.Timeout = timeoutMs;
-            req.ReadWriteTimeout = timeoutMs;
-            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
-            using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
-                return sr.ReadToEnd();
+            return DownloadClient.DownloadString(url, timeoutMs);
         }
 
         public static void DownloadFileWithProgress(string url, string destPath, Action<long, long> onProgress)
         {
-            InitTls();
-            string temp = destPath + ".part";
-            Directory.CreateDirectory(Path.GetDirectoryName(destPath));
-            for (int attempt = 0; attempt < 2; attempt++)
-            {
-                long existing = File.Exists(temp) ? new FileInfo(temp).Length : 0;
-                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
-                req.Method = "GET";
-                req.UserAgent = "AzurPromilia-VI-Setup/1.0";
-                req.Timeout = 30000;
-                req.ReadWriteTimeout = 60000;
-                if (existing > 0) req.AddRange(existing);
-                try
-                {
-                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
-                    {
-                        bool append = (existing > 0 && resp.StatusCode == HttpStatusCode.PartialContent);
-                        long total = append && resp.ContentLength > 0 ? existing + resp.ContentLength : resp.ContentLength;
-                        long received = append ? existing : 0;
-                        using (Stream input = resp.GetResponseStream())
-                        using (FileStream output = new FileStream(temp, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None))
-                        {
-                            byte[] buf = new byte[1024 * 128];
-                            int read;
-                            while ((read = input.Read(buf, 0, buf.Length)) > 0)
-                            {
-                                output.Write(buf, 0, read);
-                                received += read;
-                                if (onProgress != null) onProgress(received, total);
-                            }
-                        }
-                    }
-                    break;
-                }
-                catch (WebException wex)
-                {
-                    HttpWebResponse errResp = wex.Response as HttpWebResponse;
-                    if (attempt == 0 && errResp != null && (int)errResp.StatusCode == 416 && File.Exists(temp))
-                    {
-                        try { File.Delete(temp); } catch { }
-                        continue;
-                    }
-                    throw;
-                }
-            }
-            if (File.Exists(destPath)) File.Delete(destPath);
-            File.Move(temp, destPath);
+            DownloadClient.DownloadFileWithProgress(url, destPath, onProgress);
         }
 
         public static string ExtractPackageZip(string zipPath, string versionTag, bool tw = false)
@@ -1923,7 +1859,7 @@ namespace AzurPromiliaVIInstaller
                 Color.FromRgb(148, 60, 62), Color.FromRgb(116, 42, 44), Color.FromArgb(75, 255, 160, 160), false);
             _btnRestore.Click += (s, e) => StartRestore();
 
-            _btnVerify = MakeButton("Kiểm tra CRC", 0, 39,
+            _btnVerify = MakeButton("Chẩn đoán & CRC", 0, 39,
                 Color.FromRgb(56, 70, 96), Color.FromRgb(42, 53, 75), Color.FromArgb(65, 200, 220, 255), false);
             _btnVerify.Click += (s, e) => StartVerify();
 
@@ -2617,14 +2553,17 @@ namespace AzurPromiliaVIInstaller
             Log("Đang tải " + dlName + " (" + (dlSize / 1048576.0).ToString("0.0") + " MB)...");
             var dlWatch = System.Diagnostics.Stopwatch.StartNew();
             long dlBaseBytes = File.Exists(zipPath + ".part") ? new FileInfo(zipPath + ".part").Length : 0;
-            Helpers.DownloadFileWithProgress(dlUrl, zipPath, (rec, tot) =>
+            var pkgUrls = new List<string> { dlUrl };
+            List<string> pkgMirrors = tw ? _remote.tw_zip_mirrors : _remote.full_zip_mirrors;
+            if (pkgMirrors != null) pkgUrls.AddRange(pkgMirrors);
+            DownloadClient.DownloadFileWithMirrors(pkgUrls.ToArray(), zipPath, (rec, tot) =>
             {
                 int pct = tot > 0 ? (int)Math.Min(100, rec * 100 / tot) : 0;
                 double secs = Math.Max(0.2, dlWatch.Elapsed.TotalSeconds);
                 double mbps = Math.Max(0.0, (rec - dlBaseBytes) / (1048576.0 * secs));
                 SetProgress(pct, string.Format("Đang tải gói Việt hóa... {0}% ({1:0.0} / {2:0.0} MB · {3:0.1} MB/s)",
                     pct, rec / 1048576.0, Math.Max(tot, rec) / 1048576.0, mbps));
-            });
+            }, Log);
 
             if (!string.IsNullOrEmpty(dlSha))
             {
@@ -2673,11 +2612,18 @@ namespace AzurPromiliaVIInstaller
             {
                 string dest = Path.Combine(Config.CacheRoot, dictName);
                 Log("Đang tải từ điển Việt hóa " + dictName + " (" + (Math.Max(dlSize, 1) / 1048576.0).ToString("0.0") + " MB)...");
-                Helpers.DownloadFileWithProgress(dlUrl, dest, (rec, tot) =>
+                var dictWatch = System.Diagnostics.Stopwatch.StartNew();
+                long dictBase = File.Exists(dest + ".part") ? new FileInfo(dest + ".part").Length : 0;
+                var dictUrls = new List<string> { dlUrl };
+                List<string> dictMirrors = tw ? _remote.dict_tw_mirrors : _remote.dict_jp_mirrors;
+                if (dictMirrors != null) dictUrls.AddRange(dictMirrors);
+                DownloadClient.DownloadFileWithMirrors(dictUrls.ToArray(), dest, (rec, tot) =>
                 {
                     int pct = tot > 0 ? (int)Math.Min(100, rec * 100 / tot) : 0;
-                    SetProgress(pct, string.Format("Đang tải từ điển Động... {0}%", pct));
-                });
+                    double secs = Math.Max(0.2, dictWatch.Elapsed.TotalSeconds);
+                    double mbps = Math.Max(0.0, (rec - dictBase) / (1048576.0 * secs));
+                    SetProgress(pct, string.Format("Đang tải từ điển Động... {0}% ({1:0.1} MB/s)", pct, mbps));
+                }, Log);
                 if (!string.IsNullOrEmpty(dlSha))
                 {
                     string got = Helpers.Sha256File(dest);
@@ -3148,7 +3094,14 @@ namespace AzurPromiliaVIInstaller
 
                     if (!string.IsNullOrEmpty(gameDir))
                     {
-                        bool preferDynamic = (hasVers && actualNum > expectedNum) || string.IsNullOrEmpty(packRoot);
+                        Dictionary<string, string> liveCb = ManifestInspector.ReadPackageContentBuilds(dataRoot);
+                        Dictionary<string, string> remCb = _remote != null ? (tw ? _remote.tw_content_build : _remote.jp_content_build) : null;
+                        if (liveCb.Count > 0)
+                        {
+                            Log("[Content-Build] " + ManifestInspector.SummarizeContentBuildDiff(liveCb, remCb));
+                        }
+                        bool dynInstalled = DynamicRawPatcher.HasDynamicState(gameDir, tw);
+                        bool preferDynamic = (hasVers && actualNum > expectedNum) || string.IsNullOrEmpty(packRoot) || dynInstalled;
                         if (preferDynamic)
                         {
                             SetProgress(60, "Đang cài Việt hóa Động (bất chấp phiên bản game)...");
@@ -3518,23 +3471,23 @@ namespace AzurPromiliaVIInstaller
 
         private void StartVerify()
         {
-            if (_busy || string.IsNullOrEmpty(_packRoot))
-            {
-                RefreshLocalStatuses();
-                SyncLocalVersionFromStatus(null);
-                return;
-            }
+            if (_busy) return;
             bool tw = IsTwMode;
             string applyScript = tw ? "Apply-CRCZH.ps1" : "Apply-JPCRCZH.ps1";
             string deblurScriptName = tw ? "Apply-TWDeblur.ps1" : "Apply-JPDeblur.ps1";
             string gameDir = _txtGamePath.Text.Trim();
             string launcherDir = _txtLauncherPath.Text.Trim();
-            SetBusy(true, "Đang kiểm tra toàn bộ CRC32 & SHA256...");
-            SetProgress(35, "Đang kiểm tra toàn bộ CRC32 & SHA256...");
+            SetBusy(true, "Đang chẩn đoán môi trường & kiểm tra CRC32...");
+            SetProgress(25, "Đang chạy kiểm tra nhanh (Self-Check)...");
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 try
                 {
+                    SelfCheckReport diag = SelfCheck.RunDiagnostics(gameDir, launcherDir, _packRoot, _remote, tw);
+                    foreach (string line in diag.Lines) Log(line);
+                    Log("Khuyến nghị: " + diag.Recommendation);
+
+                    SetProgress(55, "Đang kiểm tra toàn bộ CRC32 & SHA256...");
                     if (!string.IsNullOrEmpty(gameDir))
                     {
                         string dataRoot = Helpers.ResolveGameDataDir(gameDir, tw);
@@ -3543,16 +3496,19 @@ namespace AzurPromiliaVIInstaller
                         {
                             Log("Chế độ Patch Động: " + dynStatus + " — SHA256 & CRC32 Pool/Table khớp 100%.");
                         }
-                        else
+                        else if (!string.IsNullOrEmpty(_packRoot))
                         {
                             Helpers.RunPsScript(Path.Combine(_packRoot, "tools", applyScript),
                                 "-Action Verify -Language vi -Hint \"" + gameDir + "\"", Log, false);
                         }
-                        string deblurScript = Path.Combine(_packRoot, "tools", deblurScriptName);
-                        if (File.Exists(deblurScript))
-                            Helpers.RunPsScript(deblurScript, "-Action Verify -Language vi -Hint \"" + gameDir + "\"", Log, false);
+                        if (!string.IsNullOrEmpty(_packRoot))
+                        {
+                            string deblurScript = Path.Combine(_packRoot, "tools", deblurScriptName);
+                            if (File.Exists(deblurScript))
+                                Helpers.RunPsScript(deblurScript, "-Action Verify -Language vi -Hint \"" + gameDir + "\"", Log, false);
+                        }
                     }
-                    if (!string.IsNullOrEmpty(launcherDir))
+                    if (!string.IsNullOrEmpty(launcherDir) && !string.IsNullOrEmpty(_packRoot))
                     {
                         string lTarget = tw ? "tw_launcher" : "jp_launcher";
                         Helpers.RunPsScript(Path.Combine(_packRoot, "tools", "Apply-Launchers.ps1"),
@@ -3560,10 +3516,13 @@ namespace AzurPromiliaVIInstaller
                     }
                     RunOnUi(() =>
                     {
-                        SetProgress(100, "Kiểm tra hoàn tất.");
+                        SetProgress(100, "Chẩn đoán & kiểm tra hoàn tất.");
                         RefreshLocalStatuses();
                         SyncLocalVersionFromStatus(null);
-                        SetBusy(false, "Kiểm tra hoàn tất.");
+                        SetBusy(false, "Chẩn đoán & kiểm tra hoàn tất.");
+                        MessageBox.Show(this, diag.BuildSummaryText(), "Chẩn đoán nhanh (Self-Check)",
+                            MessageBoxButton.OK,
+                            diag.ErrorCount > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
                     });
                 }
                 catch (Exception ex)

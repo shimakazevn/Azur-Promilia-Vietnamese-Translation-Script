@@ -1,0 +1,38 @@
+name: Repo Hygiene & Translation QA
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  qa-and-hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check repository security, encoding & JSON hygiene
+        run: python tools/check_repo_hygiene.py
+
+      - name: Compile Python tooling
+        run: |
+          python -m py_compile build_release.py \
+            tools/normalize_names_vi.py \
+            tools/build_vi_dicts.py \
+            tools/qa_vi_dict.py \
+            tools/check_repo_hygiene.py \
+            tools/release_dict_only.py \
+            tools/check_upstream_updates.py
+
+      - name: Validate glossary & manual override schemas
+        run: python tools/qa_vi_dict.py --schema-only
+
+      - name: Run pure-Python translation QA & hygiene unit tests
+        run: python -m unittest tests/test_translation_qa.py -v

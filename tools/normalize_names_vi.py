@@ -10,6 +10,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 GLOSSARY_PATH = HERE / "vi_glossary.json"
+MANUAL_OVERRIDES_PATH = HERE / "vi_manual_overrides.json"
 
 # Protect placeholders `{...}` and rich-text tags `<...>` while normalizing prose.
 _PROTECT_RE = re.compile(r"(\{[^{}]+\}|<[^>]+>)")
@@ -53,6 +54,21 @@ def _rule_matches_src(src: str, rule: dict) -> bool:
     for ex in excludes:
         cleaned = cleaned.replace(ex, "")
     return any(t in cleaned for t in triggers)
+
+
+def load_manual_overrides(region: str) -> dict[str, str]:
+    """Load highest-priority human overrides for `region` ('jp' or 'tw')."""
+    if not MANUAL_OVERRIDES_PATH.is_file():
+        return {}
+    data = json.loads(MANUAL_OVERRIDES_PATH.read_text(encoding="utf-8-sig"))
+    bucket = data.get(region, {})
+    if not isinstance(bucket, dict):
+        return {}
+    return {
+        str(k): str(v)
+        for k, v in bucket.items()
+        if isinstance(k, str) and isinstance(v, str) and k and v.strip()
+    }
 
 
 def apply_glossary(src: str, vi: str) -> str:
