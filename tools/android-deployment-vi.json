@@ -2,42 +2,43 @@
   "format": 1,
   "region": "jp_android",
   "package_name": "com.Yostar.AzurpromiliaJP",
-  "resource_version": "35107083",
+  "resource_version": "35107084",
   "builtin_version": "2929638",
   "language": "vi",
-  "created_at": "2026-12-17T18:11:54.993383+07:00",
+  "created_at": "2026-12-17T20:52:35.451160+07:00",
   "files": [
     {
-      "relative_path": "raw_base_package/BundleFiles/oqkncjfvnkdt4pbj3sy5g.r",
-      "size": 134707994,
-      "source_sha256": "864ec3557810b93bdfb06baca02e308aca99d5bb271d91b534063bf42255c6e6",
-      "target_sha256": "457f3182ee3b9711a3e97fdfa8ccf8897539077a44e11801d477ab4f5aca7148",
-      "crc32": 1303174613,
-      "manifest": "raw_base_package/ManifestFiles/0release_raw_base_package_35107083.bytes",
+      "relative_path": "raw_base_package/BundleFiles/gughsyehzo7jaeydu3kw.r",
+      "size": 134709676,
+      "source_sha256": "9780b3fa99e73c96a143f072730fd9e7431b10daec64361c26a2b8ebee6e01f2",
+      "target_sha256": "f08b75e4e2bf42fc477cc0f68a893a2f49579189f2f8987cb8e4c0c7163a96ea",
+      "crc32": 3089308942,
+      "manifest": "raw_base_package/ManifestFiles/0release_raw_base_package_35107084.bytes",
       "segments": [
         {
           "bundle_index": 12,
           "offset": 0,
-          "size": 134707994,
-          "crc32": 1303174613
+          "size": 134709676,
+          "crc32": 3089308942
         }
       ]
     },
     {
-      "relative_path": "raw_streaming_package/BundleFiles/3k49aykp3n1p32mdf302tg.r",
+      "relative_path": "raw_streaming_package/BundleFiles/j2anex0ytvczplddihkhdg.r",
       "size": 29600805,
-      "source_sha256": "372d74cffa2b4291699cd927320ce75ffd644e4edf961424e8fb1098813088b0",
-      "target_sha256": "91059f99cc2d5649216565c832d46864b28c5cf1e3740bd973ee56887bd7c18b",
-      "crc32": 1503268520,
-      "manifest": "raw_streaming_package/ManifestFiles/0release_raw_streaming_package_35107083.bytes",
+      "source_sha256": "246136598e09047d51a5a56a6311d417dd21fd5e42dfe4c787dc3cc505b8f5c1",
+      "target_sha256": "6d6e939a7b46ab48c90f150317db9bf4f3293fa5bfe8efaaad3c1617d3e41cbd",
+      "crc32": 3912882594,
+      "manifest": "raw_streaming_package/ManifestFiles/0release_raw_streaming_package_35107084.bytes",
       "segments": [
         {
           "bundle_index": 0,
           "offset": 0,
           "size": 29600805,
-          "crc32": 1503268520
+          "crc32": 3912882594
         }
-      ]
+      ],
+      "perf_target_sha256": "7b7480ce424a151472d533b16f819bdce81b82cb3ae1c9c843f832b3dbf55c8a"
     },
     {
       "relative_path": "default_package/BundleFiles/gbyv5d4clkimzykmtdpw.r",
@@ -1783,8 +1784,8 @@
     }
   ],
   "content_build": {
-    "raw_base_package": "35107083",
-    "raw_streaming_package": "35107083",
+    "raw_base_package": "35107084",
+    "raw_streaming_package": "35107084",
     "default_package": "3510736",
     "static_package": "2929638"
   }
