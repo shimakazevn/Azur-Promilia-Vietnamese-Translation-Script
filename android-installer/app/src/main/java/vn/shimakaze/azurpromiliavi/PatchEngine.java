@@ -790,7 +790,8 @@ public final class PatchEngine {
         int uOn = u != null ? u.optInt("vi_count", 0) : 0;
         int uOff = u != null ? u.optInt("orig_count", 0) : 0;
         boolean staticSupported = gameInstalled && backendReady && u != null && uTot > 0;
-        boolean staticMatchesPlan = "match".equals(vState);
+        boolean staticMatchesPlan = isStaticUncensoredEligible(u)
+                || "match".equals(u != null ? u.optString("version_state", "") : "");
         boolean uSupported = staticSupported || (gameInstalled && backendReady && (ddActive || ddPartial || !staticMatchesPlan));
         boolean uOnAll;
         boolean uPartial;
@@ -1909,6 +1910,15 @@ public final class PatchEngine {
         }
     }
 
+    private static boolean isStaticUncensoredEligible(JSONObject u) {
+        if (u == null) return false;
+        int tot = u.optInt("total", 0);
+        return tot > 0
+                && u.optInt("missing_count", 0) == 0
+                && u.optInt("mismatch_count", 0) == 0
+                && (u.optInt("vi_count", 0) + u.optInt("orig_count", 0)) == tot;
+    }
+
     public void toggleUncensoredMod() {
         if (busy || !isBackendReady()) return;
         JSONObject dd = lastDynamicDeblurProbe;
@@ -1918,9 +1928,11 @@ public final class PatchEngine {
             return;
         }
         boolean ddPartial = dd != null && dd.optBoolean("partial", false);
-        boolean staticMatch = "match".equals(lastProbe != null ? lastProbe.optString("version_state", "") : "");
+        JSONObject u = lastUncensoredProbe;
+        boolean uncFilesEligible = isStaticUncensoredEligible(u);
+        boolean uncVersionMatch = "match".equals(u != null ? u.optString("version_state", "") : "");
         String uncPlanJson = getUncensoredPlanJson();
-        if (!staticMatch || ddPartial || uncPlanJson.isEmpty()) {
+        if (ddPartial || uncPlanJson.isEmpty() || (!uncFilesEligible && !uncVersionMatch)) {
             String det = lastProbe != null ? lastProbe.optString("detected_version", "") : "";
             if (ddPartial) {
                 log("[Uncensored] Trạng thái động bật dở (" + dd.optInt("on_count", 0) + "/" + dd.optInt("total", 0)
@@ -2111,6 +2123,10 @@ public final class PatchEngine {
             File staging = new File(appContext.getExternalFilesDir(null), "staging_uncensored");
             try {
                 JSONObject uncPlan = new JSONObject(uncPlanJson);
+                String liveDet = lastProbe != null ? lastProbe.optString("detected_version", "").trim() : "";
+                if (!liveDet.isEmpty() && isStaticUncensoredEligible(p)) {
+                    uncPlan.put("resource_version", liveDet);
+                }
                 JSONArray files = uncPlan.getJSONArray("files");
                 if (!turnOn) {
                     log("Đang đóng game & tắt Uncensored (khôi phục file gốc)...");
