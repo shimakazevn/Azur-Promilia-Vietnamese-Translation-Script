@@ -15,8 +15,6 @@ sys.path.insert(0, str(REPO / "CRC工具" / "crc"))
 sys.path.insert(0, str(REPO / "CRC工具" / "jp_crc"))
 sys.path.insert(0, str(HERE))
 
-import vi_codec as V  # noqa: E402
-from build_vi_raw import read_table_index, sanitize_translations  # noqa: E402
 from normalize_names_vi import apply_glossary, load_manual_overrides  # noqa: E402
 
 
@@ -83,6 +81,8 @@ def write_vid1_gz(dest: Path, mapping: dict[str, str]) -> dict:
 
 
 def _pool_offsets_and_plain(pool_bytes: bytes) -> tuple[bytes, list[int]]:
+    import vi_codec as V
+
     plain = V.decode_mmap(pool_bytes)
     ht = struct.unpack_from("<I", plain, 0)[0]
     st_total, _, st_offs, _, st_cnt = struct.unpack_from("<5I", plain, ht)
@@ -105,6 +105,9 @@ def _str_at(pool_plain: bytes, offs: list[int], kid: int) -> str:
 
 
 def _table_rows(table_bytes: bytes, lang: str) -> dict[tuple[str, int], int]:
+    import vi_codec as V
+    from build_vi_raw import read_table_index
+
     plain = V.decode_mmap(table_bytes)
     si = read_table_index(plain)
     if lang not in si[1]:
@@ -185,6 +188,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path, default=REPO / "payload-vi")
     args = parser.parse_args()
+
+    from build_vi_raw import sanitize_translations
 
     jp_map = sanitize_translations(new_ver=None)
     jp_info = write_vid1_gz(args.out_dir / "vi-dict-jp.bin.gz", jp_map)
