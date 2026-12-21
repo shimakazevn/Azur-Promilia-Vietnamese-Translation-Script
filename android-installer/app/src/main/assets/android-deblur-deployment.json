@@ -2,7 +2,7 @@
   "format": 1,
   "region": "jp_android",
   "package_name": "com.Yostar.AzurpromiliaJP",
-  "resource_version": "35381905",
+  "resource_version": "35620690",
   "files": [
     {
       "relative_path": "default_package/BundleFiles/2okqfazlezgixsu3ovt5ag.r",
@@ -26,25 +26,25 @@
       "target_sha256": "f9a388b944c0d134a0f18b0d20450479855346815e0e68d03ee1eaf4116dd0e0"
     },
     {
-      "relative_path": "default_package/BundleFiles/rtp3hn4cp2o3ia4xy9yxhq.r",
-      "size": 5161729,
-      "crc32": 587977250,
-      "source_sha256": "9327ed82c6e982ad60d242662a7d2f2da01bc22b01185c8822efecf65ae0dcea",
-      "target_sha256": "38a8bcb8b2fd867cd395f872a992eea4f5606834d012c07e8584286aa0cfdeb6"
+      "relative_path": "default_package/BundleFiles/hg9lkw3wjdyjfyrnbumklg.r",
+      "size": 5161868,
+      "crc32": 4199935240,
+      "source_sha256": "ab5337462c61eed237be3ea71dd7904ca91331e2c0ccad4558c0e3dcaad3426c",
+      "target_sha256": "cdd250d2000a3bce36fc82a8165848d5cb838dbe9a7c2a93b80e9aa87aac7e8b"
     },
     {
-      "relative_path": "default_package/BundleFiles/caxfoz8owjdnbbsfyafbw.r",
-      "size": 4208951,
-      "crc32": 3983703540,
-      "source_sha256": "7a53c0e16ae06b96397f1e47e78be624acc07e52765ad1f59dee523e37ab2b48",
-      "target_sha256": "89d3b53abfdf7e5b174f2486c5ba4f4d24f8450fde2ca92f93ba3ddbd20caeea"
+      "relative_path": "default_package/BundleFiles/eabmclgc4ig6htxhvqqha.r",
+      "size": 4208947,
+      "crc32": 661869738,
+      "source_sha256": "4d2ef97e967ffc5c2919e8010cfd6038d147281e2b80131b62b5bd3206daf601",
+      "target_sha256": "42a56aad4c055f890cdf9a1c75a729837c95b0536ac89e221ad4c2793fd7e230"
     },
     {
-      "relative_path": "default_package/BundleFiles/xmqsdqxlskomopkwg87cmq.r",
+      "relative_path": "default_package/BundleFiles/dlcr4zmxhydhgbqmvxr4eq.r",
       "size": 5242358,
-      "crc32": 2816863490,
-      "source_sha256": "5dffe3ddf91f6ea2f21cd819ac32365eb36499efdf73169d731abf0fe6d00ef6",
-      "target_sha256": "c2e2d7f47fefa6729b355803d98b60e8567089e3d8b5352fafa2326672826133"
+      "crc32": 717974362,
+      "source_sha256": "cd6d876aef3ce46dc6836e1491b87a77737ce3ed3287242242dafdba10677c71",
+      "target_sha256": "05b1cbd3fcdb65f5f54a36bc44e1034a264b33a7e7ed044f1d5f32cf72e51600"
     }
   ]
 }

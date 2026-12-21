@@ -1,34 +1,34 @@
 {
   "format": 1,
   "region": "tw",
-  "resource_version": "3464812",
+  "resource_version": "35620508",
   "language": "vi",
   "status": "ready",
   "payload_root": "payload-vi/tw_game",
-  "backup_dir": ".vi-tw-3464812-backup",
+  "backup_dir": ".vi-tw-35620508-backup",
   "files": [
     {
-      "relative_path": ".res/raw_base_package/BundleFiles/zlgauh4ec2yiowr6wvzwia.r",
-      "source_sha256": "df5007ca49dab77ec914ee50b2f9cf437cd0484325a34a7f69e2a544d3f064f0",
-      "target_sha256": "5558a9dc0466467544b0df8ea1f6c3c813c25699c57ea9da50c0dcf90dbd28f5",
-      "size": 138985536,
-      "crc32": 3616129346,
+      "relative_path": ".res/raw_base_package/BundleFiles/vwkebv0yfkot3xlzwuje9g.r",
+      "source_sha256": "4c7600f7c324dba4737108c897017fc6afb377308b2a4ca8eeb324c139f0b058",
+      "target_sha256": "e67b66cb221f4d24a1aadf5ee9100456106de8a2e9a98b19a985c4fd2ea36e5d",
+      "size": 140503534,
+      "crc32": 3604961359,
       "preserve_external_changes": false
     },
     {
-      "relative_path": ".res/raw_streaming_package/BundleFiles/cjuhrz0p4vlz2qvj70t1ig.r",
-      "source_sha256": "86e662f91a0023ba47a9b4f37be133e7cef40358a8d77d042151b6fde42a6143",
-      "target_sha256": "2c52490e85607a91cf49501957be37536aa1ce2ce8dc92ee0b2cd7d98c031039",
-      "size": 37339979,
-      "crc32": 74394317,
+      "relative_path": ".res/raw_streaming_package/BundleFiles/py1pjvx7okfhhgpsjzcc8a.r",
+      "source_sha256": "0ade5479835effd3807df5d96eab9ef689279b3a97741df7292d0c5da1f594f0",
+      "target_sha256": "944eb276d3922177d4f5a0e145c85a5b465d6e32fbd92d29e97c602d4299d7ee",
+      "size": 38386321,
+      "crc32": 598044202,
       "preserve_external_changes": false
     },
     {
-      "relative_path": ".res/default_package/BundleFiles/qot6izri2rl237eoliyvg.r",
-      "source_sha256": "88d0e2d8199dd591bfc9e3ab0cbb2e3f35849f9ac38c1b7b29f714250c03bb86",
-      "target_sha256": "736a14e1d7dbb9c664e8121fd012e640fbebbcafcd22d13996906c7e1668bcbe",
+      "relative_path": ".res/default_package/BundleFiles/azyfyam5xldcgs1dfvv3aa.r",
+      "source_sha256": "5504d8d8113382b212dcc9eddc957e3a125584f0741df775ca644e5ed2bc5678",
+      "target_sha256": "f481070e23fe32c91cb03eadef34f08210fd8b206622eaac2dd56518aeb4a7aa",
       "size": 5048127,
-      "crc32": 4292380284
+      "crc32": 3661437746
     },
     {
       "relative_path": "StreamingAssets/.res/default_package/a66pm5ie1rrjguuzlsyq.r",
@@ -66,228 +66,228 @@
       "crc32": 3006114595
     },
     {
-      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3464812.bytes",
-      "source_sha256": "2770eb4501ecaac5e49d1a6196942e66fcab15f7236a77dd6323eca9929e00d3",
-      "target_sha256": "2770eb4501ecaac5e49d1a6196942e66fcab15f7236a77dd6323eca9929e00d3",
-      "size": 4292,
-      "crc32": 2279580997,
+      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_35620508.bytes",
+      "source_sha256": "9af4317ccfa4074bb08fb49acf268eda8c3629006c0a2ae60e17bab9f32495a8",
+      "target_sha256": "9af4317ccfa4074bb08fb49acf268eda8c3629006c0a2ae60e17bab9f32495a8",
+      "size": 4293,
+      "crc32": 1952895523,
       "preserve_external_changes": false
     },
     {
-      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_3464812.hash",
-      "source_sha256": "884bcca44f2f0b579064b782220b1c4c03da860cebbc4a78f530a63faa3c1039",
-      "target_sha256": "884bcca44f2f0b579064b782220b1c4c03da860cebbc4a78f530a63faa3c1039",
+      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_35620508.hash",
+      "source_sha256": "b848f13c9602450dab8e5e5f695cfc841057a71d8f0faa0795c731a7be7efa30",
+      "target_sha256": "b848f13c9602450dab8e5e5f695cfc841057a71d8f0faa0795c731a7be7efa30",
       "size": 32,
-      "crc32": 3847539655,
+      "crc32": 963482684,
       "preserve_external_changes": false
     },
     {
-      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3464812.bytes",
-      "source_sha256": "6aea86fb295bdc65055fedd491461b8263467d43920de79a22e16ca0ec446d4f",
-      "target_sha256": "6aea86fb295bdc65055fedd491461b8263467d43920de79a22e16ca0ec446d4f",
-      "size": 3901225,
-      "crc32": 1538097468,
+      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_35620508.bytes",
+      "source_sha256": "f36c527ac9c3a1358fb1edef942be746be4246da8fb0ea4965955ac28d4a64e6",
+      "target_sha256": "f36c527ac9c3a1358fb1edef942be746be4246da8fb0ea4965955ac28d4a64e6",
+      "size": 3901226,
+      "crc32": 2546266890,
       "preserve_external_changes": false
     },
     {
-      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_3464812.hash",
-      "source_sha256": "59ea0f4a862fdf5c72ab07cb94b466ad47860005b91cb23778e0522221c2eab2",
-      "target_sha256": "59ea0f4a862fdf5c72ab07cb94b466ad47860005b91cb23778e0522221c2eab2",
+      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_35620508.hash",
+      "source_sha256": "89fa61c1434f93b5c4b49e638f94f6cfee02d88e26dd8d5a1680844a428980a3",
+      "target_sha256": "89fa61c1434f93b5c4b49e638f94f6cfee02d88e26dd8d5a1680844a428980a3",
       "size": 32,
-      "crc32": 2441906312,
+      "crc32": 392277680,
       "preserve_external_changes": false
     },
     {
-      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_3464812.bytes",
-      "source_sha256": "475e152aea70410def77e02316331b078c822d5192fb5e68c13c07b33f45b2dc",
-      "target_sha256": "d973f5f6215fe5d1df5b82ca8524392f2fc2dd97b906da0d8d8cab5b527e78e1",
-      "size": 55611206,
-      "crc32": 1822257244,
+      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_35620508.bytes",
+      "source_sha256": "fd6f145b02ecc8bf61268dac343b0af0ccf5951907bc8a363bbf4c597da489ef",
+      "target_sha256": "1f8133dd955b85dd90cfa1c766db6b0be7a0be9a179f2d8e74dfc63e0933da0f",
+      "size": 55612639,
+      "crc32": 747158235,
       "preserve_external_changes": false,
       "manifest_ranges": [
         {
-          "offset": 37569630,
+          "offset": 37570155,
           "length": 8,
           "target_hex": "6c14010000000000"
         },
         {
-          "offset": 37569638,
+          "offset": 37570163,
           "length": 4,
           "target_hex": "d5271e6d"
         },
         {
-          "offset": 37569722,
+          "offset": 37570247,
           "length": 8,
           "target_hex": "252e3b0000000000"
         },
         {
-          "offset": 37569778,
+          "offset": 37570303,
           "length": 8,
           "target_hex": "fe573b0000000000"
         },
         {
-          "offset": 37569834,
+          "offset": 37570359,
           "length": 8,
           "target_hex": "645d3b0000000000"
         },
         {
-          "offset": 37569890,
+          "offset": 37570415,
           "length": 8,
           "target_hex": "c2873b0000000000"
         },
         {
-          "offset": 37569946,
+          "offset": 37570471,
           "length": 8,
           "target_hex": "58213d0000000000"
         },
         {
-          "offset": 37570002,
+          "offset": 37570527,
           "length": 8,
           "target_hex": "36563d0000000000"
         },
         {
-          "offset": 37570058,
+          "offset": 37570583,
           "length": 8,
           "target_hex": "378b3d0000000000"
         },
         {
-          "offset": 37570114,
+          "offset": 37570639,
           "length": 8,
           "target_hex": "59c23d0000000000"
         },
         {
-          "offset": 37570170,
+          "offset": 37570695,
           "length": 8,
           "target_hex": "0cf73d0000000000"
         },
         {
-          "offset": 37570226,
+          "offset": 37570751,
           "length": 8,
           "target_hex": "b5253e0000000000"
         },
         {
-          "offset": 37570282,
+          "offset": 37570807,
           "length": 8,
           "target_hex": "113e3f0000000000"
         },
         {
-          "offset": 37570338,
+          "offset": 37570863,
           "length": 8,
           "target_hex": "06e23f0000000000"
         },
         {
-          "offset": 37570394,
+          "offset": 37570919,
           "length": 8,
           "target_hex": "fd8f400000000000"
         },
         {
-          "offset": 37570450,
+          "offset": 37570975,
           "length": 8,
           "target_hex": "e92b410000000000"
         },
         {
-          "offset": 37570506,
+          "offset": 37571031,
           "length": 8,
           "target_hex": "b3e2410000000000"
         },
         {
-          "offset": 37570562,
+          "offset": 37571087,
           "length": 8,
           "target_hex": "caa7420000000000"
         },
         {
-          "offset": 37570618,
+          "offset": 37571199,
           "length": 8,
           "target_hex": "cf35430000000000"
         },
         {
-          "offset": 37570674,
+          "offset": 37571255,
           "length": 8,
           "target_hex": "ccc8430000000000"
         },
         {
-          "offset": 37570730,
+          "offset": 37571311,
           "length": 8,
           "target_hex": "4dac440000000000"
         },
         {
-          "offset": 37570786,
+          "offset": 37571367,
           "length": 8,
           "target_hex": "1eb1470000000000"
         },
         {
-          "offset": 37570842,
+          "offset": 37571423,
           "length": 8,
           "target_hex": "5c4f480000000000"
         },
         {
-          "offset": 37570898,
+          "offset": 37571479,
           "length": 8,
           "target_hex": "e29a480000000000"
         },
         {
-          "offset": 37570954,
+          "offset": 37571535,
           "length": 8,
           "target_hex": "7b11490000000000"
         },
         {
-          "offset": 37571010,
+          "offset": 37571591,
           "length": 8,
           "target_hex": "8d714a0000000000"
         },
         {
-          "offset": 37571066,
+          "offset": 37571647,
           "length": 8,
           "target_hex": "ad284c0000000000"
         },
         {
-          "offset": 37571122,
+          "offset": 37571703,
           "length": 8,
           "target_hex": "5b5f4c0000000000"
         },
         {
-          "offset": 37571178,
+          "offset": 37571759,
           "length": 8,
           "target_hex": "db884c0000000000"
         },
         {
-          "offset": 37571234,
+          "offset": 37571815,
           "length": 8,
           "target_hex": "10ba4c0000000000"
         },
         {
-          "offset": 37571290,
+          "offset": 37571871,
           "length": 8,
           "target_hex": "3ddf4c0000000000"
         },
         {
-          "offset": 55336006,
+          "offset": 55426623,
           "length": 8,
           "target_hex": "3f074d0000000000"
         },
         {
-          "offset": 55336018,
+          "offset": 55426635,
           "length": 4,
-          "target_hex": "7c86d8ff"
+          "target_hex": "321b3dda"
         }
       ]
     },
     {
-      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_3464812.hash",
-      "source_sha256": "3b2665c6f64a9f94670f9db37fb6741392ef73d383c28ac5dd5ea7ebee840752",
-      "target_sha256": "1df521c5d77c50e0edad616f38b54a14bf833cd6585c47928c5aac140e69e324",
+      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_35620508.hash",
+      "source_sha256": "54869fe92ab1e2010bb252a3115f732348a9b8729f28824f7fd117d69a5af3bf",
+      "target_sha256": "c883e405b026facf67c89e04b404e1e9dd482ea99db797a3963ebdc8b4ed846c",
       "size": 32,
-      "crc32": 4153941924,
+      "crc32": 2091762816,
       "preserve_external_changes": false,
-      "manifest_hash_for": ".res/default_package/ManifestFiles/0release_default_package_3464812.bytes"
+      "manifest_hash_for": ".res/default_package/ManifestFiles/0release_default_package_35620508.bytes"
     }
   ],
   "readonly_files": [],
   "runtime_login_verified": false,
   "content_build": {
-    "raw_base_package": "3464812",
-    "raw_streaming_package": "3464812",
-    "default_package": "3464812",
+    "raw_base_package": "35620508",
+    "raw_streaming_package": "35620508",
+    "default_package": "35620508",
     "static_package": "3060618"
   }
 }
