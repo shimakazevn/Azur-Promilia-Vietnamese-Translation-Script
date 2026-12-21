@@ -11,11 +11,6 @@
   ],
   "files": [
     {
-      "path": "payload-vi/jp_deblur/.res/default_package/BundleFiles/1bcecmyay32tzyevsnmykw.r",
-      "size": 5195949,
-      "sha256": "5e4be7d152ce625cb0d0782b16c1dd0a9ba39f6a41997e9fe2d606c883c07c18"
-    },
-    {
       "path": "payload-vi/jp_deblur/.res/default_package/BundleFiles/4wsyhof6sz2ymhsl2xbbg.r",
       "size": 4443639,
       "sha256": "9caefb623fd6b64b62156117df33b8b01385ca45cd1589f890ce5a3e7bb9d550"
@@ -26,9 +21,14 @@
       "sha256": "1790b5babd94e285d696f5218ab758df5bd563e8380022e4897dba34ae8b01db"
     },
     {
-      "path": "payload-vi/jp_deblur/.res/default_package/BundleFiles/e6dj6i50fer6alkr9fq.r",
-      "size": 4745285,
-      "sha256": "4b0d8cdf8f031a3b7bad260ce37b5b23e650bf457d576bd6cc2afe013b6e89fc"
+      "path": "payload-vi/jp_deblur/.res/default_package/BundleFiles/de6xasxqihnz643lhsjnzg.r",
+      "size": 4745282,
+      "sha256": "3ba1fd73ace518359e18e6a1c11729e0a6197d6de42dac03f885f96f34099c0c"
+    },
+    {
+      "path": "payload-vi/jp_deblur/.res/default_package/BundleFiles/xjhbwbyxuau6vla0gendta.r",
+      "size": 5195919,
+      "sha256": "a71fd0f786e3b71571ae9359f4ee71cb36382a3f4210bc4b5e8d53ba6ba72bf2"
     },
     {
       "path": "payload-vi/jp_deblur/StreamingAssets/.res/default_package/6ffhq8vxxcxhajv2smenba.r",
@@ -147,13 +147,13 @@
     },
     {
       "path": "tools/jp-deblur-deployment.json",
-      "size": 2672,
-      "sha256": "06352ed18fa09d3cd281108baccc7d9dab913f8d6340e783431cbdbbb2429e86"
+      "size": 2739,
+      "sha256": "9898d04da8bef1a475b6038e60d92306cd6b91e62af0da38dba03d8ad0b01e5f"
     },
     {
       "path": "tools/jp-deployment-vi.json",
-      "size": 54321,
-      "sha256": "aec9ca72ea98bef2bde5e66cd6e3dc488de24e43e355799a0707fab46911f2cf"
+      "size": 56525,
+      "sha256": "d5eaf3c7f078bea10b987756886c417f13261660a0383e8d97dd06751419eb08"
     },
     {
       "path": "tools/language.json",
