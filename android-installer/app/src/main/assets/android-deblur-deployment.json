@@ -2,7 +2,7 @@
   "format": 1,
   "region": "jp_android",
   "package_name": "com.Yostar.AzurpromiliaJP",
-  "resource_version": "35620690",
+  "resource_version": "36073711",
   "files": [
     {
       "relative_path": "default_package/BundleFiles/2okqfazlezgixsu3ovt5ag.r",
@@ -26,25 +26,25 @@
       "target_sha256": "f9a388b944c0d134a0f18b0d20450479855346815e0e68d03ee1eaf4116dd0e0"
     },
     {
-      "relative_path": "default_package/BundleFiles/hg9lkw3wjdyjfyrnbumklg.r",
-      "size": 5161868,
-      "crc32": 4199935240,
-      "source_sha256": "ab5337462c61eed237be3ea71dd7904ca91331e2c0ccad4558c0e3dcaad3426c",
-      "target_sha256": "cdd250d2000a3bce36fc82a8165848d5cb838dbe9a7c2a93b80e9aa87aac7e8b"
+      "relative_path": "default_package/BundleFiles/lzw6sn9kqmz7udhcwtara.r",
+      "size": 5161794,
+      "crc32": 3445935623,
+      "source_sha256": "939c6db990d41f897f01cd98231efafc1f20510f1a98af667d884d85d495468c",
+      "target_sha256": "9fc8c0b98e7542e0c151023209da25d011320e297f7dda348556533491114cbb"
     },
     {
-      "relative_path": "default_package/BundleFiles/eabmclgc4ig6htxhvqqha.r",
-      "size": 4208947,
-      "crc32": 661869738,
-      "source_sha256": "4d2ef97e967ffc5c2919e8010cfd6038d147281e2b80131b62b5bd3206daf601",
-      "target_sha256": "42a56aad4c055f890cdf9a1c75a729837c95b0536ac89e221ad4c2793fd7e230"
+      "relative_path": "default_package/BundleFiles/h7eeucvo8a0zpn5wary0q.r",
+      "size": 4208962,
+      "crc32": 1962958404,
+      "source_sha256": "08664edef991e606ce49354ff1441b1207f5dd061b406ff2a592983c649f7751",
+      "target_sha256": "d35496f01f64daf34fb140f49286afdf92cdb08f9cf4e0ce88b9e28e4bfba0c0"
     },
     {
-      "relative_path": "default_package/BundleFiles/dlcr4zmxhydhgbqmvxr4eq.r",
-      "size": 5242358,
-      "crc32": 717974362,
-      "source_sha256": "cd6d876aef3ce46dc6836e1491b87a77737ce3ed3287242242dafdba10677c71",
-      "target_sha256": "05b1cbd3fcdb65f5f54a36bc44e1034a264b33a7e7ed044f1d5f32cf72e51600"
+      "relative_path": "default_package/BundleFiles/lhvowqmwsct6fcea2xhkg.r",
+      "size": 5242442,
+      "crc32": 2206837896,
+      "source_sha256": "b3598e449406b5df6d9b9d453a300432233c05a95aedfe55b13f40fb88a4536b",
+      "target_sha256": "a93a0177b7223c1e1bb37a7ecb8767d04b376e3e3b21b4e1c6261413babddcaf"
     }
   ]
 }

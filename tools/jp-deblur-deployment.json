@@ -2,7 +2,7 @@
   "format": 1,
   "region": "jp",
   "game_version": "1.0.2",
-  "resource_version": "35620693",
+  "resource_version": "36073714",
   "files": [
     {
       "relative_path": "StreamingAssets/.res/default_package/6ffhq8vxxcxhajv2smenba.r",
@@ -45,20 +45,20 @@
       "target_sha256": "9caefb623fd6b64b62156117df33b8b01385ca45cd1589f890ce5a3e7bb9d550"
     },
     {
-      "relative_path": ".res/default_package/BundleFiles/ehby2aaaiactovrk4osqa.r",
+      "relative_path": ".res/default_package/BundleFiles/gxy0aqoqu5vfspb3q0lb4g.r",
       "kind": "bundle_container",
-      "size": 4745298,
-      "crc32": 3877647016,
-      "source_sha256": "280869b1c3b92ba3f54d8a827a0b50bc97d5ee0626afc496bfba0ad149f1147a",
-      "target_sha256": "9a0b710d9055c4b51215c5683ed8c38c7a0bfbd34c987bc41c6001fa61cd9924"
+      "size": 4745403,
+      "crc32": 3728901567,
+      "source_sha256": "1cf7d8d8262045c6edb9a5c4751a3d51717df1a4c6acb919396f6a2960b0ecbb",
+      "target_sha256": "2ad01519e0772aa396f365f6a057a73029c4a913623c6f56227196feba1fa629"
     },
     {
-      "relative_path": ".res/default_package/BundleFiles/deuuzjriyuawbgltopifw.r",
+      "relative_path": ".res/default_package/BundleFiles/gtwtg3sjxqob96wpi9q0ww.r",
       "kind": "bundle_container",
-      "size": 5195885,
-      "crc32": 1913879517,
-      "source_sha256": "13e63fc5f9fcf70aca29d0c15d58281f3b9d5a55b5cb2c3337ea806f05defadc",
-      "target_sha256": "627a71f505ad0742f975daa104f3ba186172173147fd2a88d0d13049d2c9c7b7"
+      "size": 5196079,
+      "crc32": 772542941,
+      "source_sha256": "53a848118fdfba0c50b1865c087d867e0c63b1e4c29f818182ecb2258cfefcac",
+      "target_sha256": "7734c589d45cd60233830c10f23ce0e86fb5be65be5b8b8f103f6b144249270e"
     }
   ],
   "readonly_files": [],
