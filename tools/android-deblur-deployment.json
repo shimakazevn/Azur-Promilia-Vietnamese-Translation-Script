@@ -2,7 +2,7 @@
   "format": 1,
   "region": "jp_android",
   "package_name": "com.Yostar.AzurpromiliaJP",
-  "resource_version": "36073711",
+  "resource_version": "36345832",
   "files": [
     {
       "relative_path": "default_package/BundleFiles/2okqfazlezgixsu3ovt5ag.r",
@@ -26,18 +26,18 @@
       "target_sha256": "f9a388b944c0d134a0f18b0d20450479855346815e0e68d03ee1eaf4116dd0e0"
     },
     {
-      "relative_path": "default_package/BundleFiles/lzw6sn9kqmz7udhcwtara.r",
-      "size": 5161794,
-      "crc32": 3445935623,
-      "source_sha256": "939c6db990d41f897f01cd98231efafc1f20510f1a98af667d884d85d495468c",
-      "target_sha256": "9fc8c0b98e7542e0c151023209da25d011320e297f7dda348556533491114cbb"
+      "relative_path": "default_package/BundleFiles/grm48vbfmzxuyejxccyqw.r",
+      "size": 5161503,
+      "crc32": 1087474854,
+      "source_sha256": "9ce094f64610f414d4f93114fd19f2fc19b796c8d63c2b1401db8eb514ccb4f9",
+      "target_sha256": "5e202dea5daec751e190967a6eb67a842803d3b75df366ff0fe85fd5fd4deefb"
     },
     {
-      "relative_path": "default_package/BundleFiles/h7eeucvo8a0zpn5wary0q.r",
-      "size": 4208962,
-      "crc32": 1962958404,
-      "source_sha256": "08664edef991e606ce49354ff1441b1207f5dd061b406ff2a592983c649f7751",
-      "target_sha256": "d35496f01f64daf34fb140f49286afdf92cdb08f9cf4e0ce88b9e28e4bfba0c0"
+      "relative_path": "default_package/BundleFiles/oan13r32xcmucfe7xk0cw.r",
+      "size": 4208967,
+      "crc32": 2704645829,
+      "source_sha256": "2fba5392444eb28ae0f9f3fe945881da5160944b52a974da9353e4e9b775ae40",
+      "target_sha256": "c35a6a053299248c8378dad13bc62a944aa74124d49edc2523deba203265f920"
     },
     {
       "relative_path": "default_package/BundleFiles/lhvowqmwsct6fcea2xhkg.r",

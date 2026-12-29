@@ -1,34 +1,34 @@
 {
   "format": 1,
   "region": "tw",
-  "resource_version": "35620508",
+  "resource_version": "36053139",
   "language": "vi",
   "status": "ready",
   "payload_root": "payload-vi/tw_game",
-  "backup_dir": ".vi-tw-35620508-backup",
+  "backup_dir": ".vi-tw-36053139-backup",
   "files": [
     {
-      "relative_path": ".res/raw_base_package/BundleFiles/vwkebv0yfkot3xlzwuje9g.r",
-      "source_sha256": "4c7600f7c324dba4737108c897017fc6afb377308b2a4ca8eeb324c139f0b058",
-      "target_sha256": "e67b66cb221f4d24a1aadf5ee9100456106de8a2e9a98b19a985c4fd2ea36e5d",
-      "size": 140503534,
-      "crc32": 3604961359,
+      "relative_path": ".res/raw_base_package/BundleFiles/ikqbjydpu8yfpdirlxtnq.r",
+      "source_sha256": "61bc9a9a2162a8bff1236ff9090d05455f277d281b87b3f1753ea52c34e02581",
+      "target_sha256": "ded7de96c115d9660ad8924da3f496c79b41b8bf08fb8a07f05c65f37dc10b6f",
+      "size": 140512352,
+      "crc32": 2351975833,
       "preserve_external_changes": false
     },
     {
-      "relative_path": ".res/raw_streaming_package/BundleFiles/py1pjvx7okfhhgpsjzcc8a.r",
-      "source_sha256": "0ade5479835effd3807df5d96eab9ef689279b3a97741df7292d0c5da1f594f0",
-      "target_sha256": "944eb276d3922177d4f5a0e145c85a5b465d6e32fbd92d29e97c602d4299d7ee",
-      "size": 38386321,
-      "crc32": 598044202,
+      "relative_path": ".res/raw_streaming_package/BundleFiles/ogtl3nivwyohhtlvffyaug.r",
+      "source_sha256": "f9283bd2347e1a6a4903b9be2064e3337f5959565e33d6337648618a527be8f3",
+      "target_sha256": "a278357a7eaf2967389a75ddde1141aee6ab063043c7fad1e984b3a0dc7ef27d",
+      "size": 38386413,
+      "crc32": 3082450607,
       "preserve_external_changes": false
     },
     {
-      "relative_path": ".res/default_package/BundleFiles/azyfyam5xldcgs1dfvv3aa.r",
-      "source_sha256": "5504d8d8113382b212dcc9eddc957e3a125584f0741df775ca644e5ed2bc5678",
-      "target_sha256": "f481070e23fe32c91cb03eadef34f08210fd8b206622eaac2dd56518aeb4a7aa",
-      "size": 5048127,
-      "crc32": 3661437746
+      "relative_path": ".res/default_package/BundleFiles/vbkoxqdhypaifujyurrksw.r",
+      "source_sha256": "e8d715d106f2d63e73cefa191139c251d1b5c90c9ecfbc33e476115279b2aa9d",
+      "target_sha256": "b50b0fe260b3aea363df956cdcf7a9fe98b83b4cf6e6f5fe9a7da8cc3375c49f",
+      "size": 5048117,
+      "crc32": 1129638176
     },
     {
       "relative_path": "StreamingAssets/.res/default_package/a66pm5ie1rrjguuzlsyq.r",
@@ -66,228 +66,228 @@
       "crc32": 3006114595
     },
     {
-      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_35620508.bytes",
-      "source_sha256": "9af4317ccfa4074bb08fb49acf268eda8c3629006c0a2ae60e17bab9f32495a8",
-      "target_sha256": "9af4317ccfa4074bb08fb49acf268eda8c3629006c0a2ae60e17bab9f32495a8",
+      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_36053139.bytes",
+      "source_sha256": "027e50612ec870ad078e5363a3e54960ed944777870dfe21ccf7101cc7269837",
+      "target_sha256": "027e50612ec870ad078e5363a3e54960ed944777870dfe21ccf7101cc7269837",
       "size": 4293,
-      "crc32": 1952895523,
+      "crc32": 900429789,
       "preserve_external_changes": false
     },
     {
-      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_35620508.hash",
-      "source_sha256": "b848f13c9602450dab8e5e5f695cfc841057a71d8f0faa0795c731a7be7efa30",
-      "target_sha256": "b848f13c9602450dab8e5e5f695cfc841057a71d8f0faa0795c731a7be7efa30",
+      "relative_path": ".res/raw_base_package/ManifestFiles/0release_raw_base_package_36053139.hash",
+      "source_sha256": "8261d67462c8055e2d6d70c29d5346ec10a314fe3ba5b4011f00ccee9bda5d4e",
+      "target_sha256": "8261d67462c8055e2d6d70c29d5346ec10a314fe3ba5b4011f00ccee9bda5d4e",
       "size": 32,
-      "crc32": 963482684,
+      "crc32": 70382748,
       "preserve_external_changes": false
     },
     {
-      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_35620508.bytes",
-      "source_sha256": "f36c527ac9c3a1358fb1edef942be746be4246da8fb0ea4965955ac28d4a64e6",
-      "target_sha256": "f36c527ac9c3a1358fb1edef942be746be4246da8fb0ea4965955ac28d4a64e6",
+      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_36053139.bytes",
+      "source_sha256": "c2c2fd858e917e81e498ee3b250c3a5c0bf3206066ce7e512c32644c543e3ec6",
+      "target_sha256": "c2c2fd858e917e81e498ee3b250c3a5c0bf3206066ce7e512c32644c543e3ec6",
       "size": 3901226,
-      "crc32": 2546266890,
+      "crc32": 2490580373,
       "preserve_external_changes": false
     },
     {
-      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_35620508.hash",
-      "source_sha256": "89fa61c1434f93b5c4b49e638f94f6cfee02d88e26dd8d5a1680844a428980a3",
-      "target_sha256": "89fa61c1434f93b5c4b49e638f94f6cfee02d88e26dd8d5a1680844a428980a3",
+      "relative_path": ".res/raw_streaming_package/ManifestFiles/0release_raw_streaming_package_36053139.hash",
+      "source_sha256": "29e90e626934d05563ad349e24cee2aa4106e7736a09ef0f525039f5f7c5a865",
+      "target_sha256": "29e90e626934d05563ad349e24cee2aa4106e7736a09ef0f525039f5f7c5a865",
       "size": 32,
-      "crc32": 392277680,
+      "crc32": 3612110740,
       "preserve_external_changes": false
     },
     {
-      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_35620508.bytes",
-      "source_sha256": "fd6f145b02ecc8bf61268dac343b0af0ccf5951907bc8a363bbf4c597da489ef",
-      "target_sha256": "1f8133dd955b85dd90cfa1c766db6b0be7a0be9a179f2d8e74dfc63e0933da0f",
-      "size": 55612639,
-      "crc32": 747158235,
+      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_36053139.bytes",
+      "source_sha256": "0880fb0f8731a7c9c0dc320305a0adb03c7244989f6124da67cc49b82987820a",
+      "target_sha256": "cc8e69f5e1b9914babfd9857394d9bfdf55e6f966865525c8f6ab98bcfa7f4e5",
+      "size": 55590543,
+      "crc32": 1382908574,
       "preserve_external_changes": false,
       "manifest_ranges": [
         {
-          "offset": 37570155,
+          "offset": 37552063,
           "length": 8,
           "target_hex": "6c14010000000000"
         },
         {
-          "offset": 37570163,
+          "offset": 37552071,
           "length": 4,
           "target_hex": "d5271e6d"
         },
         {
-          "offset": 37570247,
+          "offset": 37552155,
           "length": 8,
-          "target_hex": "252e3b0000000000"
+          "target_hex": "1b2e3b0000000000"
         },
         {
-          "offset": 37570303,
+          "offset": 37552211,
           "length": 8,
-          "target_hex": "fe573b0000000000"
+          "target_hex": "f4573b0000000000"
         },
         {
-          "offset": 37570359,
+          "offset": 37552267,
           "length": 8,
-          "target_hex": "645d3b0000000000"
+          "target_hex": "5a5d3b0000000000"
         },
         {
-          "offset": 37570415,
+          "offset": 37552323,
           "length": 8,
-          "target_hex": "c2873b0000000000"
+          "target_hex": "b8873b0000000000"
         },
         {
-          "offset": 37570471,
+          "offset": 37552379,
           "length": 8,
-          "target_hex": "58213d0000000000"
+          "target_hex": "4e213d0000000000"
         },
         {
-          "offset": 37570527,
+          "offset": 37552435,
           "length": 8,
-          "target_hex": "36563d0000000000"
+          "target_hex": "2c563d0000000000"
         },
         {
-          "offset": 37570583,
+          "offset": 37552491,
           "length": 8,
-          "target_hex": "378b3d0000000000"
+          "target_hex": "2d8b3d0000000000"
         },
         {
-          "offset": 37570639,
+          "offset": 37552547,
           "length": 8,
-          "target_hex": "59c23d0000000000"
+          "target_hex": "4fc23d0000000000"
         },
         {
-          "offset": 37570695,
+          "offset": 37552603,
           "length": 8,
-          "target_hex": "0cf73d0000000000"
+          "target_hex": "02f73d0000000000"
         },
         {
-          "offset": 37570751,
+          "offset": 37552659,
           "length": 8,
-          "target_hex": "b5253e0000000000"
+          "target_hex": "ab253e0000000000"
         },
         {
-          "offset": 37570807,
+          "offset": 37552715,
           "length": 8,
-          "target_hex": "113e3f0000000000"
+          "target_hex": "073e3f0000000000"
         },
         {
-          "offset": 37570863,
+          "offset": 37552771,
           "length": 8,
-          "target_hex": "06e23f0000000000"
+          "target_hex": "fce13f0000000000"
         },
         {
-          "offset": 37570919,
+          "offset": 37552827,
           "length": 8,
-          "target_hex": "fd8f400000000000"
+          "target_hex": "f38f400000000000"
         },
         {
-          "offset": 37570975,
+          "offset": 37552883,
           "length": 8,
-          "target_hex": "e92b410000000000"
+          "target_hex": "df2b410000000000"
         },
         {
-          "offset": 37571031,
+          "offset": 37552939,
           "length": 8,
-          "target_hex": "b3e2410000000000"
+          "target_hex": "a9e2410000000000"
         },
         {
-          "offset": 37571087,
+          "offset": 37552995,
           "length": 8,
-          "target_hex": "caa7420000000000"
+          "target_hex": "c0a7420000000000"
         },
         {
-          "offset": 37571199,
+          "offset": 37553107,
           "length": 8,
-          "target_hex": "cf35430000000000"
+          "target_hex": "c535430000000000"
         },
         {
-          "offset": 37571255,
+          "offset": 37553163,
           "length": 8,
-          "target_hex": "ccc8430000000000"
+          "target_hex": "c2c8430000000000"
         },
         {
-          "offset": 37571311,
+          "offset": 37553219,
           "length": 8,
-          "target_hex": "4dac440000000000"
+          "target_hex": "43ac440000000000"
         },
         {
-          "offset": 37571367,
+          "offset": 37553275,
           "length": 8,
-          "target_hex": "1eb1470000000000"
+          "target_hex": "14b1470000000000"
         },
         {
-          "offset": 37571423,
+          "offset": 37553331,
           "length": 8,
-          "target_hex": "5c4f480000000000"
+          "target_hex": "524f480000000000"
         },
         {
-          "offset": 37571479,
+          "offset": 37553387,
           "length": 8,
-          "target_hex": "e29a480000000000"
+          "target_hex": "d89a480000000000"
         },
         {
-          "offset": 37571535,
+          "offset": 37553443,
           "length": 8,
-          "target_hex": "7b11490000000000"
+          "target_hex": "7111490000000000"
         },
         {
-          "offset": 37571591,
+          "offset": 37553499,
           "length": 8,
-          "target_hex": "8d714a0000000000"
+          "target_hex": "83714a0000000000"
         },
         {
-          "offset": 37571647,
+          "offset": 37553555,
           "length": 8,
-          "target_hex": "ad284c0000000000"
+          "target_hex": "a3284c0000000000"
         },
         {
-          "offset": 37571703,
+          "offset": 37553611,
           "length": 8,
-          "target_hex": "5b5f4c0000000000"
+          "target_hex": "515f4c0000000000"
         },
         {
-          "offset": 37571759,
+          "offset": 37553667,
           "length": 8,
-          "target_hex": "db884c0000000000"
+          "target_hex": "d1884c0000000000"
         },
         {
-          "offset": 37571815,
+          "offset": 37553723,
           "length": 8,
-          "target_hex": "10ba4c0000000000"
+          "target_hex": "06ba4c0000000000"
         },
         {
-          "offset": 37571871,
+          "offset": 37553779,
           "length": 8,
-          "target_hex": "3ddf4c0000000000"
+          "target_hex": "33df4c0000000000"
         },
         {
-          "offset": 55426623,
+          "offset": 55555823,
           "length": 8,
-          "target_hex": "3f074d0000000000"
+          "target_hex": "35074d0000000000"
         },
         {
-          "offset": 55426635,
+          "offset": 55555835,
           "length": 4,
-          "target_hex": "321b3dda"
+          "target_hex": "20e95443"
         }
       ]
     },
     {
-      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_35620508.hash",
-      "source_sha256": "54869fe92ab1e2010bb252a3115f732348a9b8729f28824f7fd117d69a5af3bf",
-      "target_sha256": "c883e405b026facf67c89e04b404e1e9dd482ea99db797a3963ebdc8b4ed846c",
+      "relative_path": ".res/default_package/ManifestFiles/0release_default_package_36053139.hash",
+      "source_sha256": "881d20c5683808b9a5ac5ec7986fd4d51abc15d02d0a75f58d94d0d057becf03",
+      "target_sha256": "eaeaa60c3913f9ff17f10ac32e227855e8be36a29779ea4eb79b9650814a17c6",
       "size": 32,
-      "crc32": 2091762816,
+      "crc32": 416769146,
       "preserve_external_changes": false,
-      "manifest_hash_for": ".res/default_package/ManifestFiles/0release_default_package_35620508.bytes"
+      "manifest_hash_for": ".res/default_package/ManifestFiles/0release_default_package_36053139.bytes"
     }
   ],
   "readonly_files": [],
   "runtime_login_verified": false,
   "content_build": {
-    "raw_base_package": "35620508",
-    "raw_streaming_package": "35620508",
-    "default_package": "35620508",
+    "raw_base_package": "36053139",
+    "raw_streaming_package": "36053139",
+    "default_package": "36053139",
     "static_package": "3060618"
   }
 }

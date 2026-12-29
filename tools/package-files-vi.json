@@ -21,14 +21,14 @@
       "sha256": "1790b5babd94e285d696f5218ab758df5bd563e8380022e4897dba34ae8b01db"
     },
     {
-      "path": "payload-vi/jp_deblur/.res/default_package/BundleFiles/gtwtg3sjxqob96wpi9q0ww.r",
-      "size": 5196079,
-      "sha256": "7734c589d45cd60233830c10f23ce0e86fb5be65be5b8b8f103f6b144249270e"
+      "path": "payload-vi/jp_deblur/.res/default_package/BundleFiles/dbye3jqarxudlg0ikxmcw.r",
+      "size": 4745382,
+      "sha256": "7162564c7e151a96e89867cfd817d8613ba5260566d34c3932970134f48ae17b"
     },
     {
-      "path": "payload-vi/jp_deblur/.res/default_package/BundleFiles/gxy0aqoqu5vfspb3q0lb4g.r",
-      "size": 4745403,
-      "sha256": "2ad01519e0772aa396f365f6a057a73029c4a913623c6f56227196feba1fa629"
+      "path": "payload-vi/jp_deblur/.res/default_package/BundleFiles/vevu2jv33qx76cbrqghdeg.r",
+      "size": 5196116,
+      "sha256": "842249e8c9bee6b5d2719d3a282374e41fade1726d911190a2bb5c871dac65ec"
     },
     {
       "path": "payload-vi/jp_deblur/StreamingAssets/.res/default_package/6ffhq8vxxcxhajv2smenba.r",
@@ -51,14 +51,14 @@
       "sha256": "7b8a68a8a1c302d92816209649566ddaf239bb5fc2799212d86b7507a8abd25e"
     },
     {
-      "path": "payload-vi/jp_game/.res/raw_base_package/BundleFiles/vloposkmugjanwktsvtwa.r",
-      "size": 137380910,
-      "sha256": "7082450bd62cb99d22e43420db1c9c6613fc8521b9ba07e32429a72ca8dbd769"
+      "path": "payload-vi/jp_game/.res/raw_base_package/BundleFiles/c3rqbbhyn3opcm5hhykd0q.r",
+      "size": 137388323,
+      "sha256": "a6a48450312e13906d782933dbb9624fa4364fb41aa13eba25bb5c080af318c4"
     },
     {
-      "path": "payload-vi/jp_game/.res/raw_streaming_package/BundleFiles/pgqbuvsmjdiokwchbor0g.r",
-      "size": 29600897,
-      "sha256": "61a34a18469c4e6531a1442499fcc61e80fbdf287a2d7237cf67f5a9e6ee5c52"
+      "path": "payload-vi/jp_game/.res/raw_streaming_package/BundleFiles/kyjnsrtermjhmfr1rg.r",
+      "size": 29602122,
+      "sha256": "e270bf57e2956c423cb354b61b858a95700c81849308d63591c36195ff6d86e2"
     },
     {
       "path": "payload-vi/jp_game/StreamingAssets/.res/default_package/awcxxitzquckttvmx0c5q.r",
@@ -148,12 +148,12 @@
     {
       "path": "tools/jp-deblur-deployment.json",
       "size": 2741,
-      "sha256": "9abb1b5ff67d9dc67e3faff3b8e08394210f690577e4955939376376c855dbc8"
+      "sha256": "fc05a3551aca496d0782d8902c63a0686d1cc383aae1058378d742df053ca84a"
     },
     {
       "path": "tools/jp-deployment-vi.json",
-      "size": 56525,
-      "sha256": "4089de925f66f630a43bee66bf1898ae646e2b0d5fd9cd277adf114aa093396d"
+      "size": 56523,
+      "sha256": "3eb65ef5053f99cf774e51fe805133409cb87bac1413f95812437ee4565ed51b"
     },
     {
       "path": "tools/language.json",
@@ -172,8 +172,8 @@
     },
     {
       "path": "tools/tw-deployment-vi.json",
-      "size": 9732,
-      "sha256": "599dc4ffd9286e8c8838ceb9e9534c822fff71ac169e811b5326b95f0143b886"
+      "size": 9731,
+      "sha256": "29dc073c9efa529683783eb944bdc3d538d926e98e14ee180cd0dc1552d9f1c4"
     },
     {
       "path": "使用说明.txt",
