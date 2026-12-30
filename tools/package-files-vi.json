@@ -102,8 +102,8 @@
     },
     {
       "path": "payload-vi/jp_launcher/resources/app.asar",
-      "size": 71392288,
-      "sha256": "0bc8030e834acf621c49f3e2c13f358fb4ead48159d3a1a72970549eeb2dab81"
+      "size": 84132820,
+      "sha256": "1b8265125767f5768d3596b35928598ceb03b768f85eaa3f9c38a7edd008871b"
     },
     {
       "path": "tools/Apply-CRCZH.ps1",
@@ -162,8 +162,8 @@
     },
     {
       "path": "tools/launcher-deployment-vi.json",
-      "size": 1627,
-      "sha256": "805fefdf906eee8d97fb1b60ff345e504c66f9eae136d6a599a79abcfdc6409d"
+      "size": 1703,
+      "sha256": "9396a6b4b2a8cda0ffa3790a4f5f04f6562c70f2e590cbc00fa4312b10e9ef18"
     },
     {
       "path": "tools/tw-deblur-deployment.json",

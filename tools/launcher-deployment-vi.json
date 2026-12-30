@@ -24,22 +24,23 @@
     {
       "id": "jp_launcher",
       "label": "日服启动器",
-      "version": "1.8.1",
+      "version": "1.9.1",
       "exe": "AZUPRO_JP_Gamelauncher.exe",
       "relative_path": "resources/app.asar",
       "backup_suffix": ".before-vi-20261126.bak",
-      "source_sha256": "4f013026736f6afa819a37f299caa9577140e88254ef4097b4d4589fa47f0818",
+      "source_sha256": "b82eac9201ec612962a59a1c59e1b809d0993d4f166950819b419f07f1194537",
       "search_subpaths": [
         "YostarGames/AZUPRO_JP_Gamelauncher",
         "AZUPRO_JP_Gamelauncher",
         "YostarGames"
       ],
-      "target_sha256": "0bc8030e834acf621c49f3e2c13f358fb4ead48159d3a1a72970549eeb2dab81",
+      "target_sha256": "1b8265125767f5768d3596b35928598ceb03b768f85eaa3f9c38a7edd008871b",
       "previous_sha256": [
-        "bfd088bf6e4fef4c16d13159a5ac1d42d97b939c24c3a766909ee67872a3ba5b"
+        "bfd088bf6e4fef4c16d13159a5ac1d42d97b939c24c3a766909ee67872a3ba5b",
+        "0bc8030e834acf621c49f3e2c13f358fb4ead48159d3a1a72970549eeb2dab81"
       ],
       "payload_dir": "jp_launcher",
-      "size": 71392288
+      "size": 84132820
     }
   ],
   "language": "vi",

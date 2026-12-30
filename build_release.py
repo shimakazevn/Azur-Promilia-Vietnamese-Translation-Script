@@ -636,6 +636,9 @@ def main():
         jp_plan = json.loads(jp_plan_path.read_text('utf-8-sig')) if jp_plan_path.is_file() else {}
         jp_res_ver = str(jp_plan.get('resource_version', '3283940'))
         jp_bi_ver = str(jp_plan.get('builtin_version', '3075915'))
+        lhr_plan_path = ROOT / 'tools' / 'launcher-deployment-vi.json'
+        lhr_plan = json.loads(lhr_plan_path.read_text('utf-8-sig')) if lhr_plan_path.is_file() else {}
+        jp_lhr_ver = str(next((x.get('version') for x in lhr_plan.get('launchers', []) if x.get('id') == 'jp_launcher'), '1.9.1'))
         an_res_ver = str(android_obj['resource_version']) if android_obj else '3283938'
         tw_res_ver = str(tw_obj['resource_version']) if tw_obj else '3273850'
         full_url = f'{base_dl}/{full.name}'
@@ -651,7 +654,7 @@ def main():
             ],
             'jp_resource_version': jp_res_ver,
             'jp_builtin_version': jp_bi_ver,
-            'jp_launcher_version': '1.8.1',
+            'jp_launcher_version': jp_lhr_ver,
             'deblur_supported': deblur_included,
             'uncensored_supported': deblur_included,
             'full_package': {
@@ -668,7 +671,8 @@ def main():
                 'url': f'{base_dl}/AzurPromilia-VI-Setup.exe',
             },
             'notes': (
-                f"{args.version}: Cap nhat Viet hoa tuong thich JP PC ({jp_res_ver}), Android JP ({an_res_ver}), TW PC ({tw_res_ver}). "
+                f"{args.version}: Viet hoa JP Launcher v{jp_lhr_ver} (168/168 chuoi + 4 nut PNG), "
+                f"tuong thich JP PC ({jp_res_ver}), Android JP ({an_res_ver}), TW PC ({tw_res_ver}). "
                 f"Ho tro Viet hoa Dong & Uncensored doc lap phien ban, theo doi content_build, mirror du phong va chan doan Self-Check."
             ),
         }
