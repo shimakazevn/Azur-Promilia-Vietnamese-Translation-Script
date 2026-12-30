@@ -68,7 +68,22 @@ try {
         }
     ) $(if ($Hint) { @{ $Target = $Hint } } else { @{} }) -SearchRoots @()
     $loc = $resolved[$Target]
-    if ($loc.State -ne 'found') { throw $(if ($loc.Problem) { $loc.Problem } else { 'Not found' }) }
+    if ($loc.State -ne 'found') {
+        if ($Action -in @('Apply', 'Restore') -and -not [string]::IsNullOrWhiteSpace($Hint) -and (Test-InstallRoot $Target $Hint)) {
+            $hintFile = Resolve-SafeChild $Hint 'resources\app.asar'
+            Safe $hintFile
+            $hintHash = Hash $hintFile
+            if ($hintHash -notin $allowed) {
+                if ($Action -eq 'Apply') {
+                    Write-Output "SKIP_LAUNCHER_VERSION_MISMATCH $Target (Launcher đã cập nhật phiên bản mới — bỏ qua Việt hóa Launcher, Việt hóa trong Game vẫn hoạt động bình thường)"
+                } else {
+                    Write-Output "SKIP_LAUNCHER_ALREADY_UNPATCHED $Target (Launcher đang ở phiên bản mới nguyên bản — không cần khôi phục)"
+                }
+                exit 0
+            }
+        }
+        throw $(if ($loc.Problem) { $loc.Problem } else { 'Not found' })
+    }
     $root = $loc.Path
 
     $file = Resolve-SafeChild $root 'resources\app.asar'
@@ -77,6 +92,14 @@ try {
     if ($current -eq $entry.target_sha256) { $state = 'CURRENT' }
     elseif ($current -eq $entry.source_sha256) { $state = 'ORIGINAL' }
     elseif ($current -in $entry.previous_sha256) { $state = 'PRIOR_NEEDS_UPGRADE' }
+    elseif ($Action -in @('Apply', 'Restore')) {
+        if ($Action -eq 'Apply') {
+            Write-Output "SKIP_LAUNCHER_VERSION_MISMATCH $Target (Launcher đã cập nhật phiên bản mới — bỏ qua Việt hóa Launcher, Việt hóa trong Game vẫn hoạt động bình thường)"
+        } else {
+            Write-Output "SKIP_LAUNCHER_ALREADY_UNPATCHED $Target (Launcher đang ở phiên bản mới nguyên bản — không cần khôi phục)"
+        }
+        exit 0
+    }
     else { throw 'Unknown launcher version/hash' }
 
     $backup = $null

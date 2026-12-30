@@ -25,8 +25,8 @@ using WF = System.Windows.Forms;
 [assembly: AssemblyDescription("Bo cai dat & tu dong cap nhat Viet hoa Azur Promilia (JP & TW)")]
 [assembly: AssemblyCompany("shimakazevn")]
 [assembly: AssemblyProduct("AzurPromilia-VI-Setup")]
-[assembly: AssemblyVersion("1.0.42.0")]
-[assembly: AssemblyFileVersion("1.0.42.0")]
+[assembly: AssemblyVersion("1.0.43.0")]
+[assembly: AssemblyFileVersion("1.0.43.0")]
 
 namespace AzurPromiliaVIInstaller
 {
@@ -37,7 +37,7 @@ namespace AzurPromiliaVIInstaller
         public const string LatestJsonUrl = "https://raw.githubusercontent.com/" + RepoSlug + "/main/latest-vi.json";
         public const string JsDelivrLatestJsonUrl = "https://cdn.jsdelivr.net/gh/" + RepoSlug + "@main/latest-vi.json";
         public const string ReleasesApiUrl = "https://api.github.com/repos/" + RepoSlug + "/releases/latest";
-        public const string CurrentInstallerVersion = "v1.0.42";
+        public const string CurrentInstallerVersion = "v1.0.43";
         public const string MessengerSupportUrl = "https://m.me/104012065482041";
         public static readonly string AppDataDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -357,7 +357,7 @@ namespace AzurPromiliaVIInstaller
                 }
             }
             catch { }
-            return tw ? "3293973" : "3330236";
+            return tw ? "36053139" : "36345835";
         }
 
         public static string GetTwPlanResourceVersion(string packRoot)
@@ -1061,7 +1061,7 @@ namespace AzurPromiliaVIInstaller
             if (doc.ContainsKey("tw_package") && doc["tw_package"] is Dictionary<string, object>)
             {
                 var twp = (Dictionary<string, object>)doc["tw_package"];
-                rr.tw_resource_version = twp.ContainsKey("resource_version") ? Convert.ToString(twp["resource_version"]) : "3293973";
+                rr.tw_resource_version = twp.ContainsKey("resource_version") ? Convert.ToString(twp["resource_version"]) : "36053139";
                 rr.tw_content_build = ReadStringMap(twp, "content_build");
                 rr.tw_zip_name = twp.ContainsKey("filename") ? Convert.ToString(twp["filename"]) : "";
                 rr.tw_zip_url = twp.ContainsKey("url") ? Convert.ToString(twp["url"]) : "";
@@ -1144,7 +1144,7 @@ namespace AzurPromiliaVIInstaller
                         res.tw_zip_name = name;
                         res.tw_zip_url = url;
                         res.tw_zip_size = Convert.ToInt64(a["size"]);
-                        res.tw_resource_version = "3293973";
+                        res.tw_resource_version = "36053139";
                     }
                     else if (string.Equals(name, "AzurPromilia-VI-Setup.exe", StringComparison.OrdinalIgnoreCase))
                     {
@@ -3141,14 +3141,23 @@ namespace AzurPromiliaVIInstaller
                     {
                         string lTarget = tw ? "tw_launcher" : "jp_launcher";
                         string lName = tw ? "TW Launcher" : "JP Launcher";
-                        SetProgress(97, "Đang cài Việt hóa vào " + lName + "...");
-                        Log("Đang áp dụng bản Việt hóa cho " + lName + "...");
-                        int rc = Helpers.RunPsScript(
-                            Path.Combine(packRoot, "tools", "Apply-Launchers.ps1"),
-                            "-Action Apply -Target " + lTarget + " -Language vi -Hint \"" + launcherDir + "\"",
-                            Log, needAdmin && !Helpers.IsAdmin()
-                        );
-                        if (rc != 0) throw new Exception("Apply-Launchers.ps1 thất bại với mã " + rc);
+                        string lStatus = Helpers.CheckLauncherStatus(packRoot, launcherDir, tw);
+                        if (string.Equals(lStatus, "Phiên bản Launcher khác", StringComparison.OrdinalIgnoreCase))
+                        {
+                            Log("[Lưu ý] " + lName + " đã cập nhật lên phiên bản mới hơn gói Việt hóa Launcher — tự động bỏ qua Việt hóa Launcher (Việt hóa trong Game vẫn hoạt động bình thường).");
+                        }
+                        else
+                        {
+                            SetProgress(97, "Đang cài Việt hóa vào " + lName + "...");
+                            Log("Đang áp dụng bản Việt hóa cho " + lName + "...");
+                            int rc = Helpers.RunPsScript(
+                                Path.Combine(packRoot, "tools", "Apply-Launchers.ps1"),
+                                "-Action Apply -Target " + lTarget + " -Language vi -Hint \"" + launcherDir + "\"",
+                                Log, needAdmin && !Helpers.IsAdmin()
+                            );
+                            if (rc != 0)
+                                Log("[Cảnh báo] Không thể Việt hóa " + lName + " (mã " + rc + " — có thể Launcher đang mở hoặc đã cập nhật bản mới). Việt hóa trong Game vẫn đã cài thành công.");
+                        }
                     }
 
                     string installedExe = Helpers.SyncInstalledExe(packRoot);
@@ -3318,9 +3327,21 @@ namespace AzurPromiliaVIInstaller
                     if (!string.IsNullOrEmpty(launcherDir) && !string.IsNullOrEmpty(_packRoot))
                     {
                         string lTarget = tw ? "tw_launcher" : "jp_launcher";
-                        int rc = Helpers.RunPsScript(Path.Combine(_packRoot, "tools", "Apply-Launchers.ps1"),
-                            "-Action Restore -Target " + lTarget + " -Language vi -Hint \"" + launcherDir + "\"", Log, needAdmin && !Helpers.IsAdmin());
-                        if (rc != 0) throw new Exception("Restore Launcher lỗi mã " + rc);
+                        string lName = tw ? "TW Launcher" : "JP Launcher";
+                        string lStatus = Helpers.CheckLauncherStatus(_packRoot, launcherDir, tw);
+                        if (string.Equals(lStatus, "Phiên bản Launcher khác", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(lStatus, "Chưa tìm thấy", StringComparison.OrdinalIgnoreCase) ||
+                            lStatus.StartsWith("Bản gốc", StringComparison.OrdinalIgnoreCase))
+                        {
+                            Log("Bỏ qua khôi phục " + lName + " (" + lStatus + ").");
+                        }
+                        else
+                        {
+                            int rc = Helpers.RunPsScript(Path.Combine(_packRoot, "tools", "Apply-Launchers.ps1"),
+                                "-Action Restore -Target " + lTarget + " -Language vi -Hint \"" + launcherDir + "\"", Log, needAdmin && !Helpers.IsAdmin());
+                            if (rc != 0)
+                                Log("[Cảnh báo] Không thể khôi phục " + lName + " (mã " + rc + "). Game đã được khôi phục nguyên bản.");
+                        }
                     }
                     _localVersion = "";
                     _state.installed_version = "";

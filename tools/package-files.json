@@ -170,8 +170,8 @@
     },
     {
       "path": "tools/Apply-Launchers.ps1",
-      "size": 8184,
-      "sha256": "5af87ce93b9317210ec972ac51d7198a82f51afb6c20d5bf9707d111add533f8"
+      "size": 9533,
+      "sha256": "d029ccff31848c9cff8b481b09ed54f2cc476bef5ac23e339335698ee93b494a"
     },
     {
       "path": "tools/Apply-TWDeblur.ps1",

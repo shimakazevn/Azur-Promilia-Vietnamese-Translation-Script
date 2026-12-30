@@ -11,8 +11,8 @@ android {
         applicationId "vn.shimakaze.azurpromiliavi"
         minSdk 26
         targetSdk 35
-        versionCode 141
-        versionName "v1.0.42"
+        versionCode 142
+        versionName "v1.0.43"
     }
 
     signingConfigs {
